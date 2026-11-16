@@ -17,13 +17,25 @@ namespace Rescue
         public static bool WantCodex;
         /// <summary>小课堂里点了「直奔下一回」：回到主页后直接开下一回。</summary>
         public static int WantNextChapter = -1;
+        /// <summary>入伙/小课堂/战败页点了「去看列传/去夺神兵」：回到主页后直接打开列传名役对应页签与条目。</summary>
+        public static int WantChronicleTab = -1;
+        public static int WantChronicleFocus = -1;
 
-        public static void Show(List<HeroId> heroes, int chapter, bool seat, Action done)
+        public static void Show(List<HeroId> heroes, int chapter, bool seat, Action done, int newCampaignIdx = -1)
         {
             WantNextChapter = -1;
+            WantChronicleTab = -1;
+            WantChronicleFocus = -1;
             Sfx.PlayStory();
             var layer = Ui.Fill(Ui.Root, new Color(0.07f, 0.05f, 0.04f, 0.92f), true, "join");
             int count = heroes != null ? heroes.Count : 0;
+            int newBioGroup = -1;
+            if (heroes != null)
+                foreach (var hid in heroes)
+                {
+                    int g = ChapterDef.BioGroupOf(hid);
+                    if (g >= 0) { newBioGroup = g; break; }
+                }
             RectTransform page = null;
 
             void Finish()
@@ -39,7 +51,7 @@ namespace Rescue
                 var ch = chapter >= 0 && chapter < ChapterDef.StoryCount ? ChapterDef.All[chapter] : null;
                 if (ch == null || string.IsNullOrEmpty(ch.Lore)) { Finish(); return; }
                 Analytics.LoreEvent(ch.Index + 1, "open_after_win", false);
-                page = LorePage(layer, ch, true, Finish, null);
+                page = LorePage(layer, ch, true, Finish, null, null, newBioGroup, newCampaignIdx);
             }
 
             if (count <= 0)
@@ -50,27 +62,44 @@ namespace Rescue
             if (count == 1)
             {
                 var d = HeroDef.Get(heroes[0]);
-                page = Ui.Rect(Ui.Fit(layer, 1800), "page");
+                page = Ui.Rect(Ui.Fit(layer, 1840), "page");
                 Rays(page, new Vector2(0, 640));
-                var title = Ui.Title(page, "好汉入伙", new Vector2(0, 820), 100, Pal.GoldBright);
+                var title = Ui.Title(page, "好汉入伙", new Vector2(0, 830), 96, Pal.GoldBright);
                 Tween.Pop(title.transform, 0.35f);
-                var sheet = HeroSheet(page, d, true, new Vector2(0, -10));
+                var sheet = HeroSheet(page, d, true, new Vector2(0, newBioGroup >= 0 ? 18 : -10));
                 Tween.Pop(sheet, 0.4f, 0.05f);
                 Sfx.Play(Snd.Join, 0.9f);
-                Ui.CartoonBtn(page, "水浒小课堂", new Vector2(440, 128), new Vector2(165, -760), Ui.BtnRed, Lore, 52);
-                Ui.CartoonBtn(page, "好汉谱", new Vector2(280, 112), new Vector2(-245, -760), Ui.BtnBlue, () =>
+                if (newBioGroup >= 0)
                 {
-                    WantCodex = true;
-                    Lore();
-                }, 44);
+                    var tipBar = Ui.Framed(page, new Vector2(860, 54), new Vector2(0, -646), Pal.Hex("FFE8A3"), Pal.Hex("C0392B"), 4f, "bioUnlockTip");
+                    Ui.Label(tipBar.transform, $"新开「{d.Name}列传」折子戏：免体力赏玩，集三折钤「{d.Star}金印」", 26, Pal.RedDeep, Vector2.zero, new Vector2(836, 46)).fontStyle = FontStyle.Bold;
+                    Tween.Pop(tipBar.transform, 0.3f, 0.18f);
+                    Ui.CartoonBtn(page, "水浒小课堂", new Vector2(430, 122), new Vector2(175, -762), Ui.BtnRed, Lore, 50);
+                    int bg = newBioGroup;
+                    Ui.CartoonBtn(page, "去看列传", new Vector2(300, 114), new Vector2(-235, -762), Ui.BtnOrange, () =>
+                    {
+                        WantChronicleTab = 0;
+                        WantChronicleFocus = bg;
+                        Finish();
+                    }, 42);
+                }
+                else
+                {
+                    Ui.CartoonBtn(page, "水浒小课堂", new Vector2(440, 128), new Vector2(165, -760), Ui.BtnRed, Lore, 52);
+                    Ui.CartoonBtn(page, "好汉谱", new Vector2(280, 112), new Vector2(-245, -760), Ui.BtnBlue, () =>
+                    {
+                        WantCodex = true;
+                        Lore();
+                    }, 44);
+                }
                 return;
             }
 
             // 多位好汉同回入伙（如第一回少华山与史进四将）：一页群像齐拜山，轻点任意好汉可展阅完整拜帖，一键进入水浒小课堂。
-            page = GroupJoinPage(layer, heroes, chapter, Lore);
+            page = GroupJoinPage(layer, heroes, chapter, newBioGroup, Lore, Finish);
         }
 
-        static RectTransform GroupJoinPage(RectTransform layer, List<HeroId> heroes, int chapter, Action onNext)
+        static RectTransform GroupJoinPage(RectTransform layer, List<HeroId> heroes, int chapter, int newBioGroup, Action onNext, Action onFinish)
         {
             var page = Ui.Rect(Ui.Fit(layer, 1840), "groupJoin");
             Rays(page, new Vector2(0, 640));
@@ -129,12 +158,29 @@ namespace Rescue
                 Tween.Pop(face.transform.parent, 0.32f, 0.05f * idx);
             }
 
-            Ui.CartoonBtn(page, "水浒小课堂", new Vector2(450, 128), new Vector2(165, -745), Ui.BtnRed, onNext, 52);
-            Ui.CartoonBtn(page, "好汉谱", new Vector2(280, 112), new Vector2(-245, -745), Ui.BtnBlue, () =>
+            if (newBioGroup >= 0)
             {
-                WantCodex = true;
-                onNext();
-            }, 44);
+                var bioHero = HeroDef.Get(ChapterDef.BioHeroes[newBioGroup].Hero);
+                var tipBar = Ui.Framed(page, new Vector2(880, 50), new Vector2(0, -642), Pal.Hex("FFE8A3"), Pal.Hex("C0392B"), 4f, "bioUnlockTip");
+                Ui.Label(tipBar.transform, $"新开「{bioHero.Name}列传」折子戏：免体力赏玩，集三折钤「{bioHero.Star}金印」", 25, Pal.RedDeep, Vector2.zero, new Vector2(856, 44)).fontStyle = FontStyle.Bold;
+                Ui.CartoonBtn(page, "水浒小课堂", new Vector2(430, 122), new Vector2(175, -756), Ui.BtnRed, onNext, 50);
+                int bg = newBioGroup;
+                Ui.CartoonBtn(page, $"看{bioHero.Name}列传", new Vector2(310, 114), new Vector2(-235, -756), Ui.BtnOrange, () =>
+                {
+                    WantChronicleTab = 0;
+                    WantChronicleFocus = bg;
+                    onFinish?.Invoke();
+                }, 38);
+            }
+            else
+            {
+                Ui.CartoonBtn(page, "水浒小课堂", new Vector2(450, 128), new Vector2(165, -745), Ui.BtnRed, onNext, 52);
+                Ui.CartoonBtn(page, "好汉谱", new Vector2(280, 112), new Vector2(-245, -745), Ui.BtnBlue, () =>
+                {
+                    WantCodex = true;
+                    onNext();
+                }, 44);
+            }
             return page;
         }
 
@@ -203,15 +249,26 @@ namespace Rescue
 
             if (joined)
             {
+                int bioGrp = ChapterDef.BioGroupOf(d.Id);
                 Ui.Label(t, d.Nick, 40, Pal.Gold, new Vector2(188, 498), new Vector2(420, 56), TextAnchor.MiddleLeft, Fonts.Brush);
                 var name = Ui.Label(t, d.Name, d.Name.Length > 2 ? 68 : 92, Pal.Ink, new Vector2(188, 400), new Vector2(420, 110), TextAnchor.MiddleLeft, Fonts.Brush);
                 Ui.Stroke(name, Pal.Hex("FFF6E2"), 2.5f);
                 if (!string.IsNullOrEmpty(d.Post))
                 {
-                    var post = Ui.Label(t, "梁山职司：" + d.Post, 30, Pal.InkSoft, new Vector2(188, 308), new Vector2(420, 72), TextAnchor.MiddleLeft);
+                    var post = Ui.Label(t, "梁山职司：" + d.Post, 29, Pal.InkSoft, new Vector2(188, bioGrp >= 0 ? 324 : 308), new Vector2(420, bioGrp >= 0 ? 46 : 72), TextAnchor.MiddleLeft);
                     post.resizeTextForBestFit = true;
                     post.resizeTextMinSize = 20;
-                    post.resizeTextMaxSize = 30;
+                    post.resizeTextMaxSize = 29;
+                }
+                if (bioGrp >= 0)
+                {
+                    int tiers = Save.HeroBioTiers(d.Id);
+                    if (tiers >= 3)
+                        Ui.Tag(t, $"{d.Star}金印 · 定场诗已启", Pal.Hex("B83227"), new Vector2(180, 268), 356, 22);
+                    else if (tiers > 0)
+                        Ui.Tag(t, $"折子戏 {tiers}/3 折 · 未通免体力", Pal.Hex("C8871E"), new Vector2(168, 268), 320, 22);
+                    else
+                        Ui.Tag(t, "专属折子戏 · 免体力赏玩", Pal.Willow, new Vector2(168, 268), 320, 22);
                 }
             }
             else
@@ -281,7 +338,7 @@ namespace Rescue
             Rebuild();
         }
 
-        static RectTransform LorePage(RectTransform layer, ChapterDef ch, bool fromBattle, Action done, Action<int> stepChapter, Action onQuizReward = null)
+        static RectTransform LorePage(RectTransform layer, ChapterDef ch, bool fromBattle, Action done, Action<int> stepChapter, Action onQuizReward = null, int newBioGroup = -1, int newCampaignIdx = -1)
         {
             var page = Ui.Rect(Ui.Fit(layer, 1840), "lore");
             Ui.Title(page, "水浒小课堂", new Vector2(0, 815), 94, Pal.GoldBright);
@@ -347,7 +404,71 @@ namespace Rescue
             {
                 int next = ch.Index + 1;
                 bool canDirectNext = next < ChapterDef.StoryCount && ch.Index < 3 && Stamina.Current >= Stamina.Cost;
-                if (canDirectNext)
+                bool hasUnlock = newCampaignIdx >= 0 || newBioGroup >= 0;
+                if (hasUnlock)
+                {
+                    string unlockBanner;
+                    string jumpLabel;
+                    int jumpTab;
+                    int jumpFocus;
+                    if (newCampaignIdx >= 0)
+                    {
+                        var cam = ChapterDef.Campaigns[newCampaignIdx];
+                        var wpHero = HeroDef.Get(ChapterDef.CampaignMetas[newCampaignIdx].RewardWeaponHero);
+                        string grade = Weapons.Grades[Mathf.Clamp(wpHero.WGrade, 0, 3)];
+                        unlockBanner = $"新开水泊名役「{cam.Name}」· 首通必夺{grade}「{wpHero.Weapon}」";
+                        jumpLabel = canDirectNext ? "去夺神兵" : $"去夺「{wpHero.Weapon}」";
+                        jumpTab = 1;
+                        jumpFocus = newCampaignIdx;
+                    }
+                    else
+                    {
+                        var bioHero = HeroDef.Get(ChapterDef.BioHeroes[newBioGroup].Hero);
+                        unlockBanner = $"新开折子戏「{bioHero.Name}列传」· 免体力赏玩，集三折钤{bioHero.Star}金印";
+                        jumpLabel = canDirectNext ? "去看列传" : $"看{bioHero.Name}列传";
+                        jumpTab = 0;
+                        jumpFocus = newBioGroup;
+                    }
+                    var tipBar = Ui.Framed(page, new Vector2(880, 50), new Vector2(0, -686), Pal.Hex("FFE8A3"), Pal.Hex("C0392B"), 4f, "unlockBanner");
+                    var tbl = Ui.Label(tipBar.transform, unlockBanner, 25, Pal.RedDeep, Vector2.zero, new Vector2(856, 44));
+                    tbl.fontStyle = FontStyle.Bold;
+                    tbl.resizeTextForBestFit = true;
+                    tbl.resizeTextMinSize = 18;
+                    tbl.resizeTextMaxSize = 25;
+                    Tween.Pop(tipBar.transform, 0.3f, 0.15f);
+
+                    if (canDirectNext)
+                    {
+                        string nextLabel = $"下一回　{ChapterDef.All[next].Name}";
+                        Ui.CartoonBtn(page, "回山寨", new Vector2(210, 106), new Vector2(-360, -776), Ui.BtnDark, done, 36);
+                        Ui.CartoonBtn(page, jumpLabel, new Vector2(280, 112), new Vector2(-100, -776), Ui.BtnOrange, () =>
+                        {
+                            WantChronicleTab = jumpTab;
+                            WantChronicleFocus = jumpFocus;
+                            done?.Invoke();
+                        }, 38);
+                        var goNext = Ui.CartoonBtn(page, nextLabel, new Vector2(400, 118), new Vector2(255, -776), Ui.BtnRed, () =>
+                        {
+                            WantNextChapter = next;
+                            done?.Invoke();
+                        }, nextLabel.Length > 7 ? 36 : 42);
+                        Tween.Run(goNext, 999f, k =>
+                        {
+                            if (goNext) goNext.localScale = Vector3.one * (1f + 0.035f * Mathf.Sin(k * 999f * 4.2f));
+                        });
+                    }
+                    else
+                    {
+                        Ui.CartoonBtn(page, "回山寨", new Vector2(320, 114), new Vector2(-230, -776), Ui.BtnDark, done, 44);
+                        Ui.CartoonBtn(page, jumpLabel, new Vector2(450, 120), new Vector2(180, -776), Ui.BtnOrange, () =>
+                        {
+                            WantChronicleTab = jumpTab;
+                            WantChronicleFocus = jumpFocus;
+                            done?.Invoke();
+                        }, jumpLabel.Length > 6 ? 38 : 44);
+                    }
+                }
+                else if (canDirectNext)
                 {
                     string nextLabel = $"下一回　{ChapterDef.All[next].Name}";
                     var goNext = Ui.CartoonBtn(page, nextLabel, new Vector2(500, 126), new Vector2(150, -745), Ui.BtnRed, () =>

@@ -290,10 +290,25 @@ namespace Rescue
                 Ui.Label(card.transform, Save.DailyWonToday ? $"今日军令：{ch.RuleDesc}" : $"今日首胜：铜钱 ×{Save.DailyCoinsReward}，必掉兵器　{ch.RuleTitle}（好汉伤+25%）",
                     32, Save.DailyWonToday ? Pal.InkSoft : Pal.Red, new Vector2(0, -55), new Vector2(840, 90));
             else if (ch.IsCampaign)
-                Ui.Label(card.transform, $"战场天象【{ch.RuleTitle}】{ch.RuleDesc}", 30, Pal.Red, new Vector2(0, -55), new Vector2(840, 90));
+            {
+                var wpHero = HeroDef.Get(ChapterDef.CampaignMetas[ch.CampaignIndex].RewardWeaponHero);
+                string camLine = Save.CampaignCleared(ch.CampaignIndex)
+                    ? $"战场天象【{ch.RuleTitle}】{ch.ShortRuleDesc}"
+                    : $"【{ch.RuleTitle}】{ch.ShortRuleDesc}\n破阵开锋必夺{Weapons.Grades[Mathf.Clamp(wpHero.WGrade, 0, 3)]}「{wpHero.Weapon}」+ 铜钱 ×{Save.CampaignFirstRewardCoins}";
+                Ui.Label(card.transform, camLine, 28, Save.CampaignCleared(ch.CampaignIndex) ? Pal.InkSoft : Pal.Red, new Vector2(0, -55), new Vector2(840, 90));
+            }
             else if (ch.IsBio)
-                Ui.Label(card.transform, Save.BioCleared(ch.BioIndex) ? "此折已通晓，重温人物专场不扣座次" : $"列传专场：锁定双雄字池极易成将　首通赏铜钱 ×{Save.BioFirstRewardCoins}",
-                    32, Save.BioCleared(ch.BioIndex) ? Pal.InkSoft : Pal.Red, new Vector2(0, -55), new Vector2(840, 90));
+            {
+                var bioHero = HeroDef.Get(ChapterDef.BioHeroes[ch.BioIndex / 3].Hero);
+                bool willFull = (ch.BioIndex % 3) == 2;
+                string bioGain = willFull
+                    ? $"折子戏（免体力）· 首通钤「{bioHero.Star}金印」启定场诗 + 铜钱 ×{Save.BioFirstRewardCoins}"
+                    : $"折子戏（免体力）· 首通钤折子印鉴 + 赏铜钱 ×{Save.BioFirstRewardCoins}";
+                Ui.Label(card.transform, Save.BioCleared(ch.BioIndex)
+                    ? $"此折已钤印 · 重温{bioHero.Name}水浒名场面（不记座次）"
+                    : bioGain,
+                    29, Save.BioCleared(ch.BioIndex) ? Pal.InkSoft : Pal.Red, new Vector2(0, -55), new Vector2(840, 90));
+            }
             else if (ch.Joins.Length > 0)
             {
                 var j = new List<string>();
@@ -504,22 +519,39 @@ namespace Rescue
         {
             Enqueue(() =>
             {
+                int bioGrp = ChapterDef.BioGroupOf(d.Id);
+                bool bioFull = bioGrp >= 0 && Save.HeroBioFull(d.Id);
                 var layer = Ui.Rect(_bannerLayer, "heroBanner");
                 var g = layer.gameObject.AddComponent<CanvasGroup>();
                 g.blocksRaycasts = false;
                 Ui.Box(layer, new Vector2(1250, 880), new Vector2(0, 180), Pal.Ink.A(0.9f), Art.Blob);
-                Ui.Label(layer, (d.Rank > 0 ? d.Star + " · " : "") + d.Nick, 52, Pal.GoldBright, new Vector2(0, 390), new Vector2(900, 80));
+                string topSub = (d.Rank > 0 ? d.Star + " · " : "") + d.Nick + (bioFull ? " · 星宿金印" : "");
+                Ui.Label(layer, topSub, 50, Pal.GoldBright, new Vector2(0, 390), new Vector2(940, 80));
                 var name = Ui.Label(layer, d.Name, 230, Pal.Paper, new Vector2(0, 230), new Vector2(1000, 280), TextAnchor.MiddleCenter, Fonts.Brush);
                 Ui.Label(layer, d.Skill, 40, Pal.Paper.A(0.9f), new Vector2(0, 70), new Vector2(900, 70));
-                var seal = Ui.Box(layer, new Vector2(150, 150), new Vector2(330, 320), Pal.Red);
-                Ui.Label(seal.transform, "替天\n行道", 44, Pal.Paper, Vector2.zero, new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush);
-                seal.rectTransform.localRotation = Quaternion.Euler(0, 0, -12);
+                RectTransform sealRt;
+                if (bioFull)
+                {
+                    var starSeal = Ui.Framed(layer, new Vector2(158, 158), new Vector2(330, 320), Pal.Hex("B83227"), Pal.GoldBright, 6f, "starSeal");
+                    string stampTxt = !string.IsNullOrEmpty(d.Star) && d.Star.Length >= 2 ? d.Star.Substring(0, 2) + "\n金印" : "星宿\n金印";
+                    Ui.Label(starSeal.transform, stampTxt, 44, Pal.GoldBright, Vector2.zero, new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush);
+                    sealRt = (RectTransform)starSeal.transform.parent;
+                }
+                else
+                {
+                    var seal = Ui.Box(layer, new Vector2(150, 150), new Vector2(330, 320), Pal.Red);
+                    Ui.Label(seal.transform, "替天\n行道", 44, Pal.Paper, Vector2.zero, new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush);
+                    sealRt = seal.rectTransform;
+                }
+                sealRt.localRotation = Quaternion.Euler(0, 0, -12);
                 if (fresh) Ui.Label(layer, "— 初次聚义 —", 40, Pal.GoldBright, new Vector2(0, 5), new Vector2(900, 60));
-                Ui.Label(layer, "「" + d.Quote + "」", 36, Pal.Paper.A(0.75f), new Vector2(0, -50), new Vector2(900, 60));
+                string quote = bioFull ? ChapterDef.BioHeroes[bioGrp].Chant : d.Quote;
+                var qLbl = Ui.Label(layer, "「" + quote + "」", bioFull ? 38 : 36, bioFull ? Pal.GoldBright : Pal.Paper.A(0.75f), new Vector2(0, -50), new Vector2(940, 64));
+                if (bioFull) qLbl.fontStyle = FontStyle.Bold;
 
                 Tween.Pop(name.transform, 0.35f);
-                seal.transform.localScale = Vector3.one * 3f;
-                Tween.Run(seal, 0.25f, k => seal.transform.localScale = Vector3.one * Mathf.Lerp(3f, 1f, k * k), () => View.Shake(0.5f), 0.3f);
+                sealRt.localScale = Vector3.one * 3f;
+                Tween.Run(sealRt, 0.25f, k => sealRt.localScale = Vector3.one * Mathf.Lerp(3f, 1f, k * k), () => View.Shake(0.5f), 0.3f);
                 Tween.FadeGroup(g, 0, 1, 0.15f);
                 Tween.FadeGroup(g, 1, 0, 0.35f, () => Destroy(layer.gameObject), 1.9f);
             }, 2.0f);
@@ -1004,9 +1036,14 @@ namespace Rescue
             if (worn.Length > 0) yours = (mine.Length > 0 ? yours + "\n" : "") + "兵器架：" + worn;
             int winCoins = M.Chapter.IsDaily ? ResultPanel.DailyWinCoins : ResultPanel.WinCoins(M.Chapter);
             SpoilBox(card, new Vector2(0, 205), "对手战利品：", yours);
-            SpoilBox(card, new Vector2(0, -45), "战利品：", M.Chapter.IsDaily && !Save.DailyWonToday
+            string spoilText = M.Chapter.IsDaily && !Save.DailyWonToday
                 ? $"今日首胜 铜钱 ×{winCoins}　必掉一件兵器"
-                : $"铜钱 ×{winCoins}　兵器（撑过四波有机会）");
+                : M.Chapter.IsBio
+                    ? (!Save.BioCleared(M.Chapter.BioIndex) ? $"首通赏铜钱 ×{Save.BioFirstRewardCoins}　点亮折子戏印鉴" : "重温水浒折子戏")
+                    : M.Chapter.IsCampaign
+                        ? (!Save.CampaignCleared(M.Chapter.CampaignIndex) ? $"破阵开锋必得镇场兵器 + 铜钱 ×{Save.CampaignFirstRewardCoins}" : "再战水泊名役演武")
+                        : $"铜钱 ×{winCoins}　兵器（撑过四波有机会）";
+            SpoilBox(card, new Vector2(0, -45), "战利品：", spoilText);
 
             Ui.CartoonBtn(card, "耻辱撤退", new Vector2(340, 120), new Vector2(-190, -240), Ui.BtnBlue, () =>
             {

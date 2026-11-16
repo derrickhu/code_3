@@ -163,6 +163,8 @@ namespace Rescue.Sim
         public int BioIndex = -1;
         /// <summary>水泊名役序号 0..11；-1 表示非名役。</summary>
         public int CampaignIndex = -1;
+        /// <summary>列传折子/名役幕要求打通的主线回目序号（0..71）；-1 表示无额外回目门槛。</summary>
+        public int UnlockStoryIndex = -1;
 
         public bool IsEndless => Round > 0;
         public bool IsBio => BioIndex >= 0;
@@ -211,6 +213,17 @@ namespace Rescue.Sim
             BattleRule.Labyrinth => "每斩 5 名官兵多掉 1 个炊饼；弓兵与使弓、飞石的好汉射程加 25%",
             BattleRule.CorpsFocus => $"今日「{CorpsName(Corps)}」领军出征，所属好汉伤害高 25%",
             _ => "",
+        };
+
+        /// <summary>名役檄文卡片用的一句话精炼战况（单行不折行）。</summary>
+        public string ShortRuleDesc => Rule switch
+        {
+            BattleRule.ScorchingSun => "烈日犒军：开局多25炊饼 · 奇门辅助出手更快",
+            BattleRule.IronCavalry => "重骑压阵：铁甲混编来袭 · 枪戟钢鞭破甲大增",
+            BattleRule.FloodedMarsh => "水漫芦荡：官兵趟水迟缓 · 水军头领如鱼得水",
+            BattleRule.Blizzard => "朔风奇寒：大雪席卷疆场 · 刀斧禅杖威势大增",
+            BattleRule.Labyrinth => "盘陀迷阵：斩敌加赠炊饼 · 弓弩飞石射程远扬",
+            _ => RuleDesc,
         };
 
         /// <summary>按原著对手身份映射用兵门道，开场与军情面板明牌告知。</summary>
@@ -826,41 +839,142 @@ namespace Rescue.Sim
             public readonly HeroId Hero;
             public readonly string Title;
             public readonly string Poem;
-            public HeroEpitaph(HeroId h, string title, string poem) { Hero = h; Title = title; Poem = poem; }
+            /// <summary>折子戏单页直接展示的一行凝练定场诗（不折行）。</summary>
+            public readonly string ShortPoem;
+            /// <summary>三折圆满解锁星宿金印后，战场凑出好汉时的专属定场诗播报。</summary>
+            public readonly string Chant;
+            public HeroEpitaph(HeroId h, string title, string poem, string shortPoem, string chant)
+            {
+                Hero = h;
+                Title = title;
+                Poem = poem;
+                ShortPoem = shortPoem;
+                Chant = chant;
+            }
         }
 
         public static readonly HeroEpitaph[] BioHeroes =
         {
-            new HeroEpitaph(HeroId.LuZhiShen, "禅心侠骨·花和尚传", "平生不修善果，只爱杀人放火。忽地顿开金绳，这里扯断玉锁。钱塘江上潮信来，今日方知我是我。"),
-            new HeroEpitaph(HeroId.LinChong, "风雪孤枪·豹子头传", "仗义是林冲，为人最朴忠。江湖驰誉望，京国显英雄。身世悲浮梗，功名类转蓬。"),
-            new HeroEpitaph(HeroId.WuSong, "行者无疆·天伤星传", "景阳冈上千钟酒，鸳鸯楼头三尺刀。独臂犹擒溪洞寇，六和听涛伴青灯。"),
-            new HeroEpitaph(HeroId.YangZhi, "天波遗烈·青面兽传", "祖传宝刀耀汴梁，半生落魄走他乡。二龙宝珠风云聚，不负天波万里长。"),
-            new HeroEpitaph(HeroId.SongJiang, "及时甘霖·呼保义传", "刀笔小吏重义名，散尽千金结豪英。替天行道杏黄展，聚散风云百八星。"),
-            new HeroEpitaph(HeroId.HuaRong, "惊鸿神箭·小李广传", "银盔白马雕弓满，射断红绦落雁行。生死相随蓼儿洼，千秋忠义共斜阳。"),
-            new HeroEpitaph(HeroId.LiKui, "赤子雷霆·黑旋风传", "手提双斧走风雷，快意恩仇任性为。一片痴心唯敬兄，生同聚义死同归。"),
-            new HeroEpitaph(HeroId.ZhangShun, "西湖水魂·浪里白条传", "雪练肌肤水底眠，凿穿巨舰浪滔天。涌金门外忠魂在，化作钱塘万里烟。"),
-            new HeroEpitaph(HeroId.GongSunSheng, "太乙闲云·入云龙传", "松纹古剑破妖氛，五雷正法动乾坤。功成不受朝廷禄，笑指二仙山外云。"),
-            new HeroEpitaph(HeroId.HuSanNiang, "红锦双刀·一丈青传", "玉雪肌肤锦绣装，双刀骏马冠群芳。红绵套索擒骁将，巾帼威名满大荒。"),
-            new HeroEpitaph(HeroId.LuJunYi, "河北绝艺·玉麒麟传", "目炯双瞳美丰仪，杆棒无双世所稀。活捉文恭雪前恨，忠魂长伴淮水西。"),
-            new HeroEpitaph(HeroId.YanQing, "风流百巧·浪子传", "唇若涂朱鬓插花，吹箫相扑俱名家。急流勇退秋风里，一叶扁舟天际涯。"),
+            new HeroEpitaph(HeroId.LuZhiShen, "禅心侠骨·花和尚传",
+                "平生不修善果，只爱杀人放火。忽地顿开金绳，这里扯断玉锁。钱塘江上潮信来，今日方知我是我。",
+                "平生不修善果，只爱杀人放火；钱塘潮信来，今日方知我是我。",
+                "忽地顿开金绳，今日方知我是我！"),
+            new HeroEpitaph(HeroId.LinChong, "风雪孤枪·豹子头传",
+                "仗义是林冲，为人最朴忠。江湖驰誉望，京国显英雄。身世悲浮梗，功名类转蓬。",
+                "仗义是林冲，为人最朴忠；江湖驰誉望，京国显英雄。",
+                "仗义是林冲，风雪万里显英雄！"),
+            new HeroEpitaph(HeroId.WuSong, "行者无疆·天伤星传",
+                "景阳冈上千钟酒，鸳鸯楼头三尺刀。独臂犹擒溪洞寇，六和听涛伴青灯。",
+                "景阳冈上千钟酒，鸳鸯楼头三尺刀；六和听涛伴青灯。",
+                "景阳冈上千钟酒，鸳鸯楼头三尺刀！"),
+            new HeroEpitaph(HeroId.YangZhi, "天波遗烈·青面兽传",
+                "祖传宝刀耀汴梁，半生落魄走他乡。二龙宝珠风云聚，不负天波万里长。",
+                "祖传宝刀耀汴梁，二龙风云聚，不负天波万里长。",
+                "祖传宝刀耀汴梁，不负天波万里长！"),
+            new HeroEpitaph(HeroId.SongJiang, "及时甘霖·呼保义传",
+                "刀笔小吏重义名，散尽千金结豪英。替天行道杏黄展，聚散风云百八星。",
+                "散尽千金结豪英，替天行道杏黄展，聚散风云百八星。",
+                "替天行道杏黄展，聚散风云百八星！"),
+            new HeroEpitaph(HeroId.HuaRong, "惊鸿神箭·小李广传",
+                "银盔白马雕弓满，射断红绦落雁行。生死相随蓼儿洼，千秋忠义共斜阳。",
+                "银盔白马雕弓满，射断红绦落雁行，千秋忠义共斜阳。",
+                "银盔白马雕弓满，射断红绦落雁行！"),
+            new HeroEpitaph(HeroId.LiKui, "赤子雷霆·黑旋风传",
+                "手提双斧走风雷，快意恩仇任性为。一片痴心唯敬兄，生同聚义死同归。",
+                "手提双斧走风雷，一片痴心唯敬兄，生同聚义死同归。",
+                "手提双斧走风雷，生同聚义死同归！"),
+            new HeroEpitaph(HeroId.ZhangShun, "西湖水魂·浪里白条传",
+                "雪练肌肤水底眠，凿穿巨舰浪滔天。涌金门外忠魂在，化作钱塘万里烟。",
+                "雪练肌肤水底眠，凿穿巨舰浪滔天，化作钱塘万里烟。",
+                "雪练肌肤水底眠，凿穿巨舰浪滔天！"),
+            new HeroEpitaph(HeroId.GongSunSheng, "太乙闲云·入云龙传",
+                "松纹古剑破妖氛，五雷正法动乾坤。功成不受朝廷禄，笑指二仙山外云。",
+                "松纹古剑破妖氛，五雷正法动乾坤，笑指二仙山外云。",
+                "松纹古剑破妖氛，五雷正法动乾坤！"),
+            new HeroEpitaph(HeroId.HuSanNiang, "红锦双刀·一丈青传",
+                "玉雪肌肤锦绣装，双刀骏马冠群芳。红绵套索擒骁将，巾帼威名满大荒。",
+                "双刀骏马冠群芳，红绵套索擒骁将，巾帼威名满大荒。",
+                "双刀骏马冠群芳，红绵套索擒骁将！"),
+            new HeroEpitaph(HeroId.LuJunYi, "河北绝艺·玉麒麟传",
+                "目炯双瞳美丰仪，杆棒无双世所稀。活捉文恭雪前恨，忠魂长伴淮水西。",
+                "目炯双瞳美丰仪，杆棒无双世所稀，活捉文恭雪前恨。",
+                "河北杆棒世所稀，玉麟踏阵破千军！"),
+            new HeroEpitaph(HeroId.YanQing, "风流百巧·浪子传",
+                "唇若涂朱鬓插花，吹箫相扑俱名家。急流勇退秋风里，一叶扁舟天际涯。",
+                "吹箫相扑俱名家，急流勇退秋风里，一叶扁舟天际涯。",
+                "吹箫相扑俱名家，一叶扁舟天际涯！"),
         };
+
+        public static int StoryIndexOf(string name)
+        {
+            for (int i = 0; i < All.Length; i++)
+                if (All[i].Name == name) return i;
+            throw new ArgumentException("未知主线回目：" + name);
+        }
 
         public static readonly ChapterDef[] Bios = BuildBios();
 
-        static ChapterDef Bio(int idx, HeroId hero, int actNo, string name, string hui, string map, HeroId partner,
+        /// <summary>三折列传圆满后解锁星宿金印与登场定场诗，仅赋予 +5% 纪念性本命威势，不破坏主线平衡。</summary>
+        public const float BioFullDmgBonus = 0.05f;
+
+        public static int BioGroupOf(HeroId h)
+        {
+            for (int i = 0; i < BioHeroes.Length; i++)
+                if (BioHeroes[i].Hero == h) return i;
+            return -1;
+        }
+
+        public static float BioDamageBonus(int tiers) => tiers >= 3 ? BioFullDmgBonus : 0f;
+
+        public static float BioUltCdMul(int tiers) => 1f;
+
+        public static int CampaignForWeapon(HeroId h)
+        {
+            for (int i = 0; i < CampaignMetas.Length; i++)
+                if (CampaignMetas[i].RewardWeaponHero == h) return i;
+            return -1;
+        }
+
+        public static int CampaignUnlockedByStory(int storyIndex)
+        {
+            for (int i = 0; i < CampaignMetas.Length; i++)
+                if (CampaignMetas[i].UnlockStoryIndex == storyIndex) return i;
+            return -1;
+        }
+
+        /// <summary>名役卡片第二行的一句话镇场神兵亮点（单行不折行）。</summary>
+        public static string CampaignWeaponBrief(int camIdx) => camIdx switch
+        {
+            0 => "镇场宝器：史进「三尖两刃刀」· 戟锋横扫，溅射群敌",
+            1 => "镇场神兵：林冲「丈八蛇矛」· 绝招「蛇矛缠身」刺晕强敌",
+            2 => "镇场神兵：杨志「祖传宝刀」· 绝招「宝刀头一刀」迎头痛斩",
+            3 => "镇场神兵：武松「雪花镔铁戒刀」· 刀沉力猛，近身劈砍大增",
+            4 => "镇场神兵：花荣「雕弓」· 绝招「百步穿杨」越远越痛",
+            5 => "镇场神兵：李逵「双板斧」· 绝招「板斧开路」大片劈飞",
+            6 => "镇场神兵：扈三娘「红锦套索」· 凌空罩落，缚敌定身",
+            7 => "镇场神兵：徐宁「钩镰枪」· 绝招「钩镰绊马」贯穿迟滞",
+            8 => "镇场神兵：关胜「青龙偃月刀」· 刀王重劈，挥砍威震三军",
+            9 => "镇场宝器：张顺「分水刺」· 暗浪突刺，水陆连击迅捷",
+            10 => "镇场神兵：公孙胜「松纹古定剑」· 剑气澄澈，暴击奇袭破阵",
+            11 => "镇场神兵：鲁智深「水磨禅杖」· 绝招「禅杖扫街」震退群寇",
+            _ => "",
+        };
+
+        static ChapterDef Bio(int idx, HeroId hero, int actNo, string unlockChapter, string name, string hui, string map, HeroId partner,
             string boss, string bTitle, BossSkill[] skills, string rival, string story)
         {
             var hDef = HeroDef.Get(hero);
             var pool = partner == hero ? new[] { hero } : new[] { hero, partner };
             if (HeroDef.Get(hero).NoAttack) pool = new[] { hero, partner, HeroId.LiKui };
             else if (HeroDef.Get(partner).NoAttack) pool = new[] { hero, partner, HeroId.ShiJin };
-            int unlockAt = Math.Max(0, JoinChapter(hero));
-            int tierRef = Math.Min(All.Length - 1, unlockAt + (actNo - 1) * 8);
+            int unlockAt = StoryIndexOf(unlockChapter);
+            int tierRef = Math.Min(All.Length - 1, unlockAt);
             var nem = HeroDef.Get(hero).NoAttack ? pool[pool.Length - 1] : hero;
             return new ChapterDef
             {
                 Index = tierRef,
                 BioIndex = idx,
+                UnlockStoryIndex = unlockAt,
                 Name = name,
                 Hui = $"{hDef.Name}列传·第{actNo}折 · {hui}",
                 Act = hDef.Name + "列传",
@@ -871,9 +985,9 @@ namespace Rescue.Sim
                 RivalName = rival,
                 Story = story,
                 Lore = BioHeroes[idx / 3].Poem,
-                RivalSkill = Math.Min(0.95f, 0.56f + actNo * 0.11f + unlockAt * 0.004f),
-                RivalIncome = 0.90f + actNo * 0.06f,
-                FoeHp = 1f + 0.05f * (actNo - 1) + 0.12f * (tierRef / 60f),
+                RivalSkill = Math.Min(0.92f, 0.54f + actNo * 0.09f + unlockAt * 0.004f),
+                RivalIncome = 0.88f + actNo * 0.05f,
+                FoeHp = 1f + 0.04f * (actNo - 1) + 0.14f * (tierRef / 60f),
             };
         }
 
@@ -881,54 +995,54 @@ namespace Rescue.Sim
         {
             var list = new ChapterDef[36];
             int k = 0;
-            // 01 鲁智深（3折）
-            list[k] = Bio(k++, HeroId.LuZhiShen, 1, "状元桥三拳", "拳打镇关西", "qingfeng", HeroId.ShiJin, "郑屠", "镇关西", B(BossSkill.Haste), "金老汉", "渭州状元桥下，鲁提辖只带九纹龙助阵，三拳要教恶霸郑屠知晓厉害！");
-            list[k] = Bio(k++, HeroId.LuZhiShen, 2, "菜园拔垂柳", "大相国寺显神力", "bagua", HeroId.LinChong, "张三", "菜园泼皮", B(BossSkill.Steal, BossSkill.Summon), "李四", "酸枣门外菜园子里，六十二斤水磨禅杖舞动如风，林教头在墙外抚掌喝彩！");
-            list[k] = Bio(k++, HeroId.LuZhiShen, 3, "松林擒方腊", "六和听潮圆寂前", "pass", HeroId.WuSong, "方腊", "江南圣公", B(BossSkill.Resist, BossSkill.Daze), "方杰", "乌龙深山松林间，花和尚与武行者双僧并肩，一禅杖了却「遇腊而执」古偈！");
+            // 01 鲁智深（3折：随主线递进，第三折不提前剧透擒方腊）
+            list[k] = Bio(k++, HeroId.LuZhiShen, 1, "拳打镇关西", "状元桥三拳", "拳打镇关西", "qingfeng", HeroId.ShiJin, "郑屠", "镇关西", B(BossSkill.Haste), "金老汉", "渭州状元桥下，鲁提辖只带九纹龙助阵，三拳要教恶霸郑屠知晓厉害！");
+            list[k] = Bio(k++, HeroId.LuZhiShen, 2, "倒拔垂杨柳", "菜园拔垂柳", "大相国寺显神力", "bagua", HeroId.LinChong, "张三", "菜园泼皮", B(BossSkill.Steal, BossSkill.Summon), "李四", "酸枣门外菜园子里，六十二斤水磨禅杖舞动如风，林教头在墙外抚掌喝彩！");
+            list[k] = Bio(k++, HeroId.LuZhiShen, 3, "擒方腊", "松林擒方腊", "六和听潮圆寂前", "pass", HeroId.WuSong, "方腊", "江南圣公", B(BossSkill.Resist, BossSkill.Daze), "方杰", "乌龙深山松林间，花和尚与武行者双僧并肩，一禅杖了却「遇腊而执」古偈！");
             // 02 林冲（3折）
-            list[k] = Bio(k++, HeroId.LinChong, 1, "白虎节堂冤", "带刀误入重地", "imperial", HeroId.LuZhiShen, "富安", "太尉府干办", B(BossSkill.Seal), "高衙内", "八十万禁军教头蒙冤受缚，好兄弟鲁智深暗护左右，杀出重围！");
-            list[k] = Bio(k++, HeroId.LinChong, 2, "山神庙雪恨", "风雪草料场", "zigzag", HeroId.ChaiJin, "陆谦", "陆虞候", B(BossSkill.Fog, BossSkill.Haste), "差拨", "漫天大雪压塌草厅，花枪挑着酒葫芦，今夜把昔日仇寇一枪算清！");
-            list[k] = Bio(k++, HeroId.LinChong, 3, "水寨并王伦", "断金亭立新纲", "ferry", HeroId.LiuTang, "王伦", "白衣秀士", B(BossSkill.Seal, BossSkill.Steal), "杜迁", "断金亭上王伦百般推诿，豹子头怒拔腰刀，替梁山劈开八方共聚的新天地！");
+            list[k] = Bio(k++, HeroId.LinChong, 1, "野猪林", "白虎节堂冤", "带刀误入重地", "imperial", HeroId.LuZhiShen, "富安", "太尉府干办", B(BossSkill.Seal), "高衙内", "八十万禁军教头蒙冤受缚，好兄弟鲁智深暗护左右，杀出重围！");
+            list[k] = Bio(k++, HeroId.LinChong, 2, "风雪山神庙", "山神庙雪恨", "风雪草料场", "zigzag", HeroId.ChaiJin, "陆谦", "陆虞候", B(BossSkill.Fog, BossSkill.Haste), "差拨", "漫天大雪压塌草厅，花枪挑着酒葫芦，今夜把昔日仇寇一枪算清！");
+            list[k] = Bio(k++, HeroId.LinChong, 3, "火并王伦", "水寨并王伦", "断金亭立新纲", "ferry", HeroId.LiuTang, "王伦", "白衣秀士", B(BossSkill.Seal, BossSkill.Steal), "杜迁", "断金亭上王伦百般推诿，豹子头怒拔腰刀，替梁山劈开八方共聚的新天地！");
             // 03 武松（3折）
-            list[k] = Bio(k++, HeroId.WuSong, 1, "景阳十八碗", "赤手伏大虫", "zigzag", HeroId.ChaiJin, "大虫", "吊睛白额虎", B(BossSkill.Charge), "酒家", "透瓶香连干十八碗，哨棒虽折，一双铁拳照样打服景阳冈山君！");
-            list[k] = Bio(k++, HeroId.WuSong, 2, "飞云断木枷", "血溅鸳鸯楼前夜", "ferry", HeroId.ShiEn, "蒋门神", "快活林恶霸", B(BossSkill.Steal, BossSkill.Daze), "张都监", "飞云浦窄桥之上四名杀手围拢，武都头一声断喝拗碎木枷，反杀回孟州城！");
-            list[k] = Bio(k++, HeroId.WuSong, 3, "蜈蚣试双刀", "夜走蜈蚣岭", "pass", HeroId.SunErNiang, "王道人", "飞天蜈蚣", B(BossSkill.Charge, BossSkill.Resist), "张团练", "雪花镔铁双戒刀初出刀鞘，月冷山高，正好斩除岭上害人妖道！");
-            // 04 杨志（3折）
-            list[k] = Bio(k++, HeroId.YangZhi, 1, "天波试宝刀", "汴京城卖刀", "imperial", HeroId.LinChong, "牛二", "没毛大虫", B(BossSkill.Steal), "高俅", "祖传宝刀吹毛得过、杀人不见血，泼皮牛二步步紧逼，青面兽再难隐忍！");
-            list[k] = Bio(k++, HeroId.YangZhi, 2, "大名校场斗", "五十合战急先锋", "plain", HeroId.SuoChao, "闻达", "大名府都监", B(BossSkill.Charge, BossSkill.Haste), "梁中书", "北京大名府演武场上旌旗猎猎，杨家枪刀会一会金蘸斧急先锋！");
-            list[k] = Bio(k++, HeroId.YangZhi, 3, "双夺宝珠寺", "威震二龙山", "jiangzhou", HeroId.LuZhiShen, "邓龙", "宝珠寺寨主", B(BossSkill.Resist, BossSkill.Summon), "曹正", "青面兽联手花和尚智破天险，二龙山宝珠寺从此竖起替天大旗！");
+            list[k] = Bio(k++, HeroId.WuSong, 1, "景阳冈", "景阳十八碗", "赤手伏大虫", "zigzag", HeroId.ChaiJin, "大虫", "吊睛白额虎", B(BossSkill.Charge), "酒家", "透瓶香连干十八碗，哨棒虽折，一双铁拳照样打服景阳冈山君！");
+            list[k] = Bio(k++, HeroId.WuSong, 2, "血溅鸳鸯楼", "飞云断木枷", "血溅鸳鸯楼前夜", "ferry", HeroId.ShiEn, "蒋门神", "快活林恶霸", B(BossSkill.Steal, BossSkill.Daze), "张都监", "飞云浦窄桥之上四名杀手围拢，武都头一声断喝拗碎木枷，反杀回孟州城！");
+            list[k] = Bio(k++, HeroId.WuSong, 3, "夜走蜈蚣岭", "蜈蚣试双刀", "夜走蜈蚣岭", "pass", HeroId.SunErNiang, "王道人", "飞天蜈蚣", B(BossSkill.Charge, BossSkill.Resist), "张团练", "雪花镔铁双戒刀初出刀鞘，月冷山高，正好斩除岭上害人妖道！");
+            // 04 杨志（3折：卖刀 -> 二龙山 -> 大名府斗索超）
+            list[k] = Bio(k++, HeroId.YangZhi, 1, "杨志卖刀", "天波试宝刀", "汴京城卖刀", "imperial", HeroId.LinChong, "牛二", "没毛大虫", B(BossSkill.Steal), "高俅", "祖传宝刀吹毛得过、杀人不见血，泼皮牛二步步紧逼，青面兽再难隐忍！");
+            list[k] = Bio(k++, HeroId.YangZhi, 2, "二龙山", "双夺宝珠寺", "威震二龙山", "jiangzhou", HeroId.LuZhiShen, "邓龙", "宝珠寺寨主", B(BossSkill.Resist, BossSkill.Summon), "曹正", "青面兽联手花和尚智破天险，二龙山宝珠寺从此竖起替天大旗！");
+            list[k] = Bio(k++, HeroId.YangZhi, 3, "雪天擒索超", "大名校场斗", "五十合战急先锋", "plain", HeroId.SuoChao, "闻达", "大名府都监", B(BossSkill.Charge, BossSkill.Haste), "梁中书", "北京大名府演武场上旌旗猎猎，杨家枪刀会一会金蘸斧急先锋！");
             // 05 宋江（3折）
-            list[k] = Bio(k++, HeroId.SongJiang, 1, "星夜放天王", "东溪村传信", "snake", HeroId.ZhuTong, "何涛", "缉捕观察", B(BossSkill.Summon), "雷横", "郓城押司冒死飞马报信，美髯公仗义殿后，力保七星弟兄平安脱险！");
-            list[k] = Bio(k++, HeroId.SongJiang, 2, "浔阳题反诗", "白龙庙小聚义", "bailong", HeroId.LiKui, "蔡九", "江州知府", B(BossSkill.Seal, BossSkill.Summon), "黄文炳", "浔阳楼醉题敢笑黄巢，黑旋风双斧劫法场，江边古庙二十九雄拜哥哥！");
-            list[k] = Bio(k++, HeroId.SongJiang, 3, "还道受天书", "玄女庙定天命", "bagua", HeroId.HuaRong, "赵能", "追捕都头", B(BossSkill.Fog, BossSkill.Seal), "赵得", "古庙神厨九天玄女授三卷天书，宋公明仗剑树起替天行道杏黄旗！");
+            list[k] = Bio(k++, HeroId.SongJiang, 1, "江州法场", "星夜放天王", "东溪村传信", "snake", HeroId.ZhuTong, "何涛", "缉捕观察", B(BossSkill.Summon), "雷横", "郓城押司冒死飞马报信，美髯公仗义殿后，力保七星弟兄平安脱险！");
+            list[k] = Bio(k++, HeroId.SongJiang, 2, "白龙庙", "浔阳题反诗", "白龙庙小聚义", "bailong", HeroId.LiKui, "蔡九", "江州知府", B(BossSkill.Seal, BossSkill.Summon), "黄文炳", "浔阳楼醉题敢笑黄巢，黑旋风双斧劫法场，江边古庙二十九雄拜哥哥！");
+            list[k] = Bio(k++, HeroId.SongJiang, 3, "玄女授天书", "还道受天书", "玄女庙定天命", "bagua", HeroId.HuaRong, "赵能", "追捕都头", B(BossSkill.Fog, BossSkill.Seal), "赵得", "古庙神厨九天玄女授三卷天书，宋公明仗剑树起替天行道杏黄旗！");
             // 06 花荣（3折）
-            list[k] = Bio(k++, HeroId.HuaRong, 1, "清风救义兄", "大闹清风寨", "river", HeroId.QinMing, "刘高", "清风文知寨", B(BossSkill.Summon, BossSkill.Daze), "黄信", "一张雕弓百步穿杨，小李广单骑劫囚车，连珠神箭射退追兵！");
-            list[k] = Bio(k++, HeroId.HuaRong, 2, "对影射双戟", "辕门射绒绦", "zigzag", HeroId.LvFang, "郭盛", "赛仁贵", B(BossSkill.Resist, BossSkill.Crush), "吕方", "两枝方天画戟豹尾绒绦死死缠住，花荣挽弓搭箭，弦响处两将俱服！");
-            list[k] = Bio(k++, HeroId.HuaRong, 3, "昱岭复血仇", "泣血诛庞万春", "pass", HeroId.LuJunYi, "庞万春", "小养由基", B(BossSkill.Crush, BossSkill.Daze), "雷炯", "为报史进、石秀六兄弟昱岭血仇，小李广含泪开满月雕弓，一箭穿喉！");
+            list[k] = Bio(k++, HeroId.HuaRong, 1, "清风寨", "清风救义兄", "大闹清风寨", "river", HeroId.QinMing, "刘高", "清风文知寨", B(BossSkill.Summon, BossSkill.Daze), "黄信", "一张雕弓百步穿杨，小李广单骑劫囚车，连珠神箭射退追兵！");
+            list[k] = Bio(k++, HeroId.HuaRong, 2, "对影山", "对影射双戟", "辕门射绒绦", "zigzag", HeroId.LvFang, "郭盛", "赛仁贵", B(BossSkill.Resist, BossSkill.Crush), "吕方", "两枝方天画戟豹尾绒绦死死缠住，花荣挽弓搭箭，弦响处两将俱服！");
+            list[k] = Bio(k++, HeroId.HuaRong, 3, "血战昱岭关", "昱岭复血仇", "泣血诛庞万春", "pass", HeroId.LuJunYi, "庞万春", "小养由基", B(BossSkill.Crush, BossSkill.Daze), "雷炯", "为报史进、石秀六兄弟昱岭血仇，小李广含泪开满月雕弓，一箭穿喉！");
             // 07 李逵（3折）
-            list[k] = Bio(k++, HeroId.LiKui, 1, "十字街双斧", "江州独劫法场", "jiangzhou", HeroId.DaiZong, "刽子手", "江州行刑官", B(BossSkill.Haste, BossSkill.Summon), "蔡九", "茶楼上一声怒吼，黑旋风赤膊提双板斧跳入人丛，排头砍去救哥哥！");
-            list[k] = Bio(k++, HeroId.LiKui, 2, "沂岭劈四虎", "为母报深仇", "ring", HeroId.ZhuGui, "老母大虫", "沂岭猛虎", B(BossSkill.Devour, BossSkill.Charge), "李鬼", "沂岭窝中连扑出四头猛虎，铁牛双目泣血，朴刀板斧齐下尽诛恶虎！");
-            list[k] = Bio(k++, HeroId.LiKui, 3, "元宵闹汴京", "灯市劈衙役", "imperial", HeroId.YanQing, "杨太尉", "禁军统制", B(BossSkill.Summon, BossSkill.Seal), "高俅", "东京元宵鳌山灯下，黑旋风发作起来，浪子燕青一旁巧箭护航杀出城门！");
+            list[k] = Bio(k++, HeroId.LiKui, 1, "浔阳楼", "十字街双斧", "江州独劫法场", "jiangzhou", HeroId.DaiZong, "刽子手", "江州行刑官", B(BossSkill.Haste, BossSkill.Summon), "蔡九", "茶楼上一声怒吼，黑旋风赤膊提双板斧跳入人丛，排头砍去救哥哥！");
+            list[k] = Bio(k++, HeroId.LiKui, 2, "沂岭杀四虎", "沂岭劈四虎", "为母报深仇", "ring", HeroId.ZhuGui, "老母大虫", "沂岭猛虎", B(BossSkill.Devour, BossSkill.Charge), "李鬼", "沂岭窝中连扑出四头猛虎，铁牛双目泣血，朴刀板斧齐下尽诛恶虎！");
+            list[k] = Bio(k++, HeroId.LiKui, 3, "元夜闹东京", "元宵闹汴京", "灯市劈衙役", "imperial", HeroId.YanQing, "杨太尉", "禁军统制", B(BossSkill.Summon, BossSkill.Seal), "高俅", "东京元宵鳌山灯下，黑旋风发作起来，浪子燕青一旁巧箭护航杀出城门！");
             // 08 张顺（3折）
-            list[k] = Bio(k++, HeroId.ZhangShun, 1, "浔阳淹铁牛", "浪里斗黑旋风", "marsh", HeroId.ZhangHeng, "李逵", "黑旋风", B(BossSkill.Charge, BossSkill.Haste), "戴宗", "岸上打不过莽铁牛，拖进浔阳江心白浪里，教他尝尝灌水饱的滋味！");
-            list[k] = Bio(k++, HeroId.ZhangShun, 2, "江心报血冤", "千里请安道全", "ferry", HeroId.WangDingLiu, "张旺", "截江鬼", B(BossSkill.Steal, BossSkill.Fog), "孙五", "水底咬断麻绳脱死劫，星夜请得神医归，浔阳江上亲手擒贼雪恨！");
-            list[k] = Bio(k++, HeroId.ZhangShun, 3, "水底凿海鳅", "三败高太尉", "marsh", HeroId.RuanXiaoQi, "高俅", "殿帅太尉", B(BossSkill.Summon, BossSkill.Seal), "牛邦喜", "梁山泊万顷芦荡，浪里白条携活阎罗潜入船底，凿沉朝廷海鳅巨舰！");
+            list[k] = Bio(k++, HeroId.ZhangShun, 1, "浔阳楼", "浔阳淹铁牛", "浪里斗黑旋风", "marsh", HeroId.ZhangHeng, "李逵", "黑旋风", B(BossSkill.Charge, BossSkill.Haste), "戴宗", "岸上打不过莽铁牛，拖进浔阳江心白浪里，教他尝尝灌水饱的滋味！");
+            list[k] = Bio(k++, HeroId.ZhangShun, 2, "张顺请神医", "江心报血冤", "千里请安道全", "ferry", HeroId.WangDingLiu, "张旺", "截江鬼", B(BossSkill.Steal, BossSkill.Fog), "孙五", "水底咬断麻绳脱死劫，星夜请得神医归，浔阳江上亲手擒贼雪恨！");
+            list[k] = Bio(k++, HeroId.ZhangShun, 3, "三败高俅", "水底凿海鳅", "三败高太尉", "marsh", HeroId.RuanXiaoQi, "高俅", "殿帅太尉", B(BossSkill.Summon, BossSkill.Seal), "牛邦喜", "梁山泊万顷芦荡，浪里白条携活阎罗潜入船底，凿沉朝廷海鳅巨舰！");
             // 09 公孙胜（3折）
-            list[k] = Bio(k++, HeroId.GongSunSheng, 1, "七星聚黄冈", "道助生辰纲", "ring", HeroId.LiuTang, "老都管", "梁府都管", B(BossSkill.Summon, BossSkill.Steal), "梁中书", "一清道人下山献大富贵，黄泥冈松林设伏，七星同心夺金银！");
-            list[k] = Bio(k++, HeroId.GongSunSheng, 2, "五雷破妖州", "斗法破高廉", "bagua", HeroId.LiKui, "高廉", "高唐州知府", B(BossSkill.Rain, BossSkill.Fog), "殷天锡", "松纹古定剑指苍穹，五雷天罡正法劈碎妖云，助铁牛下井救出柴大官人！");
-            list[k] = Bio(k++, HeroId.GongSunSheng, 3, "八阵收魔王", "芒砀山斗法", "bagua", HeroId.FanRui, "项充", "八臂哪吒", B(BossSkill.Fog, BossSkill.Charge), "李衮", "诸葛八阵图飞沙走石，不动刀兵困住飞刀团牌，收服混世魔王拜入玄门！");
+            list[k] = Bio(k++, HeroId.GongSunSheng, 1, "智取生辰纲", "七星聚黄冈", "道助生辰纲", "ring", HeroId.LiuTang, "老都管", "梁府都管", B(BossSkill.Summon, BossSkill.Steal), "梁中书", "一清道人下山献大富贵，黄泥冈松林设伏，七星同心夺金银！");
+            list[k] = Bio(k++, HeroId.GongSunSheng, 2, "五雷破兽阵", "五雷破妖州", "斗法破高廉", "bagua", HeroId.LiKui, "高廉", "高唐州知府", B(BossSkill.Rain, BossSkill.Fog), "殷天锡", "松纹古定剑指苍穹，五雷天罡正法劈碎妖云，助铁牛下井救出柴大官人！");
+            list[k] = Bio(k++, HeroId.GongSunSheng, 3, "芒砀山", "八阵收魔王", "芒砀山斗法", "bagua", HeroId.FanRui, "项充", "八臂哪吒", B(BossSkill.Fog, BossSkill.Charge), "李衮", "诸葛八阵图飞沙走石，不动刀兵困住飞刀团牌，收服混世魔王拜入玄门！");
             // 10 扈三娘（3折）
-            list[k] = Bio(k++, HeroId.HuSanNiang, 1, "独龙冈红索", "单捉王矮虎", "ring", HeroId.LinChong, "祝彪", "祝家三杰", B(BossSkill.Daze, BossSkill.Charge), "王英", "青骢马快、日月刀寒，红锦套索随手一抛，阵前生擒敌将不费吹灰！");
-            list[k] = Bio(k++, HeroId.HuSanNiang, 2, "锦索擒天目", "破连环先锋", "plain", HeroId.XuNing, "彭玘", "天目将", B(BossSkill.Charge, BossSkill.Resist), "韩滔", "天目将横刀跃马来战，一丈青佯败回马，红绵套索凌空罩落！");
-            list[k] = Bio(k++, HeroId.HuSanNiang, 3, "双姝破阴阵", "大战混天象", "bagua", HeroId.SunErNiang, "琼妖纳延", "辽国番将", B(BossSkill.Fog, BossSkill.Haste), "寇镇远", "太乙混天象阵前，一丈青与母夜叉巾帼双姝齐出，刀光套索大破番兵！");
+            list[k] = Bio(k++, HeroId.HuSanNiang, 1, "二打祝家庄", "独龙冈红索", "单捉王矮虎", "ring", HeroId.LinChong, "祝彪", "祝家三杰", B(BossSkill.Daze, BossSkill.Charge), "王英", "青骢马快、日月刀寒，红锦套索随手一抛，阵前生擒敌将不费吹灰！");
+            list[k] = Bio(k++, HeroId.HuSanNiang, 2, "连环马", "锦索擒天目", "破连环先锋", "plain", HeroId.XuNing, "彭玘", "天目将", B(BossSkill.Charge, BossSkill.Resist), "韩滔", "天目将横刀跃马来战，一丈青佯败回马，红绵套索凌空罩落！");
+            list[k] = Bio(k++, HeroId.HuSanNiang, 3, "破混天象阵", "双姝破阴阵", "大战混天象", "bagua", HeroId.SunErNiang, "琼妖纳延", "辽国番将", B(BossSkill.Fog, BossSkill.Haste), "寇镇远", "太乙混天象阵前，一丈青与母夜叉巾帼双姝齐出，刀光套索大破番兵！");
             // 11 卢俊义（3折）
-            list[k] = Bio(k++, HeroId.LuJunYi, 1, "金沙渡遭算", "河北玉麒麟蒙难", "ferry", HeroId.YanQing, "李固", "背主恶奴", B(BossSkill.Steal, BossSkill.Seal), "贾氏", "河北第一杆棒遭奸人算计，忠仆浪子燕青放冷箭救主，杀出芦苇荡！");
-            list[k] = Bio(k++, HeroId.LuJunYi, 2, "活捉史文恭", "夜破曾头市", "plain", HeroId.LinChong, "史文恭", "曾头市教师", B(BossSkill.Resist, BossSkill.Daze), "曾涂", "千里照夜玉狮子踏碎贼营，点钢枪寒星一点，生擒史文恭告慰晁天王！");
-            list[k] = Bio(k++, HeroId.LuJunYi, 3, "独战四辽将", "幽州显神威", "pass", HeroId.GuanSheng, "耶律宗云", "辽国四皇子", B(BossSkill.Charge, BossSkill.Summon), "耶律宗霖", "卢员外陷身辽军重围毫无惧色，一条点钢枪力敌耶律四将，斩首破阵！");
+            list[k] = Bio(k++, HeroId.LuJunYi, 1, "智赚玉麒麟", "金沙渡遭算", "河北玉麒麟蒙难", "ferry", HeroId.YanQing, "李固", "背主恶奴", B(BossSkill.Steal, BossSkill.Seal), "贾氏", "河北第一杆棒遭奸人算计，忠仆浪子燕青放冷箭救主，杀出芦苇荡！");
+            list[k] = Bio(k++, HeroId.LuJunYi, 2, "夜打曾头市", "活捉史文恭", "夜破曾头市", "plain", HeroId.LinChong, "史文恭", "曾头市教师", B(BossSkill.Resist, BossSkill.Daze), "曾涂", "千里照夜玉狮子踏碎贼营，点钢枪寒星一点，生擒史文恭告慰晁天王！");
+            list[k] = Bio(k++, HeroId.LuJunYi, 3, "征辽", "独战四辽将", "幽州显神威", "pass", HeroId.GuanSheng, "耶律宗云", "辽国四皇子", B(BossSkill.Charge, BossSkill.Summon), "耶律宗霖", "卢员外陷身辽军重围毫无惧色，一条点钢枪力敌耶律四将，斩首破阵！");
             // 12 燕青（3折）
-            list[k] = Bio(k++, HeroId.YanQing, 1, "冷箭救卢主", "野林射公人", "qingfeng", HeroId.ShiXiu, "薛霸", "押解恶吏", B(BossSkill.Daze, BossSkill.Haste), "董超", "小小川弩百步无虚发，林间两枝冷箭射翻公人，拼命三郎同来接应！");
-            list[k] = Bio(k++, HeroId.YanQing, 2, "泰安扑擎天", "鹁鸽旋摔任原", "jiuqu", HeroId.LiKui, "任原", "擎天柱", B(BossSkill.Crush, BossSkill.Resist), "部署", "泰安州岱庙香火鼎盛，浪子展露遍体花绣，一招鹁鸽旋把巨人掀下擂台！");
-            list[k] = Bio(k++, HeroId.YanQing, 3, "月夜会道君", "东京访李师师", "imperial", HeroId.DaiZong, "杨戬", "殿前太尉", B(BossSkill.Seal, BossSkill.Fog), "高俅", "汴梁花街箫声婉转，巧借佳人引见微服天子，谈笑间办成招安大事！");
+            list[k] = Bio(k++, HeroId.YanQing, 1, "智赚玉麒麟", "冷箭救卢主", "野林射公人", "qingfeng", HeroId.ShiXiu, "薛霸", "押解恶吏", B(BossSkill.Daze, BossSkill.Haste), "董超", "小小川弩百步无虚发，林间两枝冷箭射翻公人，拼命三郎同来接应！");
+            list[k] = Bio(k++, HeroId.YanQing, 2, "智扑擎天柱", "泰安扑擎天", "鹁鸽旋摔任原", "jiuqu", HeroId.LiKui, "任原", "擎天柱", B(BossSkill.Crush, BossSkill.Resist), "部署", "泰安州岱庙香火鼎盛，浪子展露遍体花绣，一招鹁鸽旋把巨人掀下擂台！");
+            list[k] = Bio(k++, HeroId.YanQing, 3, "智拜李师师", "月夜会道君", "东京访李师师", "imperial", HeroId.DaiZong, "杨戬", "殿前太尉", B(BossSkill.Seal, BossSkill.Fog), "高俅", "汴梁花街箫声婉转，巧借佳人引见微服天子，谈笑间办成招安大事！");
             return list;
         }
 
@@ -968,6 +1082,7 @@ namespace Rescue.Sim
             {
                 Index = Math.Min(All.Length - 1, unlockAt + 4),
                 CampaignIndex = idx,
+                UnlockStoryIndex = unlockAt,
                 Rule = rule,
                 Name = name,
                 Hui = $"水泊名役·第{idx + 1}幕 · {hui}",

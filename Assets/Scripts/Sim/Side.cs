@@ -55,6 +55,8 @@ namespace Rescue.Sim
         public List<int> Rack;
         /// <summary>和 Rack 对齐，每件兵器的阶数。</summary>
         public List<int> RackLv;
+        /// <summary>已通晓好汉列传折数（1~3）：三折圆满解锁星宿金印与定场诗，仅赋予 +5% 纪念性威势，不破坏平衡。</summary>
+        public Dictionary<HeroId, int> BioTiers;
     }
 
     public sealed class Side
@@ -722,11 +724,11 @@ namespace Rescue.Sim
             };
         }
 
-        /// <summary>普攻 / 大招共用的伤害：等级、水上、兵器、羁绊、战场规则。</summary>
+        /// <summary>普攻 / 大招共用的伤害：等级、水上、兵器、羁绊、列传本命强化、战场规则。</summary>
         float HeroDamage(HeroInstance h, in WeaponAffix aff)
         {
             var def = h.Def;
-            float dmg = def.DamageAt(h.Level) * WeaponMul(def) * aff.Dmg;
+            float dmg = def.DamageAt(h.Level) * WeaponMul(def) * aff.Dmg * BioDamageMul(def.Id);
             if (h.OnWater) dmg *= def.WaterBonus * aff.Water;
             else if (def.WaterBonus > 1f && HasBondTrait(def.Id, BondTrait.WaveWater))
                 dmg *= 1f + (def.WaterBonus - 1f) * 0.4f;
@@ -734,6 +736,13 @@ namespace Rescue.Sim
             dmg *= RuleHeroDamageMul(def, h.OnWater);
             return dmg;
         }
+
+        public int BioTier(HeroId id) =>
+            Items?.BioTiers != null && Items.BioTiers.TryGetValue(id, out int t) ? Math.Min(3, Math.Max(0, t)) : 0;
+
+        public float BioDamageMul(HeroId id) => 1f + ChapterDef.BioDamageBonus(BioTier(id));
+
+        public float BioUltCdMul(HeroId id) => ChapterDef.BioUltCdMul(BioTier(id));
 
         public float BondBonus(HeroId id) => _bondDmg.TryGetValue(id, out var b) ? b : 0f;
 
@@ -1588,9 +1597,9 @@ namespace Rescue.Sim
             get { var h = LeadHero; return h != null && h.UltCd <= 0; }
         }
 
-        /// <summary>这名好汉大招转满一圈要多久。兵器与奇门羁绊会把这一圈缩短。</summary>
+        /// <summary>这名好汉大招转满一圈要多久。兵器、奇门羁绊与列传圆满会把这一圈缩短。</summary>
         public float UltMax(HeroInstance h) =>
-            h.Def.UltCooldown * AffixOf(h.Def).UltCd * (HasBondTrait(h.Def.Id, BondTrait.MysticUlt) ? 0.8f : 1f);
+            h.Def.UltCooldown * AffixOf(h.Def).UltCd * (HasBondTrait(h.Def.Id, BondTrait.MysticUlt) ? 0.8f : 1f) * BioUltCdMul(h.Def.Id);
 
         /// <summary>玩家点技能钮放带头好汉的大招。没有目标时不进冷却。</summary>
         public bool CastLeadUlt()

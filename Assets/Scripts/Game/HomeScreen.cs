@@ -168,6 +168,7 @@ namespace Rescue
             BuildStart(bottom);
 
             SideBigIcon(Corner(0f, 0f, "rankEntry"), "榜", "排行榜", new Vector2(130, 200), ShowBoard);
+            _chronicleDot = SideBigIcon(Corner(0.5f, 0f, "chronicleEntry"), "传", "列传名役", new Vector2(0, 200), () => ShowChronicles());
             SideBigIcon(Corner(1f, 0f, "bagEntry"), "兵", "武器背包", new Vector2(-130, 200), ShowArmory);
 
             Refresh();
@@ -313,16 +314,20 @@ namespace Rescue
             Ui.Label(parent, text, font, Ui.GoldText, pos + new Vector2(0, 1), new Vector2(w, font + 16), TextAnchor.MiddleCenter, Fonts.Brush, "labelText");
         }
 
-        Image _codexDot, _chaptersDot, _dailyDot;
+        Image _codexDot, _chaptersDot, _dailyDot, _chronicleDot;
         RectTransform _clubHit;
 
-        void SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick)
+        Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick)
         {
             var medal = Ui.Medal(parent, 150, pos);
             Ui.Tap(medal, onClick);
             var g = Ui.Label(medal.transform, glyph, 78, Ui.GoldText, new Vector2(0, 3), new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush, "glyph");
             g.gameObject.AddComponent<Shadow>().effectColor = Color.black.A(0.6f);
             MedalLabel(medal.transform, text, new Vector2(0, -84), 32);
+            var dot = Ui.Box(medal.transform, new Vector2(36, 36), new Vector2(54f, 54f), Pal.Hex("E8392B"), Art.Circle, "redDot");
+            dot.type = Image.Type.Simple;
+            dot.gameObject.SetActive(false);
+            return dot;
         }
 
         /// <summary>中央：梁山兄弟劫囚车救宋江的插画，站在空地上；下方左右切换回目。</summary>
@@ -555,9 +560,12 @@ namespace Rescue
         void Fight(int slot)
         {
             bool freeDaily = slot == ChapterDef.DailySlot && Save.DailyFreeToday;
-            if (!freeDaily && !Stamina.Spend())
+            bool freeBio = slot >= ChapterDef.BioSlotBase && slot < ChapterDef.CampaignSlotBase
+                && !Save.BioCleared(slot - ChapterDef.BioSlotBase);
+            if (!freeDaily && !freeBio && !Stamina.Spend())
             {
                 string freeWay = Save.DailyFreeToday ? "\n（提示：左侧「每日一战」今日首局免体力！）"
+                    : Save.FirstOpenUnreadBio() >= 0 ? "\n（提示：下方「列传名役」有免体力的水浒折子戏可赏玩！）"
                     : Save.LoreQuizPending > 0 ? $"\n（提示：左侧「回目讲堂」还有 {Save.LoreQuizPending} 卷免费考校赏钱可领）" : "";
                 int left = AdStub.Left("补充体力");
                 if (left == 0)
@@ -586,14 +594,11 @@ namespace Rescue
 
         void Refresh()
         {
-            bool anyBioOpenNew = false;
-            for (int i = 0; i < ChapterDef.Bios.Length && !anyBioOpenNew; i++)
-                if (Save.BioOpen(i) && !Save.BioCleared(i)) anyBioOpenNew = true;
-            bool anyCamOpenNew = false;
-            for (int i = 0; i < ChapterDef.Campaigns.Length && !anyCamOpenNew; i++)
-                if (Save.CampaignOpen(i) && !Save.CampaignCleared(i)) anyCamOpenNew = true;
+            bool anyBioOpenNew = Save.FirstOpenUnreadBio() >= 0;
+            bool anyCamOpenNew = Save.FirstOpenUnreadCampaign() >= 0;
             if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0);
-            if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0 || anyBioOpenNew || anyCamOpenNew);
+            if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);
+            if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);
             if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
             _coins.text = Save.D.coins.ToString();
             _stamina.text = StaminaText();

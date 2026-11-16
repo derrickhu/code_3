@@ -106,6 +106,17 @@ namespace Rescue
                     l.Rack.Add(w);
                     l.RackLv.Add(Save.WeaponCount(w));
                 }
+            if (bioCleared != null && bioCleared.Count > 0)
+            {
+                l.BioTiers = new Dictionary<HeroId, int>();
+                for (int g = 0; g < ChapterDef.BioHeroes.Length; g++)
+                {
+                    int cnt = 0;
+                    for (int a = 0; a < 3; a++)
+                        if (bioCleared.Contains(g * 3 + a)) cnt++;
+                    if (cnt > 0) l.BioTiers[ChapterDef.BioHeroes[g].Hero] = cnt;
+                }
+            }
             return l;
         }
 
@@ -826,14 +837,69 @@ namespace Rescue
         public static bool BioCleared(int bioIdx) => D.bioCleared != null && D.bioCleared.Contains(bioIdx);
         public static int BioClearedCount => D.bioCleared == null ? 0 : D.bioCleared.Count;
 
-        /// <summary>主角入伙后解锁其个人列传；前一折通关再开下一折。</summary>
+        public static int HeroBioTiers(HeroId h)
+        {
+            int g = ChapterDef.BioGroupOf(h);
+            if (g < 0 || D.bioCleared == null) return 0;
+            int n = 0;
+            for (int a = 0; a < 3; a++) if (D.bioCleared.Contains(g * 3 + a)) n++;
+            return n;
+        }
+
+        public static bool HeroBioFull(HeroId h) => HeroBioTiers(h) >= 3;
+
+        public static int BioFullHeroCount
+        {
+            get
+            {
+                int n = 0;
+                for (int g = 0; g < ChapterDef.BioHeroes.Length; g++)
+                    if (HeroBioFull(ChapterDef.BioHeroes[g].Hero)) n++;
+                return n;
+            }
+        }
+
+        public static int FirstOpenUnreadBio()
+        {
+            for (int i = 0; i < ChapterDef.Bios.Length; i++)
+                if (BioOpen(i) && !BioCleared(i)) return i;
+            return -1;
+        }
+
+        public static int FirstOpenUnreadCampaign()
+        {
+            for (int i = 0; i < ChapterDef.Campaigns.Length; i++)
+                if (CampaignOpen(i) && !CampaignCleared(i)) return i;
+            return -1;
+        }
+
+        /// <summary>该折列传对应的原著主线回目是否已经平定。</summary>
+        public static bool BioStoryReached(int bioIdx)
+        {
+            if (bioIdx < 0 || bioIdx >= ChapterDef.Bios.Length) return false;
+            int gate = ChapterDef.Bios[bioIdx].UnlockStoryIndex;
+            return gate < 0 || D.unlocked > gate;
+        }
+
+        /// <summary>主角入伙、对应主线回目已过、且前一折通关后开启本折列传（避免前期剧透后期剧情）。</summary>
         public static bool BioOpen(int bioIdx)
         {
             if (bioIdx < 0 || bioIdx >= ChapterDef.Bios.Length) return false;
             var ep = ChapterDef.BioHeroes[bioIdx / 3];
-            if (!Joined((int)ep.Hero)) return false;
+            if (!Joined((int)ep.Hero) || !BioStoryReached(bioIdx)) return false;
             int actInHero = bioIdx % 3;
             return actInHero == 0 || BioCleared(bioIdx - 1);
+        }
+
+        /// <summary>刚刚首次打通主线 storyIndex 时，是否新解锁了某位好汉的后续折子戏。</summary>
+        public static int BioGroupUnlockedByStory(int storyIndex)
+        {
+            for (int i = 0; i < ChapterDef.Bios.Length; i++)
+            {
+                if (ChapterDef.Bios[i].UnlockStoryIndex == storyIndex && BioOpen(i) && !BioCleared(i))
+                    return i / 3;
+            }
+            return -1;
         }
 
         public static bool WinBio(int bioIdx)
@@ -1055,14 +1121,29 @@ namespace Rescue
             public WeaponFind(string text, HeroId hero, bool weapon) { Text = text; Hero = hero; IsWeapon = weapon; }
         }
 
-        /// <summary>撑到第四波掉一件兵器：只掉已经入伙的，凑出来的优先，品级越高越难掉。过关入伙发生在这一步之前。</summary>
+        /// <summary>
+        /// 撑到第四波掉一件兵器：
+        /// 1. 好汉列传与水泊名役不走普通随机掉兵器（名役仅首通必掉镇场兵器）；
+        /// 2. 未破阵开锋的名役镇场兵器不进普通随机池，破阵拿到第一把后主线才掉同款升阶；
+        /// 3. 小池或单人凑将时自动补入已入伙的凡器/利器保底分母，保住神兵稀有度。
+        /// </summary>
         public static WeaponFind RollWeapon(BattleResult r)
         {
             bool sure = r.GmDrop || r.SureDrop;
-            if (r.Quit || (!sure && r.Wave < 4)) return default;
+            if (r.Quit || (!r.GmDrop && (r.BioIndex >= 0 || r.CampaignIndex >= 0)) || (!sure && r.Wave < 4)) return default;
+            var joinedHeroes = new List<HeroId>(D.joined.Count);
+            foreach (var id in D.joined) joinedHeroes.Add((HeroId)id);
             var cands = new List<HeroId>();
-            Weapons.CollectDropCandidates(r.Formed, r.Pool, Joined, cands);
-            if (cands.Count == 0 && r.SureDrop) foreach (var id in D.joined) if (!string.IsNullOrEmpty(HeroDef.Get((HeroId)id).Weapon)) cands.Add((HeroId)id);
+            Weapons.CollectStoryDropPool(r.Formed, r.Pool, joinedHeroes, Joined, CampaignCleared, id => WeaponCount((int)id), cands);
+            if (cands.Count == 0 && sure)
+            {
+                foreach (var id in joinedHeroes)
+                    if (!string.IsNullOrEmpty(HeroDef.Get(id).Weapon) && !Weapons.IsSealedInCampaign(id, CampaignCleared, WeaponCount((int)id)))
+                        cands.Add(id);
+                if (cands.Count == 0)
+                    foreach (var id in joinedHeroes)
+                        if (!string.IsNullOrEmpty(HeroDef.Get(id).Weapon)) cands.Add(id);
+            }
             if (cands.Count == 0 || (!sure && UnityEngine.Random.value > 0.72f)) return default;
             int total = 0;
             foreach (var id in cands) total += Weapons.DropWeight(HeroDef.Get(id).WGrade);

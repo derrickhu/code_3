@@ -1737,5 +1737,86 @@ namespace Rescue.Tests
             Assert.AreEqual(BattleRule.CorpsFocus, daily.Rule);
             Assert.AreNotEqual(CorpsKind.None, daily.Corps);
         }
+
+        [Test]
+        public void BioBuffsAndCampaignWeaponLookupWorkCorrectly()
+        {
+            // 1. 12 位列传主角都能反查组号、凝练定场诗与战场播报诗，其他好汉返回 -1
+            for (int g = 0; g < ChapterDef.BioHeroes.Length; g++)
+            {
+                var ep = ChapterDef.BioHeroes[g];
+                Assert.AreEqual(g, ChapterDef.BioGroupOf(ep.Hero));
+                Assert.IsNotEmpty(ep.ShortPoem);
+                Assert.IsNotEmpty(ep.Chant);
+
+                // 三折按原著主线进度严格递进开启（首折=入伙当回，绝不提前剧透后期回目）
+                int f0 = ChapterDef.Bios[g * 3].UnlockStoryIndex;
+                int f1 = ChapterDef.Bios[g * 3 + 1].UnlockStoryIndex;
+                int f2 = ChapterDef.Bios[g * 3 + 2].UnlockStoryIndex;
+                Assert.AreEqual(ChapterDef.JoinChapter(ep.Hero), f0, ep.Hero + " 首折应在入伙当回即开启");
+                Assert.Less(f0, f1, ep.Hero + " 第二折须晚于第一折");
+                Assert.Less(f1, f2, ep.Hero + " 第三折须晚于第二折");
+                Assert.Less(f2, ChapterDef.StoryCount);
+            }
+            Assert.AreEqual(-1, ChapterDef.BioGroupOf(HeroId.ShiQian));
+
+            // 2. 列传数值克制不破平衡：前两折不加面板，三折圆满钤星宿金印仅象征性 +5% 威势，不缩减绝技冷却
+            var loadout = new Loadout
+            {
+                BioTiers = new System.Collections.Generic.Dictionary<HeroId, int>
+                {
+                    [HeroId.LuZhiShen] = 2,
+                    [HeroId.WuSong] = 3,
+                }
+            };
+            var m = new Match(ChapterDef.All[16], 42, loadout);
+            Assert.AreEqual(1.0f, m.Player.BioDamageMul(HeroId.LinChong), 0.001f);
+            Assert.AreEqual(1.0f, m.Player.BioDamageMul(HeroId.LuZhiShen), 0.001f);
+            Assert.AreEqual(1.0f, m.Player.BioUltCdMul(HeroId.LuZhiShen), 0.001f);
+            Assert.AreEqual(1.05f, m.Player.BioDamageMul(HeroId.WuSong), 0.001f);
+            Assert.AreEqual(1.0f, m.Player.BioUltCdMul(HeroId.WuSong), 0.001f);
+
+            // 3. 12 幕水泊名役解锁时，奖励神兵的原主必然已在主线入伙，首通绝不落空
+            for (int i = 0; i < ChapterDef.CampaignMetas.Length; i++)
+            {
+                var meta = ChapterDef.CampaignMetas[i];
+                int joinAt = ChapterDef.JoinChapter(meta.RewardWeaponHero);
+                Assert.GreaterOrEqual(joinAt, 0);
+                Assert.LessOrEqual(joinAt, meta.UnlockStoryIndex, $"名役 {i} 解锁前原主须已入伙");
+                Assert.AreEqual(i, ChapterDef.CampaignUnlockedByStory(meta.UnlockStoryIndex));
+                Assert.IsNotEmpty(ChapterDef.CampaignWeaponBrief(i));
+            }
+            Assert.AreEqual(0, ChapterDef.CampaignForWeapon(HeroId.ShiJin));
+            Assert.AreEqual(7, ChapterDef.CampaignForWeapon(HeroId.XuNing));
+
+            // 4. 名役镇场神兵在未破阵开锋前不进主线随机掉落池；前期小池（如柴进庄）自动补凡器保底分母
+            Assert.IsTrue(Weapons.IsSealedInCampaign(HeroId.LinChong, _ => false, 0), "未破风雪草料场前，丈八蛇矛封存于名役");
+            Assert.IsFalse(Weapons.IsSealedInCampaign(HeroId.LinChong, cam => cam == 1, 0), "破阵开锋后，主线可掉丈八蛇矛升阶");
+            Assert.IsFalse(Weapons.IsSealedInCampaign(HeroId.ChaiJin, _ => false, 0), "非名役神兵（丹书铁券）不受名役封存限制");
+
+            var chaiJinPool = new List<HeroId> { HeroId.LinChong, HeroId.LuZhiShen, HeroId.ChaiJin };
+            var earlyJoined = new List<HeroId>
+            {
+                HeroId.ShiJin, HeroId.ChenDa, HeroId.YangChun,
+                HeroId.LuZhiShen, HeroId.LiZhong, HeroId.ZhouTong,
+                HeroId.LinChong, HeroId.ChaiJin,
+            };
+            var dropPool = new List<HeroId>();
+            Weapons.CollectStoryDropPool(
+                new List<HeroId> { HeroId.LinChong, HeroId.ChaiJin },
+                chaiJinPool,
+                earlyJoined,
+                id => earlyJoined.Contains(id),
+                _ => false,
+                _ => 0,
+                dropPool);
+            Assert.IsFalse(dropPool.Contains(HeroId.LinChong), "未开锋的丈八蛇矛不得混入普通掉落");
+            Assert.IsFalse(dropPool.Contains(HeroId.LuZhiShen), "未开锋的水磨禅杖不得混入普通掉落");
+            Assert.Contains(HeroId.ChaiJin, dropPool, "非名役神兵丹书铁券仍在候选内");
+            Assert.GreaterOrEqual(dropPool.Count, 4, "柴进庄须补齐已入伙凡器保底分母，防止100%必出神兵");
+            int totalW = 0;
+            foreach (var hid in dropPool) totalW += Weapons.DropWeight(HeroDef.Get(hid).WGrade);
+            Assert.GreaterOrEqual(totalW, 13, "神兵权重1应被凡器权重稀释，保住神兵稀有感");
+        }
     }
 }

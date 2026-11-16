@@ -8,9 +8,9 @@ namespace Rescue
     /// <summary>主界面的剧情页：水浒讲堂「百二十回立体章回」（72 回主线 + 36 折好汉列传 + 12 幕水泊名役）和聚义厅点将。</summary>
     public sealed partial class HomeScreen
     {
-        int _storyTab;
+        int _chronicleTab;
 
-        // ─────────────────────────── 水浒讲堂（一横两纵 · 120 关） ───────────────────────────
+        // ─────────────────────────── 水浒讲堂（72 回主线章回 + 书场考校） ───────────────────────────
 
         public void ShowChapters()
         {
@@ -24,58 +24,20 @@ namespace Rescue
                 int mastered = Save.LoreAnsweredCount;
                 string scholar = ShuihuLore.ScholarTitle(mastered);
 
-                // 顶部百二十回总纲与书场头衔
                 var sumLabel = Ui.Label(holder,
-                $"百二十回进度 {Save.GrandClearedCount}/{ChapterDef.GrandTotalCount}　书场：{scholar}（{mastered}/{ChapterDef.StoryCount}卷）",
-                    26, Pal.InkSoft, new Vector2(pending > 0 ? -115 : 0, 730), new Vector2(pending > 0 ? 670 : 900, 44));
+                    $"主线平定 {done}/{ChapterDef.StoryCount}回　书场：{scholar}（{mastered}/{ChapterDef.StoryCount}卷）",
+                    27, Pal.InkSoft, new Vector2(pending > 0 ? -115 : 0, 725), new Vector2(pending > 0 ? 670 : 900, 48));
                 sumLabel.fontStyle = FontStyle.Bold;
                 sumLabel.resizeTextForBestFit = true;
                 sumLabel.resizeTextMinSize = 20;
-                sumLabel.resizeTextMaxSize = 26;
+                sumLabel.resizeTextMaxSize = 27;
                 if (pending > 0)
                 {
                     int target = Save.FirstPendingLoreChapter();
-                    Ui.CartoonBtn(holder, $"考校 +{pending * ShuihuLore.QuizRewardCoins}", new Vector2(216, 62), new Vector2(345, 730), Ui.BtnYellow, () =>
+                    Ui.CartoonBtn(holder, $"考校 +{pending * ShuihuLore.QuizRewardCoins}", new Vector2(216, 62), new Vector2(345, 725), Ui.BtnYellow, () =>
                     {
                         JoinPanel.ShowLoreModal(_root, target, () => { Refresh(); BuildList(); });
                     }, 28, "coin", Edge);
-                }
-
-                // 一横两纵三页签：主线72 / 列传36 / 名役12
-                string[] tabNames =
-                {
-                    $"章回主线 {done}/{ChapterDef.StoryCount}",
-                    $"好汉列传 {Save.BioClearedCount}/{ChapterDef.Bios.Length}",
-                    $"水泊名役 {Save.CampaignClearedCount}/{ChapterDef.Campaigns.Length}",
-                };
-                for (int t = 0; t < 3; t++)
-                {
-                    int ti = t;
-                    bool on = _storyTab == ti;
-                    var tabFace = Ui.Framed(holder, new Vector2(292, 68), new Vector2(-304 + ti * 304, 658),
-                        on ? Pal.Hex("C0392B") : Pal.Hex("EADBC0"), on ? Pal.Hex("FFE39A") : Edge, on ? 5f : 3.5f, "storyTab_" + ti);
-                    var tl = Ui.Label(tabFace.transform, tabNames[ti], 30, on ? Pal.Paper : Pal.Ink, new Vector2(0, 2), new Vector2(280, 56), TextAnchor.MiddleCenter, Fonts.Brush);
-                    tl.resizeTextForBestFit = true;
-                    tl.resizeTextMinSize = 22;
-                    tl.resizeTextMaxSize = 30;
-                    Ui.Tap(tabFace, () =>
-                    {
-                        if (_storyTab == ti) return;
-                        Sfx.Play(Snd.Tap, 0.7f);
-                        _storyTab = ti;
-                        BuildList();
-                    });
-                }
-
-                if (_storyTab == 1)
-                {
-                    BuildBioTab(layer, holder);
-                    return;
-                }
-                if (_storyTab == 2)
-                {
-                    BuildCampaignTab(layer, holder);
-                    return;
                 }
 
                 const float rowH = 150f, actH = 80f;
@@ -92,7 +54,7 @@ namespace Rescue
 
                 float h = 20;
                 foreach (var r in rows) h += r.index < 0 ? actH : rowH;
-                var content = Ui.Scroll(holder, new Vector2(940, 1280), new Vector2(0, -85), h + 20, "chapters");
+                var content = Ui.Scroll(holder, new Vector2(940, 1360), new Vector2(0, -45), h + 20, "chapters");
                 float y = 20;
                 RectTransform focus = null;
                 foreach (var r in rows)
@@ -120,41 +82,138 @@ namespace Rescue
             BuildList();
         }
 
-        void BuildBioTab(RectTransform layer, RectTransform holder)
+        // ─────────────────────────── 列传名役（水浒绣像折子戏 + 破阵开锋夺神兵） ───────────────────────────
+
+        /// <summary>tab: 0=好汉列传, 1=水泊名役, -1=优先打开有新解锁未通的一栏。focusIndex: 定位到指定好汉列传组(0..11)或名役幕(0..11)。</summary>
+        public void ShowChronicles(int tab = -1, int focusIndex = -1)
         {
-            const float blockH = 266f;
+            bool bioNew = Save.FirstOpenUnreadBio() >= 0;
+            bool camNew = Save.FirstOpenUnreadCampaign() >= 0;
+            if (tab >= 0) _chronicleTab = Mathf.Clamp(tab, 0, 1);
+            else if (camNew && !bioNew) _chronicleTab = 1;
+            else if (bioNew && !camNew) _chronicleTab = 0;
+
+            var layer = Panel("列传名役", out var card, new Vector2(1000, 1700), () => ArtPack.Keep(Art.BattlePacks()));
+            var holder = Ui.Rect(card, "chronicleBody");
+            int pendingFocus = focusIndex;
+
+            void BuildBody()
+            {
+                for (int i = holder.childCount - 1; i >= 0; i--) Destroy(holder.GetChild(i).gameObject);
+                bool hasBioNew = Save.FirstOpenUnreadBio() >= 0;
+                bool hasCamNew = Save.FirstOpenUnreadCampaign() >= 0;
+
+                string headSummary = _chronicleTab == 0
+                    ? $"水浒折子戏 · 未通折免体力　已钤星宿金印 {Save.BioFullHeroCount}/{ChapterDef.BioHeroes.Length} 尊"
+                    : $"十二名仗 · 破阵开锋夺镇场神兵　已破阵 {Save.CampaignClearedCount}/{ChapterDef.Campaigns.Length} 幕";
+                var sumL = Ui.Label(holder, headSummary, 26, Pal.RedDeep, new Vector2(0, 730), new Vector2(910, 44));
+                sumL.fontStyle = FontStyle.Bold;
+                sumL.resizeTextForBestFit = true;
+                sumL.resizeTextMinSize = 20;
+                sumL.resizeTextMaxSize = 26;
+
+                string[] tabNames =
+                {
+                    $"好汉列传　{Save.BioClearedCount}/{ChapterDef.Bios.Length}",
+                    $"水泊名役　{Save.CampaignClearedCount}/{ChapterDef.Campaigns.Length}",
+                };
+                bool[] tabDots = { hasBioNew, hasCamNew };
+                for (int t = 0; t < 2; t++)
+                {
+                    int ti = t;
+                    bool on = _chronicleTab == ti;
+                    var tabFace = Ui.Framed(holder, new Vector2(442, 74), new Vector2(-228 + ti * 456, 656),
+                        on ? Pal.Hex("C0392B") : Pal.Hex("EADBC0"), on ? Pal.Hex("FFE39A") : Edge, on ? 5.5f : 4f, "chronTab_" + ti);
+                    var tl = Ui.Label(tabFace.transform, tabNames[ti], 36, on ? Pal.Paper : Pal.Ink, new Vector2(0, 2), new Vector2(416, 60), TextAnchor.MiddleCenter, Fonts.Brush);
+                    tl.resizeTextForBestFit = true;
+                    tl.resizeTextMinSize = 24;
+                    tl.resizeTextMaxSize = 36;
+                    if (tabDots[ti])
+                    {
+                        var dot = Ui.Box(tabFace.transform, new Vector2(28, 28), new Vector2(202f, 24f), Pal.Hex("E8392B"), Art.Circle, "tabDot");
+                        dot.type = Image.Type.Simple;
+                    }
+                    Ui.Tap(tabFace, () =>
+                    {
+                        if (_chronicleTab == ti) return;
+                        Sfx.Play(Snd.Tap, 0.7f);
+                        _chronicleTab = ti;
+                        pendingFocus = -1;
+                        BuildBody();
+                    });
+                }
+
+                int f = pendingFocus;
+                pendingFocus = -1;
+                if (_chronicleTab == 0) BuildBioTab(layer, holder, f);
+                else BuildCampaignTab(layer, holder, f);
+            }
+            BuildBody();
+        }
+
+        void BuildBioTab(RectTransform layer, RectTransform holder, int focusGroup)
+        {
+            const float blockH = 268f;
             int groups = ChapterDef.BioHeroes.Length;
             float totalH = groups * blockH + 30f;
             var content = Ui.Scroll(holder, new Vector2(940, 1280), new Vector2(0, -85), totalH, "bios");
             float y = 16f;
+            RectTransform focusRow = null;
+            string[] heroShorts = { "花和尚鲁智深传", "豹子头林冲传", "行者武松传", "青面兽杨志传", "呼保义宋江传", "小李广花荣传", "黑旋风李逵传", "浪里白条张顺传", "入云龙公孙胜传", "一丈青扈三娘传", "玉麒麟卢俊义传", "浪子燕青传" };
+
             for (int g = 0; g < groups; g++)
             {
                 var ep = ChapterDef.BioHeroes[g];
                 var hd = HeroDef.Get(ep.Hero);
                 bool heroJoined = Save.Joined((int)ep.Hero);
-                int clearedActs = 0;
-                for (int a = 0; a < 3; a++) if (Save.BioCleared(g * 3 + a)) clearedActs++;
+                int clearedActs = Save.HeroBioTiers(ep.Hero);
                 bool full = clearedActs >= 3;
+                bool hasOpenNow = false;
+                for (int a = 0; a < 3; a++)
+                    if (Save.BioOpen(g * 3 + a) && !Save.BioCleared(g * 3 + a)) { hasOpenNow = true; break; }
 
                 var pos = Ui.Top(content, 0, y + (blockH - 14f) * 0.5f);
                 var box = Ui.Framed(content, new Vector2(908, blockH - 14f), pos,
                     heroJoined ? Pal.Hex("F3E6C6") : Pal.Hex("BEB6AA"),
-                    full ? Pal.Hex("C8962E") : Edge, full ? 5.5f : 4f, "bioHero_" + g);
+                    full ? Pal.Hex("C8962E") : hasOpenNow ? Pal.Hex("C0392B") : Edge,
+                    full || hasOpenNow ? 5.5f : 4f, "bioHero_" + g);
                 var bt = box.transform;
+                if (g == focusGroup || (focusGroup < 0 && focusRow == null && hasOpenNow))
+                    focusRow = (RectTransform)bt.parent;
 
-                var seal = Ui.Framed(bt, new Vector2(88, 88), new Vector2(-392, 66),
-                    heroJoined ? Pal.Hex("7A2E22") : Pal.Hex("6E665C"), Edge, 3.5f, "seal");
-                Ui.Label(seal.transform, hd.Name.Substring(0, 1), 46, Pal.Paper, new Vector2(0, 2), new Vector2(88, 88), TextAnchor.MiddleCenter, Fonts.Brush);
+                if (heroJoined)
+                {
+                    var pFrame = Ui.Framed(bt, new Vector2(100, 102), new Vector2(-382, 60), Pal.Hex("EFE0BE"), full ? Pal.Hex("C8962E") : Edge, 3.5f, "portraitBox");
+                    JoinPanel.Portrait(pFrame.transform, ep.Hero, new Vector2(0, -2), new Vector2(92, 94));
+                    if (full)
+                    {
+                        var stamp = Ui.Box(pFrame.transform, new Vector2(34, 34), new Vector2(38, -36), Pal.Hex("B83227"), Art.Circle, "starStamp");
+                        stamp.type = Image.Type.Simple;
+                        Ui.Label(stamp.transform, "印", 20, Pal.GoldBright, Vector2.zero, new Vector2(34, 34), TextAnchor.MiddleCenter, Fonts.Brush);
+                    }
+                }
+                else
+                {
+                    var seal = Ui.Framed(bt, new Vector2(96, 96), new Vector2(-382, 60), Pal.Hex("6E665C"), Edge, 3.5f, "seal");
+                    Ui.Label(seal.transform, "？", 54, Pal.Paper.A(0.75f), new Vector2(0, 2), new Vector2(96, 96), TextAnchor.MiddleCenter, Fonts.Brush);
+                }
 
-                string[] heroShorts = { "花和尚鲁智深传", "豹子头林冲传", "行者武松传", "青面兽杨志传", "呼保义宋江传", "小李广花荣传", "黑旋风李逵传", "浪里白条张顺传", "入云龙公孙胜传", "一丈青扈三娘传", "玉麒麟卢俊义传", "浪子燕青传" };
-                Ui.Label(bt, heroShorts[g], 38, heroJoined ? Pal.Ink : Pal.InkSoft, new Vector2(-95, 84), new Vector2(470, 52), TextAnchor.MiddleLeft, Fonts.Brush);
+                Ui.Label(bt, heroShorts[g], 38, heroJoined ? Pal.Ink : Pal.InkSoft, new Vector2(-130, 82), new Vector2(360, 50), TextAnchor.MiddleLeft, Fonts.Brush);
+
                 int joinCh = ChapterDef.JoinChapter(ep.Hero);
-                string sub = !heroJoined
-                    ? $"主线第{BattleView.ToCn(joinCh + 1)}回「{ChapterDef.All[Mathf.Max(0, joinCh)].Name}」入伙后开启"
-                    : full ? "判词：" + ep.Poem : $"双雄小池专场 · 首通每折赏 +{Save.BioFirstRewardCoins} 铜钱（已通 {clearedActs}/3 折）";
-                var subL = Ui.Label(bt, sub, 22, full ? Pal.RedDeep : Pal.InkSoft, new Vector2(30, 38), new Vector2(716, 44), TextAnchor.MiddleLeft);
+                if (full)
+                    Ui.Tag(bt, $"{hd.Star}金印 · 已钤", Pal.Hex("B83227"), new Vector2(276, 82), 288, 22);
+                else if (heroJoined)
+                    Ui.Tag(bt, $"{hd.Star} · 已演 {clearedActs}/3 折", clearedActs > 0 ? Pal.Hex("C8871E") : Pal.Willow, new Vector2(276, 82), 288, 22);
+                else
+                    Ui.Tag(bt, $"{hd.Star} · 第{joinCh + 1}回入伙", Pal.Hex("6E665C"), new Vector2(276, 82), 288, 22);
+
+                string sub = heroJoined
+                    ? "「" + ep.ShortPoem + "」"
+                    : $"平定主线第{BattleView.ToCn(joinCh + 1)}回「{ChapterDef.All[Mathf.Max(0, joinCh)].Name}」请{hd.Name}上山后开演";
+                var subL = Ui.Label(bt, sub, 22, heroJoined ? Pal.Hex("6E2B1E") : Pal.InkSoft, new Vector2(46, 30), new Vector2(744, 38), TextAnchor.MiddleLeft);
                 subL.resizeTextForBestFit = true;
-                subL.resizeTextMinSize = 16;
+                subL.resizeTextMinSize = 17;
                 subL.resizeTextMaxSize = 22;
 
                 for (int a = 0; a < 3; a++)
@@ -163,35 +222,61 @@ namespace Rescue
                     var ch = ChapterDef.Bios[bioIdx];
                     bool open = Save.BioOpen(bioIdx);
                     bool done = Save.BioCleared(bioIdx);
+                    bool storyOk = Save.BioStoryReached(bioIdx);
                     float ax = -292f + a * 292f;
-                    Color ac = !open ? Pal.Hex("9E968B") : done ? Pal.Hex("D6EAD0") : Pal.Hex("FFE9A8");
-                    Color ar = !open ? Edge : done ? Pal.Willow : Pal.Hex("C0392B");
-                    var actCard = Ui.Framed(bt, new Vector2(276, 108), new Vector2(ax, -56), ac, ar, open && !done ? 5f : 3.5f, "act_" + a);
+                    Color ac = !open && !done ? Pal.Hex("9E968B") : done ? Pal.Hex("D6EAD0") : Pal.Hex("FFE9A8");
+                    Color ar = !open && !done ? Edge : done ? Pal.Willow : Pal.Hex("C0392B");
+                    var actCard = Ui.Framed(bt, new Vector2(276, 102), new Vector2(ax, -58), ac, ar, open && !done ? 5f : 3.5f, "act_" + a);
                     var at = actCard.transform;
-                    Ui.Label(at, $"第{BattleView.ToCn(a + 1)}折　{ch.Name}", 27, open ? Pal.Ink : Pal.InkSoft, new Vector2(0, 20), new Vector2(258, 42), TextAnchor.MiddleCenter, Fonts.Brush);
-                    string tag = done ? "已通晓 · 重温" : open ? $"出战 +{Save.BioFirstRewardCoins}铜钱" : (!heroJoined ? "未入伙" : "先通上一折");
-                    Ui.Label(at, tag, 21, done ? Pal.Willow : open ? Pal.RedDeep : Pal.InkSoft, new Vector2(0, -22), new Vector2(258, 32)).fontStyle = FontStyle.Bold;
+                    Ui.Label(at, $"第{BattleView.ToCn(a + 1)}折　{ch.Name}", 27, (open || done) ? Pal.Ink : Pal.InkSoft, new Vector2(0, 20), new Vector2(258, 40), TextAnchor.MiddleCenter, Fonts.Brush);
+                    string tag = done
+                        ? (a == 2 ? "金印圆满 · 定场诗" : "已演 · 折子钤印")
+                        : open
+                            ? (a == 2 ? "免体力 · 钤星宿印" : $"免体力 · 赏{Save.BioFirstRewardCoins}钱")
+                            : !heroJoined
+                                ? "待好汉入伙"
+                                : !storyOk
+                                    ? $"通「{ChapterDef.All[ch.UnlockStoryIndex].Name}」开"
+                                    : "先演上一折";
+                    var tl = Ui.Label(at, tag, 20, done ? Pal.Willow : open ? Pal.RedDeep : Pal.InkSoft, new Vector2(0, -22), new Vector2(262, 30));
+                    tl.fontStyle = FontStyle.Bold;
+                    tl.resizeTextForBestFit = true;
+                    tl.resizeTextMinSize = 15;
+                    tl.resizeTextMaxSize = 20;
                     Ui.Tap(actCard, () =>
                     {
-                        if (!open)
+                        if (!open && !done)
                         {
-                            Nope(!heroJoined ? $"先在主线赢下「{ChapterDef.All[Mathf.Max(0, joinCh)].Name}」请{hd.Name}入伙" : "先打通上一折列传");
+                            if (!heroJoined)
+                                Nope($"先在主线赢下「{ChapterDef.All[Mathf.Max(0, joinCh)].Name}」请{hd.Name}入伙");
+                            else if (!storyOk)
+                                Nope($"平定主线第{BattleView.ToCn(ch.UnlockStoryIndex + 1)}回「{ChapterDef.All[ch.UnlockStoryIndex].Name}」后开演此折");
+                            else
+                                Nope("先演完上一折列传");
                             return;
                         }
                         Destroy(layer.gameObject);
+                        ArtPack.Keep(Art.BattlePacks());
                         Fight(ChapterDef.BioSlotBase + bioIdx);
                     });
                 }
                 y += blockH;
             }
+            if (focusRow)
+            {
+                float view = ((RectTransform)content.parent).sizeDelta.y;
+                float from = content.sizeDelta.y * 0.5f - focusRow.anchoredPosition.y;
+                Ui.ScrollTo(content, from - view * 0.35f);
+            }
         }
 
-        void BuildCampaignTab(RectTransform layer, RectTransform holder)
+        void BuildCampaignTab(RectTransform layer, RectTransform holder, int focusCam)
         {
-            const float rowH = 166f;
+            const float rowH = 194f;
             int n = ChapterDef.Campaigns.Length;
             var content = Ui.Scroll(holder, new Vector2(940, 1280), new Vector2(0, -85), n * rowH + 28f, "campaigns");
             float y = 16f;
+            RectTransform focusRow = null;
             for (int i = 0; i < n; i++)
             {
                 int camIdx = i;
@@ -200,36 +285,58 @@ namespace Rescue
                 var wpHero = HeroDef.Get(meta.RewardWeaponHero);
                 bool open = Save.CampaignOpen(i);
                 bool done = Save.CampaignCleared(i);
+                var gCol = Ui.GradeColor(wpHero.WGrade);
+                string gradeName = Weapons.Grades[Mathf.Clamp(wpHero.WGrade, 0, 3)];
 
-                var pos = Ui.Top(content, 0, y + (rowH - 12f) * 0.5f);
-                var face = Ui.Framed(content, new Vector2(904, rowH - 12f), pos,
+                var pos = Ui.Top(content, 0, y + (rowH - 14f) * 0.5f);
+                var face = Ui.Framed(content, new Vector2(908, rowH - 14f), pos,
                     !open ? Pal.Hex("A8A096") : done ? Pal.Hex("EFE3C5") : Pal.Hex("FFE9A8"),
                     !open ? Edge : done ? Pal.Willow : Pal.Hex("C0392B"), open && !done ? 5.5f : 4f, "cam_" + i);
                 var t = face.transform;
+                if (i == focusCam || (focusCam < 0 && focusRow == null && open && !done))
+                    focusRow = (RectTransform)t.parent;
 
-                var seal = Ui.Framed(t, new Vector2(98, 98), new Vector2(-386, 0),
-                    open ? Pal.Hex("8A3B22") : Pal.Hex("6E665C"), Edge, 4f, "seal");
-                var num = BattleView.ToCn(i + 1);
-                Ui.Label(seal.transform, num, num.Length > 1 ? 38 : 52, Pal.Paper, new Vector2(0, 2), new Vector2(98, 98), TextAnchor.MiddleCenter, Fonts.Brush);
+                // 左侧：镇场神兵展台（品阶彩带 + 武器图标 + 兵器名）
+                var wpBox = Ui.Framed(t, new Vector2(136, 152), new Vector2(-368, 0),
+                    open ? Pal.Hex("F6EEDA") : Pal.Hex("8A8176"), open ? gCol : Edge, 4f, "wpBox");
+                var wt = wpBox.transform;
+                Ui.Box(wt, new Vector2(130, 26), new Vector2(0, 60), gCol.A(open ? 1f : 0.55f), null, "gradeBand").pixelsPerUnitMultiplier = 1f;
+                Ui.Label(wt, gradeName, 20, Pal.Paper, new Vector2(0, 60), new Vector2(126, 26)).fontStyle = FontStyle.Bold;
+                if (open) Ui.Box(wt, new Vector2(82, 82), new Vector2(0, 6), gCol.A(0.22f), Art.Circle, "halo").type = Image.Type.Simple;
+                var wIcon = Ui.Icon(wt, Weapons.Icon(wpHero.WKind), 80, new Vector2(0, 6));
+                if (!open) wIcon.color = new Color(0.22f, 0.19f, 0.16f, 0.65f);
+                var wName = Ui.Label(wt, wpHero.Weapon, wpHero.Weapon.Length > 4 ? 22 : 26, open ? Pal.Ink : Pal.Paper.A(0.85f), new Vector2(0, -52), new Vector2(128, 34), TextAnchor.MiddleCenter, Fonts.Brush);
+                wName.resizeTextForBestFit = true;
+                wName.resizeTextMinSize = 18;
+                wName.resizeTextMaxSize = 26;
 
-                Ui.Label(t, $"{ch.Name}　「{ch.RuleTitle}」", 38, open ? Pal.Ink : Pal.InkSoft, new Vector2(-42, 34), new Vector2(540, 52), TextAnchor.MiddleLeft, Fonts.Brush);
+                // 中区：仅保留「标题 + 一句话战况 + 一句话镇场神兵绝活」，干净利落绝不折行
+                Ui.Label(t, $"{ch.Name}　「{ch.RuleTitle}」", 36, open ? Pal.Ink : Pal.InkSoft, new Vector2(-10, 46), new Vector2(544, 46), TextAnchor.MiddleLeft, Fonts.Brush);
                 string ruleLine = open
-                    ? ch.RuleDesc
-                    : $"平定主线第{BattleView.ToCn(meta.UnlockStoryIndex + 1)}回「{ChapterDef.All[meta.UnlockStoryIndex].Name}」后解锁";
-                var rl = Ui.Label(t, ruleLine, 22, open ? Pal.Hex("4A3A2C") : Pal.InkSoft, new Vector2(-32, -22), new Vector2(560, 46), TextAnchor.MiddleLeft);
+                    ? ch.ShortRuleDesc
+                    : $"平定主线第{BattleView.ToCn(meta.UnlockStoryIndex + 1)}回「{ChapterDef.All[meta.UnlockStoryIndex].Name}」后开启";
+                var rl = Ui.Label(t, ruleLine, 21, open ? Pal.Hex("4A3A2C") : Pal.InkSoft, new Vector2(-10, 2), new Vector2(544, 34), TextAnchor.MiddleLeft);
                 rl.resizeTextForBestFit = true;
                 rl.resizeTextMinSize = 16;
-                rl.resizeTextMaxSize = 22;
+                rl.resizeTextMaxSize = 21;
 
-                var btn = Ui.Framed(t, new Vector2(182, 102), new Vector2(342, 0),
+                string wpBenefit = done
+                    ? "已破阵开锋收入武库 · 主线后续可缴获同款升阶"
+                    : ChapterDef.CampaignWeaponBrief(i);
+                var bl = Ui.Label(t, wpBenefit, 21, done ? Pal.Willow : open ? Pal.RedDeep : Pal.Hex("5A4A3A"), new Vector2(-10, -40), new Vector2(544, 34), TextAnchor.MiddleLeft);
+                bl.fontStyle = FontStyle.Bold;
+                bl.resizeTextForBestFit = true;
+                bl.resizeTextMinSize = 16;
+                bl.resizeTextMaxSize = 21;
+
+                // 右侧：破阵夺兵按钮
+                var btn = Ui.Framed(t, new Vector2(168, 120), new Vector2(354, 0),
                     !open ? Pal.Hex("7C746B") : done ? Pal.Hex("D6EAD0") : Ui.BtnRed, Edge, 4f, "camGo");
-                Ui.Label(btn.transform, !open ? "未解锁" : done ? "已破阵" : "破阵夺兵", 30,
-                    done ? Pal.Willow : Pal.Paper, new Vector2(0, 18), new Vector2(170, 42), TextAnchor.MiddleCenter, Fonts.Brush);
-                string sub = done ? "再战练兵" : $"+{Save.CampaignFirstRewardCoins}钱·{wpHero.Weapon}";
-                var sl = Ui.Label(btn.transform, sub, 20, done ? Pal.InkSoft : Pal.GoldBright, new Vector2(0, -22), new Vector2(172, 32));
-                sl.resizeTextForBestFit = true;
-                sl.resizeTextMinSize = 14;
-                sl.resizeTextMaxSize = 20;
+                Ui.Label(btn.transform, !open ? "未开启" : done ? "已开锋" : "破阵夺兵", 30,
+                    done ? Pal.Willow : Pal.Paper, new Vector2(0, 18), new Vector2(158, 42), TextAnchor.MiddleCenter, Fonts.Brush);
+                string sub = !open ? $"第{meta.UnlockStoryIndex + 1}回开" : done ? "再战演武" : "首通必得";
+                var sl = Ui.Label(btn.transform, sub, 20, done ? Pal.InkSoft : Pal.GoldBright, new Vector2(0, -24), new Vector2(158, 30));
+                sl.fontStyle = FontStyle.Bold;
 
                 Ui.Tap(face, () =>
                 {
@@ -239,9 +346,16 @@ namespace Rescue
                         return;
                     }
                     Destroy(layer.gameObject);
+                    ArtPack.Keep(Art.BattlePacks());
                     Fight(ChapterDef.CampaignSlotBase + camIdx);
                 });
                 y += rowH;
+            }
+            if (focusRow)
+            {
+                float view = ((RectTransform)content.parent).sizeDelta.y;
+                float from = content.sizeDelta.y * 0.5f - focusRow.anchoredPosition.y;
+                Ui.ScrollTo(content, from - view * 0.35f);
             }
         }
 

@@ -20,10 +20,13 @@ namespace Rescue
         /// <summary>preview 有值时，结算一定演出这件兵器落下。截图用，正式对局不传。</summary>
         public static void Show(BattleResult r, System.Action onClose, HeroId? preview = null)
         {
+            JoinPanel.WantChronicleTab = -1;
+            JoinPanel.WantChronicleFocus = -1;
             bool dailyFirst = false;
             bool bioFirst = false;
             bool camFirst = false;
             bool specialMode = r.Daily || r.BioIndex >= 0 || r.CampaignIndex >= 0;
+            int prevUnlocked = Save.D.unlocked;
             int coins;
             if (r.Daily)
             {
@@ -34,7 +37,8 @@ namespace Rescue
             }
             else if (r.BioIndex >= 0)
             {
-                coins = r.Quit ? 0 : (r.Win ? (Save.BioCleared(r.BioIndex) ? 18 : 0) : Economy.LoseCoins(r.Wave));
+                bool wasBioCleared = Save.BioCleared(r.BioIndex);
+                coins = r.Quit ? 0 : (r.Win ? (wasBioCleared ? 18 : 0) : (wasBioCleared ? Economy.LoseCoins(r.Wave) : 0));
                 if (r.Win) bioFirst = Save.WinBio(r.BioIndex);
             }
             else if (r.CampaignIndex >= 0)
@@ -60,6 +64,16 @@ namespace Rescue
                 else if (!r.Quit) Save.D.endlessRound = 1;
             }
             else if (r.Win) joined = Save.WinStory(r.Chapter);
+            bool newlyClearedStory = r.Win && !specialMode && r.Round == 0 && r.Chapter >= prevUnlocked;
+            int newlyOpenedCam = newlyClearedStory ? ChapterDef.CampaignUnlockedByStory(r.Chapter) : -1;
+            int newlyOpenedBio = -1;
+            foreach (var hid in joined)
+            {
+                int bg = ChapterDef.BioGroupOf(hid);
+                if (bg >= 0) { newlyOpenedBio = bg; break; }
+            }
+            if (newlyOpenedBio < 0 && newlyClearedStory)
+                newlyOpenedBio = Save.BioGroupUnlockedByStory(r.Chapter);
             bool seatNow = joined.Count > 0 && !Save.D.seated && Save.AllSeated;
             if (seatNow) Save.D.seated = true;
             foreach (var id in r.Formed) if (!Save.D.heroes.Contains((int)id)) Save.D.heroes.Add((int)id);
@@ -69,7 +83,9 @@ namespace Rescue
             if (camFirst) coins += Save.CampaignFirstRewardCoins;
             var loot = camFirst
                 ? Save.GrantCampaignWeapon(ChapterDef.CampaignMetas[r.CampaignIndex].RewardWeaponHero)
-                : Save.RollWeapon(r);
+                : (!r.GmDrop && (r.BioIndex >= 0 || r.CampaignIndex >= 0))
+                    ? default
+                    : Save.RollWeapon(r);
             if (!string.IsNullOrEmpty(loot.Text)) Analytics.WeaponDrop(HeroDef.Get(loot.Hero).Weapon, HeroDef.Get(loot.Hero).WGrade, !loot.IsWeapon);
             bool showWeapon = loot.IsWeapon;
             HeroId dropped = loot.Hero;
@@ -91,7 +107,7 @@ namespace Rescue
                 Object.Destroy(layer.gameObject);
                 void Next()
                 {
-                    if (joined.Count > 0 || firstStoryClear) JoinPanel.Show(joined, r.Chapter, seatNow, onClose);
+                    if (joined.Count > 0 || firstStoryClear) JoinPanel.Show(joined, r.Chapter, seatNow, onClose, newlyOpenedCam);
                     else onClose?.Invoke();
                 }
                 if (showWeapon) ShowLoot(HeroDef.Get(dropped), Next);
@@ -109,17 +125,28 @@ namespace Rescue
             else if (r.Daily) tags.Add(("每日一战 不动座次", Pal.Hex("6E5D45")));
             if (bioFirst)
             {
-                int baseIdx = (r.BioIndex / 3) * 3;
-                bool fullBio = Save.BioCleared(baseIdx) && Save.BioCleared(baseIdx + 1) && Save.BioCleared(baseIdx + 2);
-                tags.Add((fullBio ? "列传三折圆满 · 判词点亮" : "好汉列传 首通", Pal.Hex("2E6F40")));
+                var bioHero = HeroDef.Get(ChapterDef.BioHeroes[r.BioIndex / 3].Hero);
+                int tiers = Save.HeroBioTiers(bioHero.Id);
+                tags.Add((tiers >= 3 ? $"钤印圆满 · {bioHero.Star}金印" : $"折子钤印 · {bioHero.Name}传 {tiers}/3", Pal.Hex("B83227")));
             }
-            if (camFirst) tags.Add(("水泊名役 首通夺兵", Pal.Hex("B5651D")));
+            if (camFirst) tags.Add(("破阵开锋 · 夺镇场兵器", Pal.Hex("B5651D")));
             if (showWeapon) tags.Add(("缴获 " + HeroDef.Get(dropped).Weapon, Ui.GradeColor(HeroDef.Get(dropped).WGrade)));
             else if (!string.IsNullOrEmpty(loot.Text)) tags.Add((loot.Text, Pal.Hex("8A54C0")));
             if (joined.Count > 0) tags.Add(($"{joined.Count} 位好汉入伙", Pal.Hex("C0392B")));
+            if (newlyOpenedCam >= 0)
+            {
+                var cWp = HeroDef.Get(ChapterDef.CampaignMetas[newlyOpenedCam].RewardWeaponHero);
+                tags.Add(($"新开名役 · 可夺{cWp.Weapon}", Pal.Hex("B5651D")));
+            }
+            else if (newlyOpenedBio >= 0)
+            {
+                var bHero = HeroDef.Get(ChapterDef.BioHeroes[newlyOpenedBio].Hero);
+                tags.Add(($"新开 · {bHero.Name}列传", Pal.Hex("2E6F40")));
+            }
             foreach (var id in r.NewHeroes) tags.Add(("初次聚义 " + HeroDef.Get(id).Name, Pal.Hex("C8962E")));
-            float tx = -(tags.Count - 1) * 170f;
-            for (int i = 0; i < tags.Count && i < 3; i++)
+            int shownTags = Mathf.Min(tags.Count, 3);
+            float tx = -(shownTags - 1) * 170f;
+            for (int i = 0; i < shownTags; i++)
             {
                 var tag = Ui.Tag(c, tags[i].Item1, tags[i].Item2, new Vector2(tx + i * 340, -262), 0, 30);
                 Tween.Pop(tag.transform.parent, 0.3f, 1.0f + i * 0.12f);
@@ -179,14 +206,49 @@ namespace Rescue
                 Breathe(keep);
                 y -= 160;
             }
-            Ui.CartoonBtn(c, r.Win ? "领取" : (coins > 0 ? "领取" : "关闭"), new Vector2(380, 112), new Vector2(0, y), Ui.BtnDark, Close, 52);
-            string next = showWeapon && joined.Count > 0 ? "领完铜钱，鉴赏兵器、好汉拜山，再听水浒小课堂"
-                : showWeapon ? "领完铜钱，再看缴获的兵器"
-                : joined.Count > 0 ? "领完铜钱，好汉拜山入伙，再进水浒小课堂"
-                : firstStoryClear ? "领完铜钱，翻开本回水浒小课堂讲古"
-                : Save.D.unlocked >= 3 ? "领完铜钱，孙二娘的摊子就摆开"
-                : "领完铜钱，回山寨准备下一战";
-            Ui.Label(c, next, 28, Pal.InkSoft.A(0.8f), new Vector2(0, y - 100), new Vector2(800, 44));
+            int defeatOpenCam = (!r.Win && !r.Quit && !specialMode) ? Save.FirstOpenUnreadCampaign() : -1;
+            int defeatOpenBio = (!r.Win && !r.Quit && !specialMode && defeatOpenCam < 0) ? Save.FirstOpenUnreadBio() : -1;
+            if (defeatOpenCam >= 0 || defeatOpenBio >= 0)
+            {
+                Ui.CartoonBtn(c, coins > 0 ? "领钱回寨" : "回山寨", new Vector2(290, 108), new Vector2(-220, y), Ui.BtnDark, Close, 42);
+                if (defeatOpenCam >= 0)
+                {
+                    var camCh = ChapterDef.Campaigns[defeatOpenCam];
+                    var camWp = HeroDef.Get(ChapterDef.CampaignMetas[defeatOpenCam].RewardWeaponHero);
+                    string grade = Weapons.Grades[Mathf.Clamp(camWp.WGrade, 0, 3)];
+                    int targetCam = defeatOpenCam;
+                    Ui.CartoonBtn(c, $"去夺「{camWp.Weapon}」", new Vector2(420, 112), new Vector2(165, y), Ui.BtnRed, () =>
+                    {
+                        JoinPanel.WantChronicleTab = 1;
+                        JoinPanel.WantChronicleFocus = targetCam;
+                        Close();
+                    }, camWp.Weapon.Length > 4 ? 36 : 40);
+                    Ui.Label(c, $"打不过？水泊名役「{camCh.Name}」首通必得{grade}「{camWp.Weapon}」助阵！", 26, Pal.RedDeep, new Vector2(0, y - 92), new Vector2(880, 44)).fontStyle = FontStyle.Bold;
+                }
+                else
+                {
+                    int bioGrp = defeatOpenBio / 3;
+                    var bioHero = HeroDef.Get(ChapterDef.BioHeroes[bioGrp].Hero);
+                    Ui.CartoonBtn(c, $"赏玩{bioHero.Name}列传", new Vector2(420, 112), new Vector2(165, y), Ui.BtnRed, () =>
+                    {
+                        JoinPanel.WantChronicleTab = 0;
+                        JoinPanel.WantChronicleFocus = bioGrp;
+                        Close();
+                    }, 38);
+                    Ui.Label(c, $"休整一下？「{bioHero.Name}列传」未通折免体力，通晓立得赏银购军资！", 26, Pal.RedDeep, new Vector2(0, y - 92), new Vector2(880, 44)).fontStyle = FontStyle.Bold;
+                }
+            }
+            else
+            {
+                Ui.CartoonBtn(c, r.Win ? "领取" : (coins > 0 ? "领取" : "关闭"), new Vector2(380, 112), new Vector2(0, y), Ui.BtnDark, Close, 52);
+                string next = showWeapon && joined.Count > 0 ? "领完铜钱，鉴赏兵器、好汉拜山，再听水浒小课堂"
+                    : showWeapon ? "领完铜钱，再看缴获的兵器"
+                    : joined.Count > 0 ? "领完铜钱，好汉拜山入伙，再进水浒小课堂"
+                    : firstStoryClear ? "领完铜钱，翻开本回水浒小课堂讲古"
+                    : Save.D.unlocked >= 3 ? "领完铜钱，孙二娘的摊子就摆开"
+                    : "领完铜钱，回山寨准备下一战";
+                Ui.Label(c, next, 28, Pal.InkSoft.A(0.8f), new Vector2(0, y - 100), new Vector2(800, 44));
+            }
 
             Tween.Pop(banner, 0.4f, 0.15f);
             Tween.Pop(stage, 0.4f, 0.3f);

@@ -381,8 +381,28 @@ namespace Rescue
                 }
                 else if (open)
                 {
+                    int openCam = Save.FirstOpenUnreadCampaign();
+                    bool suggestCam = openCam >= 0 && Save.D.weapons.Count <= Save.RackCount;
                     Ui.Label(t, "＋", 64, Pal.Paper.A(0.5f), new Vector2(0, 14), new Vector2(160, 80));
-                    Ui.Label(t, "点兵器挂上", 24, Pal.Paper.A(0.7f), new Vector2(0, -56), new Vector2(178, 36));
+                    Ui.Label(t, suggestCam ? "名役夺神兵" : "点兵器挂上", 23,
+                        suggestCam ? Pal.GoldBright : Pal.Paper.A(0.7f), new Vector2(0, -56), new Vector2(178, 36)).fontStyle = suggestCam ? FontStyle.Bold : FontStyle.Normal;
+                    Ui.Tap(face, () =>
+                    {
+                        if (Save.D.weapons.Count > Save.RackCount) { Toast("点下方列表里的兵器即可挂上架"); return; }
+                        int cam = Save.FirstOpenUnreadCampaign();
+                        if (cam >= 0)
+                        {
+                            var camCh = ChapterDef.Campaigns[cam];
+                            var wpHero = HeroDef.Get(ChapterDef.CampaignMetas[cam].RewardWeaponHero);
+                            Confirm("去水泊名役夺兵", $"「{camCh.Name}」已开启\n首通必夺{Weapons.Grades[Mathf.Clamp(wpHero.WGrade, 0, 3)]}「{wpHero.Weapon}」！", "去夺神兵", () =>
+                            {
+                                if (_armory) Destroy(_armory.gameObject);
+                                _armory = null;
+                                ShowChronicles(1, cam);
+                            });
+                        }
+                        else Toast("打仗撑过四波或解锁「水泊名役」即可缴获兵器");
+                    });
                 }
                 else if (i == Save.D.rackSlots)
                 {
@@ -413,8 +433,16 @@ namespace Rescue
             }
             Ui.Stroke(Ui.Label(top, "凑出好汉按顺序领，原主必领自己那件", 26, Pal.Paper,
                 new Vector2(-235, -488), new Vector2(530, 40), TextAnchor.MiddleLeft), Edge, 2f);
-            Ui.Stroke(Ui.Label(top, $"架上 {Save.RackCount}/{Save.D.rackSlots}　已缴获 {Save.D.weapons.Count}/{Save.MaxWeapons} 件", 26, Pal.Paper,
-                new Vector2(-235, -528), new Vector2(530, 40), TextAnchor.MiddleLeft), Edge, 2f);
+            int topOpenCam = Save.FirstOpenUnreadCampaign();
+            string subRack = topOpenCam >= 0
+                ? $"架上 {Save.RackCount}/{Save.D.rackSlots} · 水泊名役可夺「{HeroDef.Get(ChapterDef.CampaignMetas[topOpenCam].RewardWeaponHero).Weapon}」"
+                : $"架上 {Save.RackCount}/{Save.D.rackSlots}　已缴获 {Save.D.weapons.Count}/{Save.MaxWeapons} 件";
+            var subRackLbl = Ui.Label(top, subRack, 25, topOpenCam >= 0 ? Pal.GoldBright : Pal.Paper,
+                new Vector2(-235, -528), new Vector2(530, 40), TextAnchor.MiddleLeft);
+            subRackLbl.resizeTextForBestFit = true;
+            subRackLbl.resizeTextMinSize = 18;
+            subRackLbl.resizeTextMaxSize = 25;
+            Ui.Stroke(subRackLbl, Edge, 2f);
             Ui.CartoonBtn(top, "兵器铺", new Vector2(200, 80), new Vector2(170, -508), Ui.BtnRed, ShowForge, 38);
             Ui.CartoonBtn(top, "一键回收", new Vector2(200, 80), new Vector2(400, -508), Ui.BtnYellow, () =>
             {
@@ -468,13 +496,27 @@ namespace Rescue
             var icon = Ui.Icon(t, Weapons.Icon(d.WKind), 100, new Vector2(0, 22));
             if (!own) icon.color = new Color(0.2f, 0.18f, 0.15f, 0.55f);
             Ui.Label(t, d.Weapon, d.Weapon.Length > 4 ? 24 : 30, own ? Pal.Ink : Pal.Paper.A(0.8f), new Vector2(0, -50), new Vector2(214, 40), TextAnchor.MiddleCenter, Fonts.Brush);
-            string sub = !own ? d.Name + " · 未缴获" : on ? "架上第" + (slot + 1) + "格 · " + n + "阶" : d.Name + " · " + n + "阶";
-            Ui.Label(t, sub, 22, own ? Pal.InkSoft : Pal.Paper.A(0.7f), new Vector2(0, -84), new Vector2(214, 30));
+            int camIdx = ChapterDef.CampaignForWeapon(d.Id);
+            bool camReady = !own && camIdx >= 0 && !Save.CampaignCleared(camIdx) && Save.CampaignOpen(camIdx);
+            bool camFuture = !own && camIdx >= 0 && !Save.CampaignCleared(camIdx) && !Save.CampaignOpen(camIdx);
+            string sub = own
+                ? (on ? "架上第" + (slot + 1) + "格 · " + n + "阶" : d.Name + " · " + n + "阶")
+                : camReady ? d.Name + " · 破阵开锋！"
+                : camFuture ? d.Name + " · 镇守名役"
+                : d.Name + " · 未缴获";
+            var subL = Ui.Label(t, sub, 21, own ? Pal.InkSoft : camReady ? Pal.GoldBright : Pal.Paper.A(0.75f), new Vector2(0, -84), new Vector2(214, 30));
+            if (camReady) subL.fontStyle = FontStyle.Bold;
             if (on)
             {
                 var dot = Ui.Box(t, new Vector2(46, 46), new Vector2(86, 62), Pal.Hex("D7362B"), Art.Circle, "on");
                 dot.type = Image.Type.Simple;
                 Ui.Label(dot.transform, "架", 26, Pal.Paper, Vector2.zero, new Vector2(46, 46), TextAnchor.MiddleCenter, Fonts.Brush);
+            }
+            else if (camReady)
+            {
+                var dot = Ui.Box(t, new Vector2(46, 46), new Vector2(86, 62), Pal.Hex("D9822B"), Art.Circle, "camMark");
+                dot.type = Image.Type.Simple;
+                Ui.Label(dot.transform, "夺", 26, Pal.Paper, Vector2.zero, new Vector2(46, 46), TextAnchor.MiddleCenter, Fonts.Brush);
             }
             Ui.Tap(face, () => { _armSel = k; ShowArmory(); });
         }
@@ -542,10 +584,28 @@ namespace Rescue
                 Ui.Label(mv.transform, Weapons.MoveText(move), 28, Pal.Ink, new Vector2(0, -24), new Vector2(700, 44), TextAnchor.MiddleLeft);
             }
 
-            string tip = !own ? "入伙之后，凑出他的名字或在他出场的回目里撑过四波，才有机会缴获"
-                : move != WeaponMove.None ? "特性和招式都跟兵器走，谁领到谁使。"
-                : "特性跟兵器走，谁领到谁使。";
-            Ui.Label(t, tip, 28, Pal.Willow, new Vector2(0, -330 + dy), new Vector2(760, 50));
+            int camIdx = ChapterDef.CampaignForWeapon(d.Id);
+            bool camAvail = camIdx >= 0 && !Save.CampaignCleared(camIdx);
+            bool camOpen = camAvail && Save.CampaignOpen(camIdx);
+            string tip;
+            if (!own && camAvail)
+            {
+                var camCh = ChapterDef.Campaigns[camIdx];
+                var camMeta = ChapterDef.CampaignMetas[camIdx];
+                tip = camOpen
+                    ? $"镇守于水泊名役「{camCh.Name}」，破阵开锋必夺真品（开锋后主线可掉同款升阶）"
+                    : $"封存于水泊名役「{camCh.Name}」，平定第{BattleView.ToCn(camMeta.UnlockStoryIndex + 1)}回后可破阵开锋！";
+            }
+            else if (own && n < 5 && camOpen)
+                tip = $"水泊名役「{ChapterDef.Campaigns[camIdx].Name}」首通还能再夺一把直升 {n + 1} 阶！";
+            else
+                tip = !own ? "入伙之后，凑出他的名字或在他出场的回目里撑过四波，才有机会缴获"
+                    : move != WeaponMove.None ? "特性和招式都跟兵器走，谁领到谁使。"
+                    : "特性跟兵器走，谁领到谁使。";
+            var tipL = Ui.Label(t, tip, 26, (!own && camOpen) ? Pal.RedDeep : Pal.Willow, new Vector2(0, -330 + dy), new Vector2(760, 52));
+            tipL.resizeTextForBestFit = true;
+            tipL.resizeTextMinSize = 18;
+            tipL.resizeTextMaxSize = 26;
             if (own)
             {
                 int value = Save.RecycleValue(k);
@@ -578,6 +638,19 @@ namespace Rescue
                     }, slot == 0 ? 32 : 40);
                     Ui.CartoonBtn(t, sell, new Vector2(220, 100), new Vector2(250, -420 + dy), Ui.BtnYellow, () => { Recycle(d.Id); ShowArmory(); }, 36, null, Edge);
                 }
+            }
+            else if (camAvail)
+            {
+                var camCh = ChapterDef.Campaigns[camIdx];
+                int targetCam = camIdx;
+                Ui.CartoonBtn(t, camOpen ? $"去「{camCh.Name}」夺取" : "查看水泊名役", new Vector2(500, 102), new Vector2(0, -420 + dy),
+                    camOpen ? Ui.BtnRed : Ui.BtnBlue, () =>
+                    {
+                        _armSel = -1;
+                        if (_armory) Destroy(_armory.gameObject);
+                        _armory = null;
+                        ShowChronicles(1, targetCam);
+                    }, camOpen && camCh.Name.Length > 4 ? 34 : 38);
             }
             Tween.Pop(holder, 0.22f);
         }
@@ -776,6 +849,12 @@ namespace Rescue
                 {
                     JoinPanel.Portrait(t, d.Id, new Vector2(0, 30), new Vector2(200, 180));
                     bool owed = Save.CodexClaimable((int)d.Id);
+                    if (!owed && Save.HeroBioFull(d.Id))
+                    {
+                        var seal = Ui.Box(t, new Vector2(42, 42), new Vector2(-78, 102), Pal.Hex("B83227"), Art.Circle, "bioFullMark");
+                        seal.type = Image.Type.Simple;
+                        Ui.Label(seal.transform, "传", 24, Pal.GoldBright, Vector2.zero, new Vector2(42, 42), TextAnchor.MiddleCenter, Fonts.Brush);
+                    }
                     var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 36 : 46, Pal.Ink, new Vector2(0, owed ? -90 : -108), new Vector2(196, 50), TextAnchor.MiddleCenter, Fonts.Brush);
                     Ui.Stroke(nm, Pal.Hex("FFF6E2"), 1.5f);
                     if (owed) CodexClaimChip(t, d, refill);
@@ -857,29 +936,46 @@ namespace Rescue
         {
             var shade = Ui.Fill(layer, new Color(0, 0, 0, 0.6f), true, "heroDetail");
             Ui.Tap(shade.GetComponent<Image>(), () => Destroy(shade.gameObject));
+            int bioGrp = ChapterDef.BioGroupOf(d.Id);
             if (have)
             {
-                var sheet = JoinPanel.HeroSheet(shade, d, true, new Vector2(0, -10));
-                sheet.localScale = Vector3.one * 0.98f;
+                var fit = Ui.Fit(shade, 1840);
+                var sheet = JoinPanel.HeroSheet(fit, d, true, new Vector2(0, bioGrp >= 0 ? 48 : -10));
+                sheet.localScale = Vector3.one * (bioGrp >= 0 ? 0.94f : 0.98f);
                 var block = Ui.Box(sheet, new Vector2(880, 1220), Vector2.zero, Color.clear, null, "block");
                 block.raycastTarget = true;
                 block.transform.SetAsFirstSibling();
                 Ui.CloseX(sheet, new Vector2(-430, 600), () => Destroy(shade.gameObject), 100);
+                if (bioGrp >= 0)
+                {
+                    int tiers = Save.HeroBioTiers(d.Id);
+                    string bioBtn = tiers >= 3 ? $"重温{d.Name}列传（已钤{d.Star}金印）" : $"赏玩{d.Name}列传（{tiers}/3折·免体力）";
+                    int targetGrp = bioGrp;
+                    Ui.CartoonBtn(fit, bioBtn, new Vector2(560, 108), new Vector2(0, -648), tiers >= 3 ? Ui.BtnBlue : Ui.BtnRed, () =>
+                    {
+                        Destroy(shade.gameObject);
+                        Destroy(layer.gameObject);
+                        ArtPack.Keep(Art.BattlePacks());
+                        ShowChronicles(0, targetGrp);
+                    }, 36);
+                }
                 Tween.Pop(sheet, 0.22f);
                 return;
             }
-            var card = Ui.Framed(shade, new Vector2(800, 760), new Vector2(0, 20), Pal.Hex("F6EEDA"), Edge, 8f, "framedDetail");
+            var card = Ui.Framed(shade, new Vector2(800, 780), new Vector2(0, 20), Pal.Hex("F6EEDA"), Edge, 8f, "framedDetail");
             card.raycastTarget = true;
             var t = card.transform;
-            Ui.CloseX(shade, new Vector2(-390, 390), () => Destroy(shade.gameObject), 100);
-            if (d.Rank > 0) Ui.Tag(t, d.Star, d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E"), new Vector2(0, 300), 180, 32);
-            Ui.Label(t, d.Nick, 46, Pal.RedDeep, new Vector2(0, 220), new Vector2(700, 60), TextAnchor.MiddleCenter, Fonts.Brush);
-            Ui.Label(t, d.Hidden ? "隐" : "？", 200, Pal.Ink.A(0.25f), new Vector2(0, 70), new Vector2(400, 240), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.CloseX(shade, new Vector2(-390, 400), () => Destroy(shade.gameObject), 100);
+            if (d.Rank > 0) Ui.Tag(t, d.Star, d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E"), new Vector2(0, 310), 180, 32);
+            Ui.Label(t, d.Nick, 46, Pal.RedDeep, new Vector2(0, 230), new Vector2(700, 60), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.Label(t, d.Hidden ? "隐" : "？", 200, Pal.Ink.A(0.25f), new Vector2(0, 80), new Vector2(400, 240), TextAnchor.MiddleCenter, Fonts.Brush);
             int jc = ChapterDef.JoinChapter(d.Id);
             string body = d.Hidden ? "据说在某一回凑出他的名字……\n他卖的炊饼特别香。"
                 : $"第{BattleView.ToCn(jc + 1)}回「{ChapterDef.All[jc].Name}」\n赢下这一回，{d.Nick}便来入伙";
-            Ui.Label(t, body, 40, Pal.Ink, new Vector2(0, -150), new Vector2(700, 200));
-            if (!d.Hidden && jc <= Save.D.unlocked) Ui.Label(t, "这一回已经解锁，去打吧！", 32, Pal.Willow, new Vector2(0, -290), new Vector2(700, 50));
+            Ui.Label(t, body, 40, Pal.Ink, new Vector2(0, -135), new Vector2(700, 200));
+            if (bioGrp >= 0)
+                Ui.Label(t, $"入伙后开演「{d.Name}列传」折子戏（免体力 · 集三折钤{d.Star}金印）", 26, Pal.RedDeep, new Vector2(0, -258), new Vector2(720, 40)).fontStyle = FontStyle.Bold;
+            if (!d.Hidden && jc <= Save.D.unlocked) Ui.Label(t, "这一回已经解锁，去打吧！", 30, Pal.Willow, new Vector2(0, -315), new Vector2(700, 44));
             Tween.Pop(card.transform.parent, 0.22f);
         }
     }

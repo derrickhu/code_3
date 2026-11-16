@@ -34,7 +34,8 @@ namespace Rescue
                 Save.NoteAd(scene);
                 onReward?.Invoke();
             }
-            if (Save.Volatile || !WxAd.Available)
+            // 开发者工具的激励视频经常不播、也不回调，遮罩会把游戏盖死。工具里改走演示片。
+            if (Save.Volatile || !WxAd.Available || WxSession.Devtools)
             {
                 Analytics.AdRequest(scene);
                 Demo(reason, scene, Reward, onCancel);
@@ -48,15 +49,27 @@ namespace Rescue
                 onCancel?.Invoke();
                 return;
             }
-            var block = Ui.Fill(Ui.Root, Color.black.A(0.35f), true, "adWait");
-            bool wasPaused = AudioListener.pause;
-            AudioListener.pause = true;
+            var block = Ui.Fill(Ui.Root, Color.black.A(0.45f), true, "adWait");
+            Ui.Label(block, "正在打开广告", 40, Color.white, new Vector2(0, 40), new Vector2(800, 70));
             bool shown = false;
+            bool endedWait = false;
             void EndWait()
             {
-                AudioListener.pause = wasPaused;
+                if (endedWait) return;
+                endedWait = true;
                 if (block) UnityEngine.Object.Destroy(block.gameObject);
             }
+            var wait = block.gameObject.AddComponent<AdWait>();
+            wait.OnGiveUp = () =>
+            {
+                if (shown || !WxAd.AbortUnshown()) return;
+            };
+            Ui.Tap(block.GetComponent<Image>(), () =>
+            {
+                if (!wait || !wait.CanCancel) return;
+                wait.UserCancel = true;
+                if (!WxAd.AbortUnshown()) wait.UserCancel = false;
+            });
             WxAd.Show(scene,
                 () =>
                 {
@@ -76,11 +89,45 @@ namespace Rescue
                 },
                 () =>
                 {
+                    bool cancel = wait && wait.UserCancel;
                     EndWait();
                     if (shown) Analytics.AdClose(scene, false, unit);
-                    Ui.Nope("暂时没有广告，稍后再试");
+                    Ui.Nope(cancel ? "已取消" : "暂时没有广告，稍后再试");
                     onCancel?.Invoke();
                 });
+        }
+
+        /// <summary>等广告拉起来。太久没出来、或人已经回来却没收到关闭，都把遮罩拆掉。</summary>
+        sealed class AdWait : MonoBehaviour
+        {
+            public Action OnGiveUp;
+            public bool UserCancel;
+            float _t;
+            bool _hinted;
+
+            public bool CanCancel => _t >= 1.2f && !WxAd.DidShow;
+
+            void Update()
+            {
+                if (!WxAd.Busy) { enabled = false; return; }
+                _t += Time.unscaledDeltaTime;
+                if (!_hinted && CanCancel)
+                {
+                    _hinted = true;
+                    Ui.Label(transform, "广告还没出来，点这里取消", 34, Color.white, new Vector2(0, -50), new Vector2(800, 60));
+                }
+                if (!WxAd.DidShow && _t >= 8f)
+                {
+                    enabled = false;
+                    OnGiveUp?.Invoke();
+                    return;
+                }
+                if (WxAd.DidShow && WxAd.Returned && Time.realtimeSinceStartup - WxAd.ResumeAt > 2.5f)
+                {
+                    enabled = false;
+                    WxAd.ForceEnd(false);
+                }
+            }
         }
 
         /// <summary>广告按钮右上角的小红签「剩N」。不限次数的入口不显示，用完变灰。</summary>

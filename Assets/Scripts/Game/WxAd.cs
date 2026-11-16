@@ -50,10 +50,17 @@ namespace Rescue
         static Action _failed;
         static bool _busy;
         static bool _didShow;
+        static bool _awaitReturn;
+        static bool _showHooked;
+        static float _resumeAt = -1f;
         static int _gen;
 
         public static bool Available => true;
         public static bool Busy => _busy;
+        public static bool DidShow => _didShow;
+        /// <summary>广告盖住游戏后再回到前台的时刻。没回来是 -1。</summary>
+        public static float ResumeAt => _resumeAt;
+        public static bool Returned => _resumeAt > 0f;
 
         /// <summary>shown 在广告真正播出来时调一次。closed(true) 表示看完；旧基础库不带回执时也算看完。failed 表示没播出来。</summary>
         public static void Show(string scene, Action shown, Action<bool> closed, Action failed)
@@ -69,6 +76,7 @@ namespace Rescue
                 failed?.Invoke();
                 return;
             }
+            HookShow();
             try
             {
                 Ensure(unit);
@@ -81,6 +89,8 @@ namespace Rescue
             }
             _busy = true;
             _didShow = false;
+            _awaitReturn = false;
+            _resumeAt = -1f;
             _shown = shown;
             _closed = closed;
             _failed = failed;
@@ -88,26 +98,71 @@ namespace Rescue
             _ad.Show(_ => Shown(), _ => LoadThenShow(gen));
         }
 
+        /// <summary>还没播出来就放弃。播着的广告不从这里砍。</summary>
+        public static bool AbortUnshown()
+        {
+            if (!_busy || _didShow) return false;
+            Fail(_gen);
+            return true;
+        }
+
+        /// <summary>人已经回到游戏，关闭回调却没来。把这一次收掉，避免遮罩一直吃点击。</summary>
+        public static void ForceEnd(bool ended)
+        {
+            if (!_busy) return;
+            int gen = _gen;
+            var closed = _closed;
+            Settle(gen);
+            Drop();
+            closed?.Invoke(ended);
+        }
+
+        static void HookShow()
+        {
+            if (_showHooked) return;
+            _showHooked = true;
+            try
+            {
+                WX.OnShow(_ =>
+                {
+                    if (_busy && _awaitReturn) _resumeAt = Time.realtimeSinceStartup;
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WxAd] onShow " + e.Message);
+            }
+        }
+
+        /// <summary>multiton 实例看完一次再 show，微信经常既不播也不回调。每次现建，看完就拆。</summary>
         static void Ensure(string unit)
         {
-            if (_ad != null && _unit == unit) return;
-            if (_ad != null)
-            {
-                try { _ad.Destroy(); }
-                catch (Exception e) { Debug.LogWarning("[WxAd] destroy " + e.Message); }
-                _ad = null;
-            }
+            Drop();
             _unit = unit;
             _ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam { adUnitId = unit, multiton = true });
             _ad.OnClose(OnClose);
-            _ad.OnError(e => Debug.LogWarning("[WxAd] " + (e != null ? e.errCode + " " + e.errMsg : "?")));
-            _ad.Load(_ => { }, e => Debug.LogWarning("[WxAd] preload " + (e != null ? e.errCode + " " + e.errMsg : "?")));
+            _ad.OnError(e =>
+            {
+                Debug.LogWarning("[WxAd] " + (e != null ? e.errCode + " " + e.errMsg : "?"));
+                if (_busy && !_didShow) Fail(_gen);
+            });
+        }
+
+        static void Drop()
+        {
+            var ad = _ad;
+            _ad = null;
+            if (ad == null) return;
+            try { ad.Destroy(); }
+            catch (Exception e) { Debug.LogWarning("[WxAd] destroy " + e.Message); }
         }
 
         static void Shown()
         {
             if (_didShow) return;
             _didShow = true;
+            _awaitReturn = true;
+            _resumeAt = -1f;
             _shown?.Invoke();
         }
 
@@ -126,18 +181,17 @@ namespace Rescue
 
         static void OnClose(WXRewardedVideoAdOnCloseResponse r)
         {
-            if (!_busy) return;
+            if (!_busy)
+            {
+                Drop();
+                return;
+            }
             int gen = _gen;
             bool ended = r == null || r.isEnded;
-            var ad = _ad;
             var closed = _closed;
             Settle(gen);
             closed?.Invoke(ended);
-            if (_ad == ad && ad != null)
-            {
-                try { ad.Load(_ => { }, _ => { }); }
-                catch (Exception) { }
-            }
+            Drop();
         }
 
         static void Fail(int gen)
@@ -145,6 +199,7 @@ namespace Rescue
             if (!_busy || gen != _gen) return;
             var failed = _failed;
             Settle(gen);
+            Drop();
             failed?.Invoke();
         }
 
@@ -152,6 +207,9 @@ namespace Rescue
         {
             if (!_busy || gen != _gen) return;
             _busy = false;
+            _didShow = false;
+            _awaitReturn = false;
+            _resumeAt = -1f;
             _gen++;
             _shown = null;
             _closed = null;
@@ -160,8 +218,13 @@ namespace Rescue
 #else
         public static bool Available => false;
         public static bool Busy => false;
+        public static bool DidShow => false;
+        public static float ResumeAt => -1f;
+        public static bool Returned => false;
 
         public static void Show(string scene, Action shown, Action<bool> closed, Action failed) => failed?.Invoke();
+        public static bool AbortUnshown() => false;
+        public static void ForceEnd(bool ended) { }
 #endif
     }
 }

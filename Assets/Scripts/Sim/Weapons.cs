@@ -180,6 +180,57 @@ namespace Rescue.Sim
             foreach (var id in pool)
                 if (joined(id) && !string.IsNullOrEmpty(HeroDef.Get(id).Weapon)) into.Add(id);
         }
+
+        /// <summary>
+        /// 名役镇场成名兵器：在尚未打通对应水泊名役（且背包里没有旧档遗留同款）前，
+        /// 封存于名役战场等待玩家破阵开锋夺取第一把；开锋之后主线才会掉落同款用来升阶。
+        /// </summary>
+        public static bool IsSealedInCampaign(HeroId id, Func<int, bool> campaignCleared, int ownedCopies = 0)
+        {
+            int cam = ChapterDef.CampaignForWeapon(id);
+            if (cam < 0 || ownedCopies > 0) return false;
+            return campaignCleared == null || !campaignCleared(cam);
+        }
+
+        /// <summary>
+        /// 实战缴获候选池：
+        /// 1. 排除尚未破阵开锋的名役镇场兵器，保住名役夺取第一把成名神兵的唯一惊喜；
+        /// 2. 当候选不足 minCount 人（如前期小池或本局只凑出一位神兵原主）时，依次补入本回池子与已入伙的凡器/利器保底分母，
+        ///    防止前期小池或单凑一人时绕过品级权重直接 100% 掉神兵。
+        /// </summary>
+        public static void CollectStoryDropPool(
+            IList<HeroId> formed,
+            IList<HeroId> pool,
+            IEnumerable<HeroId> allJoined,
+            Func<HeroId, bool> joined,
+            Func<int, bool> campaignCleared,
+            Func<HeroId, int> ownedCopies,
+            List<HeroId> into,
+            int minCount = 4)
+        {
+            bool Eligible(HeroId id) =>
+                joined(id)
+                && !string.IsNullOrEmpty(HeroDef.Get(id).Weapon)
+                && !IsSealedInCampaign(id, campaignCleared, ownedCopies != null ? ownedCopies(id) : 0);
+
+            CollectDropCandidates(formed, pool, Eligible, into);
+            if (into.Count < minCount && pool != null)
+            {
+                foreach (var id in pool)
+                {
+                    if (into.Count >= minCount) break;
+                    if (!into.Contains(id) && Eligible(id)) into.Add(id);
+                }
+            }
+            if (into.Count < minCount && allJoined != null)
+            {
+                foreach (var id in allJoined)
+                {
+                    if (into.Count >= minCount) break;
+                    if (!into.Contains(id) && HeroDef.Get(id).WGrade <= 1 && Eligible(id)) into.Add(id);
+                }
+            }
+        }
     }
 
     /// <summary>

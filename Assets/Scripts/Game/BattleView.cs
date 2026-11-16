@@ -2359,8 +2359,9 @@ namespace Rescue
             {
                 var h = v.Hero;
                 var d = h.Def;
+                int bioTier = M.Player.BioTier(d.Id);
                 title = d.Name;
-                level = $"Lv.{h.Level}";
+                level = bioTier >= 3 ? $"Lv.{h.Level} · 星宿金印" : $"Lv.{h.Level}";
                 seal = d.Disha ? Pal.Hex("E4D4F2") : Pal.TileHero;
                 center = World(0, h.Pos);
                 var gearDef = M.Player.GearOf(d);
@@ -2370,7 +2371,7 @@ namespace Rescue
                 float bond = M.Player.BondBonus(d.Id);
                 float water = h.OnWater ? d.WaterBonus * aff.Water
                     : (d.WaterBonus > 1f && M.Player.HasBondTrait(d.Id, BondTrait.WaveWater) ? 1f + (d.WaterBonus - 1f) * 0.4f : 1f);
-                float power = d.DamageAt(h.Level) * water * wmul * aff.Dmg * (1f + bond);
+                float power = d.DamageAt(h.Level) * water * wmul * aff.Dmg * M.Player.BioDamageMul(d.Id) * (1f + bond);
                 float cd = d.CooldownAt(h.Level) * (aff.Cd <= 0f ? 1f : aff.Cd) * (M.Player.HasBondTrait(d.Id, BondTrait.SwornGuard) ? 0.85f : 1f);
                 string xp = h.Level >= UnitDef.MaxLevel ? "已满级（仍享攻速符加成）" : $"经验值 {Mathf.FloorToInt(h.Xp)}/{HeroInstance.XpNeed(h.Level)}";
                 string xpCap = h.Level >= UnitDef.MaxLevel ? "" : $"满级{UnitDef.MaxLevel}级";
@@ -2386,6 +2387,7 @@ namespace Rescue
                     gearFrom = gearDef.Id == d.Id ? "原主" : "出自" + gearDef.Name;
                     gearDmg = $"伤害 +{pct}%";
                 }
+                string bioLine = bioTier >= 3 ? $"【{d.Star}金印】列传圆满 · 威势+5%" : "";
                 string bonds = "";
                 var traitNames = new List<string>();
                 foreach (var bd in M.Player.ActiveBonds)
@@ -2401,7 +2403,7 @@ namespace Rescue
                 string affix = gearDef == null ? "" : Weapons.AffixText(gearDef.WKind);
                 var move = Weapons.MoveOf(gearDef);
                 string moveLine = move == WeaponMove.None ? "" : $"招式「{Weapons.MoveName(move)}」{Weapons.MoveText(move)}";
-                body = Lines(star, $"类型：{d.TypeLabel}", atk, spd, ult, xp, xpCap, gearName, gearGrade, gearFrom, gearDmg, affix, moveLine, d.Skill, bonds);
+                body = Lines(star, $"类型：{d.TypeLabel}", atk, spd, ult, xp, xpCap, bioLine, gearName, gearGrade, gearFrom, gearDmg, affix, moveLine, d.Skill, bonds);
                 range = M.Player.ShownRange(d);
                 style = d.Disha ? RangeStyle.Disha : RangeStyle.Hero;
             }

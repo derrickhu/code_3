@@ -251,6 +251,14 @@ namespace Rescue
                         JoinPanel.WantNextChapter = -1;
                         _home.StartSlot(next);
                     }
+                    else if (JoinPanel.WantChronicleTab >= 0)
+                    {
+                        int tab = JoinPanel.WantChronicleTab;
+                        int foc = JoinPanel.WantChronicleFocus;
+                        JoinPanel.WantChronicleTab = -1;
+                        JoinPanel.WantChronicleFocus = -1;
+                        _home.ShowChronicles(tab, foc);
+                    }
                     else if (JoinPanel.WantCodex) { JoinPanel.WantCodex = false; _home.ShowCodex(); }
                     else if (Save.D.unlocked >= 3) _home.ShowShop();
                 }));
