@@ -87,6 +87,12 @@ namespace Rescue
         public List<int> bioCleared = new List<int>();
         /// <summary>水泊名役（0..11）已通关的序号。</summary>
         public List<int> campaignCleared = new List<int>();
+        /// <summary>游戏圈发帖奖励：领取日、抽奖日、今天这份铜钱和体力、转发刷新日。</summary>
+        public string clubDay = "";
+        public string clubRollDay = "";
+        public int clubCoins;
+        public int clubStamina;
+        public string clubRefreshDay = "";
 
         public Loadout PeekLoadout()
         {
@@ -243,6 +249,9 @@ namespace Rescue
             if (D.codexPaid == null) D.codexPaid = new List<int>();
             if (D.region == null) D.region = "";
             if (D.carryItemNotice == null) D.carryItemNotice = "";
+            if (D.clubDay == null) D.clubDay = "";
+            if (D.clubRollDay == null) D.clubRollDay = "";
+            if (D.clubRefreshDay == null) D.clubRefreshDay = "";
             D.tier = RankRules.Clamp(D.tier);
             D.unlocked = Mathf.Clamp(D.unlocked, 0, ChapterDef.StoryCount);
             D.team.RemoveAll(id => !Joined(id));
@@ -283,6 +292,50 @@ namespace Rescue
 
         /// <summary>按北京时间算日子。拿到服务器时间后用服务器的，改手机时钟刷不了每日次数。</summary>
         public static string Today => LiveConfig.Now.ToOffset(TimeSpan.FromHours(8)).ToString("yyyyMMdd");
+
+        public static bool ClubClaimedToday => D.clubDay == Today;
+
+        public static bool HasClubOffer => D.clubRollDay == Today;
+
+        public static bool ClubRefreshedToday => D.clubRefreshDay == Today;
+
+        /// <summary>当天还没领、也还没抽过，才抽一份新的。</summary>
+        public static void EnsureClubOffer()
+        {
+            if (ClubClaimedToday || HasClubOffer) return;
+            RollClubOffer();
+        }
+
+        /// <summary>转发成功后重抽一次。八成只会变好，两成可能变差。一天一次。</summary>
+        public static bool RerollClubOffer()
+        {
+            if (ClubClaimedToday || ClubRefreshedToday) return false;
+            D.clubRefreshDay = Today;
+            ClubReward.Reroll(D.unlocked, D.clubCoins, D.clubStamina, out D.clubCoins, out D.clubStamina);
+            D.clubRollDay = Today;
+            Write();
+            return true;
+        }
+
+        static void RollClubOffer()
+        {
+            D.clubRollDay = Today;
+            D.clubCoins = ClubReward.RollCoins(D.unlocked);
+            D.clubStamina = ClubReward.RollStamina(D.unlocked);
+            Write();
+        }
+
+        public static bool ClaimClub()
+        {
+            if (ClubClaimedToday) return false;
+            if (!HasClubOffer) RollClubOffer();
+            int stam = D.clubStamina;
+            D.clubDay = Today;
+            D.coins += D.clubCoins < 0 ? 0 : D.clubCoins;
+            if (stam > 0) Stamina.Add(stam);
+            else Write();
+            return true;
+        }
 
         /// <summary>过零点护航结算：保留 1 件压寨传家被动 + 1 件护航主动，其余昨日旧货按每件 15 铜钱折旧贴补（上限 60），彻底告别次日白板坐牢。</summary>
         public static void RefreshShopDay()

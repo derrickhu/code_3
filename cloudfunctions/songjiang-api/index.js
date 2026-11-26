@@ -9,14 +9,16 @@
  *   POST /rank/submit   上报座次分（省份由服务器按 IP 定）
  *   POST /rank/list     省榜 / 全国榜
  *   POST /avatar        把微信头像转回来，真机不用直连头像域名
+ *   POST /gameclub/daily  解密 wx.getGameClubData，回当天游戏圈发帖数
  *   GET|POST /health
  *
  * 环境变量：GAME_KEY=songjiang，SONGJIANG_JWT_SECRET 必填。
  * 微信真机再配 SONGJIANG_WX_APPID / SONGJIANG_WX_SECRET。
- * 集合：songjiang_playerData（userId 唯一索引）、songjiang_rank（userId 唯一）、songjiang_config（_id=live）
+ * 集合：songjiang_playerData（userId 唯一索引）、songjiang_rank（userId 唯一）、songjiang_config（_id=live）、songjiang_wxSessions（userId）
  */
 
 const { handleLogin } = require('./lib/auth');
+const { handleDailyPost } = require('./lib/game-club');
 const { handlePull, handlePush } = require('./lib/save');
 const { handleConfig, handleRankSubmit, handleRankList, handleAvatar } = require('./lib/live');
 const { respond, parseEvent, preflight } = require('./lib/http');
@@ -32,6 +34,7 @@ const ROUTES = {
   'POST /rank/submit': handleRankSubmit,
   'POST /rank/list': handleRankList,
   'POST /avatar': handleAvatar,
+  'POST /gameclub/daily': handleDailyPost,
 };
 
 exports.main = async (event, context) => {

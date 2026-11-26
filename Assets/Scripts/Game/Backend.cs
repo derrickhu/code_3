@@ -32,6 +32,8 @@ namespace Rescue
         public long updatedAt;
         public CloudPayload payload;
         public CloudRemote remote;
+        /// <summary>游戏圈当天发帖数。只有 /gameclub/daily 会带。</summary>
+        public int postCount;
     }
 
     [Serializable]

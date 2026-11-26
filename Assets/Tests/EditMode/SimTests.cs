@@ -1818,5 +1818,62 @@ namespace Rescue.Tests
             foreach (var hid in dropPool) totalW += Weapons.DropWeight(HeroDef.Get(hid).WGrade);
             Assert.GreaterOrEqual(totalW, 13, "神兵权重1应被凡器权重稀释，保住神兵稀有感");
         }
+
+        [Test]
+        public void ClubReward_CoinsStayInRangeAndRefreshNeverDrops()
+        {
+            ClubReward.CoinBounds(0, out int min0, out int max0);
+            Assert.AreEqual(40, min0);
+            Assert.AreEqual(70, max0);
+            ClubReward.CoinBounds(10, out int min10, out int max10);
+            Assert.AreEqual(50, min10);
+            Assert.AreEqual(90, max10);
+            ClubReward.CoinBounds(9999, out int minHi, out int maxHi);
+            ClubReward.CoinBounds(ChapterDef.StoryCount, out int minCap, out int maxCap);
+            Assert.AreEqual(minCap, minHi);
+            Assert.AreEqual(maxCap, maxHi);
+
+            ClubReward.Reseed(7);
+            for (int i = 0; i < 40; i++)
+            {
+                int coins = ClubReward.RollCoins(0);
+                Assert.GreaterOrEqual(coins, 40);
+                Assert.LessOrEqual(coins, 70);
+                Assert.AreEqual(0, coins % 5);
+                Assert.AreEqual(0, ClubReward.RollStamina(4));
+            }
+
+            ClubReward.Reseed(3);
+            int sawStamina = 0;
+            for (int i = 0; i < 80; i++)
+                if (ClubReward.RollStamina(5) == ClubReward.StaminaGrant) sawStamina++;
+            Assert.Greater(sawStamina, 0);
+            Assert.Less(sawStamina, 80);
+
+            ClubReward.Improve(4, 40, 0, out int earlyCoins, out int earlyStam);
+            Assert.Greater(earlyCoins, 40);
+            Assert.AreEqual(0, earlyStam);
+            ClubReward.Improve(5, 80, 0, out int cappedCoins, out int cappedStam);
+            Assert.AreEqual(80, cappedCoins);
+            Assert.AreEqual(ClubReward.StaminaGrant, cappedStam);
+            ClubReward.Improve(5, 80, ClubReward.StaminaGrant, out int overCoins, out int overStam);
+            Assert.AreEqual(85, overCoins);
+            Assert.AreEqual(ClubReward.StaminaGrant, overStam);
+
+            ClubReward.Reseed(11);
+            for (int i = 0; i < 30; i++)
+            {
+                int coins = ClubReward.RollCoins(12);
+                int stam = ClubReward.RollStamina(12);
+                ClubReward.Improve(12, coins, stam, out int nextCoins, out int nextStam);
+                Assert.GreaterOrEqual(nextCoins, coins);
+                Assert.GreaterOrEqual(nextStam, stam);
+                Assert.IsTrue(nextCoins > coins || nextStam > stam);
+                ClubReward.Reroll(12, coins, stam, out int rolledCoins, out int rolledStam);
+                Assert.Greater(rolledCoins, 0);
+                Assert.AreEqual(0, rolledCoins % 5);
+                Assert.IsTrue(rolledStam == 0 || rolledStam == ClubReward.StaminaGrant);
+            }
+        }
     }
 }

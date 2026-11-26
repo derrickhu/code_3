@@ -22,6 +22,7 @@ namespace Rescue
         public const string RankSubmitPath = Prefix + "/rank/submit";
         public const string RankListPath = Prefix + "/rank/list";
         public const string AvatarPath = Prefix + "/avatar";
+        public const string GameClubDailyPath = Prefix + "/gameclub/daily";
         public const string LiveCacheKey = GameKey + "_live";
 
         public const int RequestTimeoutSec = 10;

@@ -131,20 +131,8 @@ namespace Rescue
             _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -696), 108, ShowChapters);
             _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -858), 108, ShowDailyBattle);
             if (!Save.DailyOpen) _dailyDot.transform.parent.GetComponent<Image>().color = new Color(0.62f, 0.6f, 0.58f);
-            if (WxSession.InWeChat)
-            {
-                // 和上面几颗同一间距：圆心每隔 162。点按区域另算，把名字牌也包进去，不把圆心往上抬。
-                const float clubY = -1020f;
-                MedalBtn(tl, "圈", "游戏圈", new Vector2(80, clubY), 108, () =>
-                {
-                    if (WxSession.Devtools) Toast("开发者工具里打不开游戏圈，请用手机预览");
-                    else if (!WxSession.GameClubReady) Toast("游戏圈暂时打不开，退出重进再试");
-                    else Toast("没点到游戏圈按钮，退出重进再试");
-                });
-                _clubHit = Ui.Rect(tl, "gameClub");
-                _clubHit.sizeDelta = new Vector2(168, 156);
-                _clubHit.anchoredPosition = new Vector2(80, clubY - 16f);
-            }
+            // 和上面几颗同一间距：圆心每隔 162。点开是发帖领奖，进圈的原生按钮盖在面板里的「去游戏圈」上。
+            _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -1020f), 108, ShowGameClub);
 
             var tr = Corner(1f, 1f, "topRight");
             Ui.Medal(tr, 128, new Vector2(-88, -250), "shopDisc");
@@ -314,8 +302,7 @@ namespace Rescue
             Ui.Label(parent, text, font, Ui.GoldText, pos + new Vector2(0, 1), new Vector2(w, font + 16), TextAnchor.MiddleCenter, Fonts.Brush, "labelText");
         }
 
-        Image _codexDot, _chaptersDot, _dailyDot, _chronicleDot;
-        RectTransform _clubHit;
+        Image _codexDot, _chaptersDot, _dailyDot, _chronicleDot, _clubDot;
 
         Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick)
         {
@@ -589,7 +576,6 @@ namespace Rescue
             _refreshT -= Time.unscaledDeltaTime;
             if (_refreshT <= 0) { _refreshT = 1f; Refresh(); }
             SyncProfileButton();
-            if (_clubHit) WxSession.SyncGameClub(_clubHit, !WxSession.PrivacyShowing && !AvatarBlocked());
         }
 
         void Refresh()
@@ -600,6 +586,7 @@ namespace Rescue
             if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);
             if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);
             if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
+            if (_clubDot) _clubDot.gameObject.SetActive(!Save.ClubClaimedToday);
             _coins.text = Save.D.coins.ToString();
             _stamina.text = StaminaText();
             if (_shopCoins != null) _shopCoins.text = _coins.text;

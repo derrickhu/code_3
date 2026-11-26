@@ -132,9 +132,11 @@ namespace Rescue
             "登录时根据网络来源判断所在省，只用于本省榜，不记录城市和更细的位置。\n\n" +
             "四、游戏数据\n" +
             "关卡、战绩、道具和广告观看次数存在你的设备和我们的服务器，用来接着玩、发奖励。\n\n" +
-            "五、激励视频\n" +
+            "五、游戏圈\n" +
+            "领取发帖奖励时，会向微信查询你今天在本游戏圈发了几条帖子，只用来判断能不能领，不保存帖子内容。\n\n" +
+            "六、激励视频\n" +
             "补体力、双倍领取会播放微信的激励视频。看不看由你决定，不看不影响已有进度。\n\n" +
-            "六、你的选择\n" +
+            "七、你的选择\n" +
             "点「暂不」可以先不同意。游戏照常进行。在微信里删除小游戏后，本机进度一并清除。\n\n" +
             "上述信息只用于本游戏，不出售。有疑问请通过微信小游戏的反馈入口联系运营组。";
         static bool _avatarAsked;
@@ -165,7 +167,12 @@ namespace Rescue
 #if RESCUE_WX
             try
             {
-                WX.OnShow(_ => KeepAwake());
+                WX.OnShow(_ =>
+                {
+                    KeepAwake();
+                    FinishShareReturn();
+                    Shown?.Invoke();
+                });
             }
             catch (Exception e)
             {
@@ -294,9 +301,23 @@ namespace Rescue
         static void AgreePrivacy()
         {
             if (_privacyBusy) return;
-            // 昵称头像只走微信自己的透明按钮。这里再调 RequirePrivacyAuthorize，
-            // 指引没勾用户信息时会直接失败，玩家就被提示去改小游戏后台。
+#if RESCUE_WX
+            // 先过微信官方隐私弹窗。只记本机的话，检测会判「收集个人信息前没有提示同意隐私政策」。
+            _privacyBusy = true;
+            AllowPrivacyRetry();
+            EnsurePrivacy(ok =>
+            {
+                _privacyBusy = false;
+                if (!ok)
+                {
+                    Ui.Toast("需同意隐私保护指引后才能使用微信昵称");
+                    return;
+                }
+                ClosePrivacy(true);
+            });
+#else
             ClosePrivacy(true);
+#endif
         }
 
         /// <summary>
@@ -353,10 +374,75 @@ namespace Rescue
             _contractLayer = null;
         }
 
-        /// <summary>保留给头像点击。昵称授权不再先过微信的隐私接口。</summary>
-        public static void AllowPrivacyRetry() { }
+        /// <summary>上次官方隐私弹窗被拒绝后，允许再问一次。头像和「同意并继续」会调。</summary>
+        public static void AllowPrivacyRetry() => _wxPrivacyFailed = false;
 
-        public static void EnsurePrivacy(Action<bool> done) => done?.Invoke(true);
+        /// <summary>微信官方隐私授权已经通过。本会话内不再弹。</summary>
+        public static bool WxPrivacyOk => _wxPrivacyOk;
+
+        static bool _wxPrivacyOk;
+        static bool _wxPrivacyBusy;
+        static bool _wxPrivacyFailed;
+        static Action<bool> _wxPrivacyWait;
+
+        /// <summary>
+        /// 调 wx.requirePrivacyAuthorize。没注册自定义监听时，微信会弹出自己的隐私保护指引。
+        /// 用户同意过则立刻成功。编辑器没有这个接口，直接当已同意。
+        /// </summary>
+        public static void EnsurePrivacy(Action<bool> done)
+        {
+#if RESCUE_WX
+            if (_wxPrivacyOk)
+            {
+                done?.Invoke(true);
+                return;
+            }
+            if (_wxPrivacyFailed)
+            {
+                done?.Invoke(false);
+                return;
+            }
+            _wxPrivacyWait += done;
+            if (_wxPrivacyBusy) return;
+            _wxPrivacyBusy = true;
+            try
+            {
+                WX.RequirePrivacyAuthorize(new RequirePrivacyAuthorizeOption
+                {
+                    success = _ => FinishWxPrivacy(true),
+                    fail = e =>
+                    {
+                        Debug.LogWarning("[Privacy] " + (e != null ? e.errMsg : "fail"));
+                        FinishWxPrivacy(false);
+                    },
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Privacy] " + e.Message);
+                FinishWxPrivacy(false);
+            }
+#else
+            done?.Invoke(true);
+#endif
+        }
+
+        static void FinishWxPrivacy(bool ok)
+        {
+            _wxPrivacyBusy = false;
+            if (ok) _wxPrivacyOk = true;
+            else _wxPrivacyFailed = true;
+            Action<bool> wait = _wxPrivacyWait;
+            _wxPrivacyWait = null;
+            wait?.Invoke(ok);
+        }
+
+        /// <summary>官方隐私弹窗已同意。记下本机，启动时不再叠一层自己的说明。</summary>
+        public static void AcceptPrivacy()
+        {
+            PlayerPrefs.SetString(PrivacyKey, "1");
+            PlayerPrefs.Save();
+        }
 
         static void ClosePrivacy(bool ok)
         {
@@ -430,8 +516,11 @@ namespace Rescue
 #endif
         }
 
-        /// <summary>游戏圈按钮盖在主页入口上，并且正在显示。微信这个按钮点下去才会进圈，不能靠自己的点击回调跳转。</summary>
+        /// <summary>游戏圈按钮盖在「去游戏圈」上，并且正在显示。微信这个按钮点下去才会进圈，不能靠自己的点击回调跳转。</summary>
         public static bool GameClubReady { get; private set; }
+
+        /// <summary>从游戏圈或转发界面切回游戏。面板用来重查发帖数。</summary>
+        public static event Action Shown;
 
         /// <summary>开发者工具里游戏圈按钮会直接拉起浏览器网页，真机才进圈。</summary>
         public static bool Devtools
@@ -497,7 +586,8 @@ namespace Rescue
                 _clubBtn = WX.CreateGameClubButton(new WXCreateGameClubButtonParam
                 {
                     type = GameClubButtonType.text,
-                    text = " ",
+                    // 有的基础库只把文字排版盒当成热区。字号撑满按钮高度，热区才跟宽高一样。
+                    text = "　　",
                     style = new GameClubButtonStyle
                     {
                         left = r.x,
@@ -505,13 +595,13 @@ namespace Rescue
                         width = r.width,
                         height = r.height,
                         backgroundColor = "rgba(0, 0, 0, 0)",
-                        borderColor = "#FFFFFF",
+                        borderColor = "rgba(0, 0, 0, 0)",
                         borderWidth = 0,
                         borderRadius = 0,
                         color = "rgba(0, 0, 0, 0)",
                         textAlign = GameClubButtonTextAlign.center,
-                        fontSize = 16,
-                        lineHeight = r.height,
+                        fontSize = Mathf.Max(16, r.height),
+                        lineHeight = Mathf.Max(16, r.height),
                     },
                 });
                 if (_clubBtn == null) return;
@@ -543,6 +633,77 @@ namespace Rescue
             }
 #endif
             GameClubReady = false;
+        }
+
+        /// <summary>拿加密的游戏圈数据。done(encryptedData, iv, err)，err 为 null 表示拿到了。</summary>
+        public static void GameClubData(int dataType, Action<string, string, string> done)
+        {
+#if RESCUE_WX
+            try
+            {
+                WX.GetGameClubData(new GetGameClubDataOption
+                {
+                    dataTypeList = new[] { new DataType { type = dataType } },
+                    success = r => done?.Invoke(r.encryptedData, r.iv, string.IsNullOrEmpty(r.encryptedData) ? "empty" : null),
+                    fail = e => done?.Invoke(null, null, e != null ? e.errMsg : "fail"),
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[GameClub] " + e.Message);
+                done?.Invoke(null, null, e.Message);
+            }
+#else
+            done?.Invoke(null, null, "not minigame");
+#endif
+        }
+
+        static Action _shareOk;
+        static Action _shareNo;
+        static float _shareAt;
+
+        /// <summary>
+        /// 拉起一次带回调用的转发。微信不告诉有没有真发出去，回来时按离开时长判断。
+        /// 编辑器没有转发界面，直接当成功。
+        /// </summary>
+        public static void ShareForReward(Action onOk, Action onNo)
+        {
+#if RESCUE_WX
+            _shareOk = onOk;
+            _shareNo = onNo;
+            _shareAt = Time.realtimeSinceStartup;
+            try
+            {
+                WX.ShareAppMessage(new ShareAppMessageOption
+                {
+                    title = PickTitle(),
+                    imageUrl = ShareImage,
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Share] " + e.Message);
+                Action no = _shareNo;
+                _shareOk = null;
+                _shareNo = null;
+                no?.Invoke();
+            }
+#else
+            onOk?.Invoke();
+#endif
+        }
+
+        /// <summary>从转发界面回来。待得太短当成没发出去。</summary>
+        public static void FinishShareReturn()
+        {
+            if (_shareOk == null && _shareNo == null) return;
+            Action ok = _shareOk;
+            Action no = _shareNo;
+            float leftFor = Time.realtimeSinceStartup - _shareAt;
+            _shareOk = null;
+            _shareNo = null;
+            if (leftFor >= 0.8f) ok?.Invoke();
+            else no?.Invoke();
         }
 
 #if RESCUE_WX

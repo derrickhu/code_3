@@ -139,6 +139,16 @@ namespace Rescue
                 yield return null;
                 WxSession.HideLoadingCover();
                 yield return null;
+                // 进主页就拉起微信官方隐私弹窗，昵称头像按钮要等它同意之后才盖上去。
+                {
+                    bool wait = true;
+                    WxSession.EnsurePrivacy(ok =>
+                    {
+                        if (ok) WxSession.AcceptPrivacy();
+                        wait = false;
+                    });
+                    while (wait) yield return null;
+                }
                 if (!WxSession.PrivacyChosen)
                 {
                     bool wait = true;
