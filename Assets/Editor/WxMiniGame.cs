@@ -139,8 +139,8 @@ namespace Rescue.EditorTools
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
             }
-            PlayerSettings.productName = "营救宋江";
-            PlayerSettings.companyName = "Rescue";
+            PlayerSettings.productName = "Songjiang3";
+            PlayerSettings.companyName = "Luckygua";
         }
 
         static object Invoke(string typeName, string method, object[] args)
