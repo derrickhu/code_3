@@ -93,6 +93,8 @@ namespace Rescue
         public int clubCoins;
         public int clubStamina;
         public string clubRefreshDay = "";
+        /// <summary>游戏圈福利体系进度：入圈、累计点赞/评论及每日日常领取掩码。</summary>
+        public ClubProgress club = new ClubProgress();
 
         public Loadout PeekLoadout()
         {
@@ -252,6 +254,8 @@ namespace Rescue
             if (D.clubDay == null) D.clubDay = "";
             if (D.clubRollDay == null) D.clubRollDay = "";
             if (D.clubRefreshDay == null) D.clubRefreshDay = "";
+            if (D.club == null) D.club = new ClubProgress();
+            if (D.club.syncDay == null) D.club.syncDay = "";
             D.tier = RankRules.Clamp(D.tier);
             D.unlocked = Mathf.Clamp(D.unlocked, 0, ChapterDef.StoryCount);
             D.team.RemoveAll(id => !Joined(id));
@@ -335,6 +339,140 @@ namespace Rescue
             if (stam > 0) Stamina.Add(stam);
             else Write();
             return true;
+        }
+
+        // ───────────── 微信游戏圈福利体系（入圈 + 累计链式解锁 + 今日日常） ─────────────
+
+        public readonly struct GrantedClubItem
+        {
+            public readonly string Name;
+            public readonly string Icon;
+            public readonly string Rarity;
+            public readonly int Count;
+            public readonly string Tip;
+
+            public GrantedClubItem(string name, string icon, string rarity, int count, string tip)
+            {
+                Name = name;
+                Icon = icon;
+                Rarity = rarity;
+                Count = count;
+                Tip = tip;
+            }
+        }
+
+        public static int ClubClaimableCount => ClubReward.ClaimableCount(D.club, Today);
+
+        public static bool ClubBadge => ClubReward.ShowBadge(D.club, Today);
+
+        public static void NoteClubSeen()
+        {
+            ClubReward.EnsureDay(D.club, Today);
+            if (D.club.seen != 0) return;
+            D.club.seen = 1;
+            Write();
+        }
+
+        public static bool SyncClub(bool joined, int dayLikes, int dayComments, int dayPosts)
+        {
+            bool changed = ClubReward.SyncData(D.club, Today, joined, dayLikes, dayComments, dayPosts);
+            if (changed) Write();
+            return changed;
+        }
+
+        public static void SimulateClubStep()
+        {
+            ClubReward.SimulateStep(D.club, Today);
+            Write();
+        }
+
+        public static GrantedClubItem DescribeClubGift(ClubGift g)
+        {
+            switch (g.Kind)
+            {
+                case ClubItemKind.Coins:
+                    return new GrantedClubItem("铜钱", "coin", "传说", g.Count, "山寨通用军饷，可在神秘商人与兵器铺使用");
+                case ClubItemKind.Stamina:
+                    return new GrantedClubItem("体力", "ui_bolt", "卓越", g.Count, "出征闯关消耗，游戏圈领奖可突破上限存储");
+                case ClubItemKind.ShopItem:
+                    if (g.Id >= 0 && g.Id < ShopItem.All.Length)
+                    {
+                        var it = ShopItem.All[g.Id];
+                        return new GrantedClubItem(it.Name, it.Icon, it.Rarity, g.Count, (it.Active ? "主动道具：" : "被动道具：") + it.Desc);
+                    }
+                    return new GrantedClubItem("军资", "ui_chest", "卓越", g.Count, "梁山助战军资");
+                case ClubItemKind.WeaponBox:
+                    return new GrantedClubItem("好汉兵器匣", "ui_chest", "传说", g.Count, "随机获得 1 件已入伙好汉的成名兵器（未解锁或囊满折 80 铜钱）");
+                default:
+                    return new GrantedClubItem("赏赐", "coin", "稀有", g.Count, "");
+            }
+        }
+
+        public static List<GrantedClubItem> ClaimClubTask(int idx)
+        {
+            var rewards = ClubReward.MarkClaimed(D.club, Today, idx);
+            if (rewards == null) return null;
+            var got = new List<GrantedClubItem>(rewards.Length);
+            foreach (var g in rewards)
+            {
+                switch (g.Kind)
+                {
+                    case ClubItemKind.Coins:
+                        D.coins += Mathf.Max(0, g.Count);
+                        got.Add(DescribeClubGift(g));
+                        break;
+                    case ClubItemKind.Stamina:
+                        Stamina.AddBonus(g.Count);
+                        got.Add(DescribeClubGift(g));
+                        break;
+                    case ClubItemKind.ShopItem:
+                        if (g.Id >= 0 && g.Id < ShopItem.All.Length)
+                        {
+                            var it = ShopItem.All[g.Id];
+                            for (int k = 0; k < g.Count; k++) it.Give();
+                        }
+                        got.Add(DescribeClubGift(g));
+                        break;
+                    case ClubItemKind.WeaponBox:
+                        for (int k = 0; k < g.Count; k++) got.Add(GrantClubWeapon());
+                        break;
+                }
+            }
+            Write();
+            return got;
+        }
+
+        static GrantedClubItem GrantClubWeapon()
+        {
+            var cands = new List<HeroId>();
+            foreach (var id in D.joined)
+            {
+                var h = (HeroId)id;
+                var def = HeroDef.Get(h);
+                if (string.IsNullOrEmpty(def.Weapon)) continue;
+                if (Weapons.IsSealedInCampaign(h, CampaignCleared, WeaponCount(id))) continue;
+                if (WeaponCount(id) >= MaxWeaponTier) continue;
+                cands.Add(h);
+            }
+            if (cands.Count > 0 && D.weapons.Count < MaxWeapons)
+            {
+                int total = 0;
+                foreach (var h in cands) total += Weapons.DropWeight(HeroDef.Get(h).WGrade);
+                int roll = UnityEngine.Random.Range(0, Mathf.Max(1, total));
+                HeroId pick = cands[0];
+                foreach (var h in cands)
+                {
+                    roll -= Weapons.DropWeight(HeroDef.Get(h).WGrade);
+                    if (roll < 0) { pick = h; break; }
+                }
+                D.weapons.Add((int)pick);
+                if (!OnRack((int)pick) && RackCount < D.rackSlots) D.rack.Add((int)pick);
+                var d = HeroDef.Get(pick);
+                string rarity = d.WGrade >= 3 ? "传说" : d.WGrade == 2 ? "史诗" : d.WGrade == 1 ? "卓越" : "稀有";
+                return new GrantedClubItem(d.Weapon, Weapons.Icon(d.WKind), rarity, 1, $"{d.Name}成名兵器");
+            }
+            D.coins += 80;
+            return new GrantedClubItem("兵器折铜钱", "coin", "卓越", 80, "暂无可领成名兵器或兵器囊已满，折算 80 铜钱");
         }
 
         /// <summary>过零点护航结算：保留 1 件压寨传家被动 + 1 件护航主动，其余昨日旧货按每件 15 铜钱折旧贴补（上限 60），彻底告别次日白板坐牢。</summary>
@@ -1271,6 +1409,14 @@ namespace Rescue
         {
             Tick();
             Save.D.stamina = Math.Min(Max + 5, Save.D.stamina + n);
+            Save.Write();
+        }
+
+        /// <summary>游戏圈任务奖励的体力允许叠加存储，避免满体力领奖浪费。</summary>
+        public static void AddBonus(int n)
+        {
+            Tick();
+            if (n > 0) Save.D.stamina += n;
             Save.Write();
         }
     }

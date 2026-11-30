@@ -34,6 +34,12 @@ namespace Rescue
         public CloudRemote remote;
         /// <summary>游戏圈当天发帖数。只有 /gameclub/daily 会带。</summary>
         public int postCount;
+        /// <summary>游戏圈同步数据（/gameclub/sync 返回：是否入圈及当日点赞/评论/发帖数）。</summary>
+        public bool joined;
+        public long joinTime;
+        public int dayLikes;
+        public int dayComments;
+        public int dayPosts;
     }
 
     [Serializable]

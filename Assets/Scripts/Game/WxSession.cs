@@ -133,7 +133,7 @@ namespace Rescue
             "四、游戏数据\n" +
             "关卡、战绩、道具和广告观看次数存在你的设备和我们的服务器，用来接着玩、发奖励。\n\n" +
             "五、游戏圈\n" +
-            "领取发帖奖励时，会向微信查询你今天在本游戏圈发了几条帖子，只用来判断能不能领，不保存帖子内容。\n\n" +
+            "打开游戏圈福利或同步领奖时，会向微信查询你是否加入本游戏圈及当天点赞、评论、发帖次数，只用来结算任务奖励，不保存帖子或评论内容。\n\n" +
             "六、激励视频\n" +
             "补体力、双倍领取会播放微信的激励视频。看不看由你决定，不看不影响已有进度。\n\n" +
             "七、你的选择\n" +
@@ -636,15 +636,22 @@ namespace Rescue
         }
 
         /// <summary>拿加密的游戏圈数据。done(encryptedData, iv, err)，err 为 null 表示拿到了。</summary>
-        public static void GameClubData(int dataType, Action<string, string, string> done)
+        public static void GameClubData(int dataType, Action<string, string, string> done) =>
+            GameClubData(new[] { dataType }, done);
+
+        public static void GameClubData(int[] dataTypes, Action<string, string, string> done)
         {
 #if RESCUE_WX
             try
             {
+                var list = new DataType[dataTypes != null ? dataTypes.Length : 0];
+                for (int i = 0; i < list.Length; i++)
+                    list[i] = new DataType { type = dataTypes[i] };
                 WX.GetGameClubData(new GetGameClubDataOption
                 {
-                    dataTypeList = new[] { new DataType { type = dataType } },
-                    success = r => done?.Invoke(r.encryptedData, r.iv, string.IsNullOrEmpty(r.encryptedData) ? "empty" : null),
+                    dataTypeList = list,
+                    success = r => done?.Invoke(r != null ? r.encryptedData : null, r != null ? r.iv : null,
+                        r == null || string.IsNullOrEmpty(r.encryptedData) ? "empty" : null),
                     fail = e => done?.Invoke(null, null, e != null ? e.errMsg : "fail"),
                 });
             }
@@ -654,7 +661,37 @@ namespace Rescue
                 done?.Invoke(null, null, e.Message);
             }
 #else
+            _ = dataTypes;
             done?.Invoke(null, null, "not minigame");
+#endif
+        }
+
+        /// <summary>检查微信登录态 session_key 是否仍在有效期内，失效时先重登再拉加密数据。</summary>
+        public static void CheckSession(Action<bool> done)
+        {
+#if RESCUE_WX
+            try
+            {
+                WX.CheckSession(new CheckSessionOption
+                {
+                    success = _ => done?.Invoke(true),
+                    fail = _ => done?.Invoke(false),
+                });
+            }
+            catch (Exception)
+            {
+                done?.Invoke(true);
+            }
+#else
+            done?.Invoke(true);
+#endif
+        }
+
+        public static void OpenWxSetting()
+        {
+#if RESCUE_WX
+            try { WX.OpenSetting(new OpenSettingOption()); }
+            catch (Exception e) { Debug.LogWarning("[GameClub] openSetting " + e.Message); }
 #endif
         }
 

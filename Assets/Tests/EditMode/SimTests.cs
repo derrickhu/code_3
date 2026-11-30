@@ -1875,5 +1875,67 @@ namespace Rescue.Tests
                 Assert.IsTrue(rolledStam == 0 || rolledStam == ClubReward.StaminaGrant);
             }
         }
+
+        [Test]
+        public void GameClub_CumulativeChainAndDailyTasksHold()
+        {
+            var p = new ClubProgress();
+            const string d1 = "20261129";
+            const string d2 = "20261130";
+
+            // 初始仅开放：入圈(0)、累计点赞1(1)、累计评论1(2)；后续累计档位与日常任务均受前置门控
+            Assert.IsTrue(ClubReward.ShowBadge(p, d1));
+            Assert.IsTrue(ClubReward.TaskUnlocked(p, 0));
+            Assert.IsTrue(ClubReward.TaskUnlocked(p, 1));
+            Assert.IsTrue(ClubReward.TaskUnlocked(p, 2));
+            Assert.IsFalse(ClubReward.TaskUnlocked(p, 3));
+            Assert.IsFalse(ClubReward.TaskUnlocked(p, 7));
+
+            p.seen = 1;
+            Assert.IsFalse(ClubReward.ShowBadge(p, d1));
+
+            // 同步首日：入圈 + 点赞 2 + 评论 3 + 发帖 0
+            Assert.IsTrue(ClubReward.SyncData(p, d1, true, 2, 3, 0));
+            Assert.IsFalse(ClubReward.SyncData(p, d1, true, 2, 3, 0));
+            Assert.AreEqual(1, p.joined);
+            Assert.AreEqual(2, p.totalLikes);
+            Assert.AreEqual(3, p.totalComments);
+            Assert.IsTrue(ClubReward.ShowBadge(p, d1));
+
+            // 未领取【加入微信游戏圈(0)】前，日常点赞(7)不可领；领取 0 后立即解锁并可领 7、8
+            Assert.IsFalse(ClubReward.CanClaimTask(p, d1, 7));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d1, 0));
+            Assert.IsTrue(ClubReward.TaskUnlocked(p, 7));
+            Assert.IsTrue(ClubReward.CanClaimTask(p, d1, 7));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d1, 7));
+            Assert.IsFalse(ClubReward.CanClaimTask(p, d1, 7));
+
+            // 累计链：领完累计点赞1(1)后解锁累计点赞3(3)，当前累计 2/3 尚不可领
+            Assert.IsFalse(ClubReward.CanClaimTask(p, d1, 3));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d1, 1));
+            Assert.IsTrue(ClubReward.TaskUnlocked(p, 3));
+            Assert.AreEqual(2, ClubReward.TaskValue(p, d1, 3));
+            Assert.IsFalse(ClubReward.CanClaimTask(p, d1, 3));
+
+            // 跨日：当日计数与日常已领掩码归零，累计计数与一次性已领保留
+            ClubReward.EnsureDay(p, d2);
+            Assert.AreEqual(0, p.dayLikes);
+            Assert.AreEqual(2, p.totalLikes);
+            Assert.IsFalse(ClubReward.TaskTaken(p, d2, 7));
+            Assert.IsTrue(ClubReward.TaskTaken(p, d2, 0));
+
+            // 次日新增点赞 3、评论 2、发帖 1 -> 累计点赞 5、累计评论 5，三级链与日常全部达标
+            Assert.IsTrue(ClubReward.SyncData(p, d2, true, 3, 2, 1));
+            Assert.AreEqual(5, p.totalLikes);
+            Assert.AreEqual(5, p.totalComments);
+            Assert.IsTrue(ClubReward.CanClaimTask(p, d2, 7));
+            Assert.IsTrue(ClubReward.CanClaimTask(p, d2, 8));
+            Assert.IsTrue(ClubReward.CanClaimTask(p, d2, 9));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 3));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 4));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 2));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 5));
+            Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 6));
+        }
     }
 }

@@ -19,6 +19,11 @@
 .idea/
 node_modules/
 /Packages/com.qq.weixin.minigame/
+/Packages/com.coplaydev.unity-mcp/
+/Assets/UnityMCP/
+/Assets/UnityMCP.meta
+/TextToolDatas/
+__pycache__/
 /tools/.cdn_secret
 /Assets/StreamingAssets/art/
 /Assets/StreamingAssets/art.meta

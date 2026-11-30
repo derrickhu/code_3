@@ -96,6 +96,7 @@ namespace Rescue
         {
             _reloadBoard = null;
             _authHit = null;
+            GameClubService.Synced -= Refresh;
             WxSession.HideProfileButton();
             WxSession.CloseGameClub();
             if (_root) Destroy(_root.gameObject);
@@ -131,8 +132,11 @@ namespace Rescue
             _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -696), 108, ShowChapters);
             _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -858), 108, ShowDailyBattle);
             if (!Save.DailyOpen) _dailyDot.transform.parent.GetComponent<Image>().color = new Color(0.62f, 0.6f, 0.58f);
-            // 和上面几颗同一间距：圆心每隔 162。点开是发帖领奖，进圈的原生按钮盖在面板里的「去游戏圈」上。
+            // 和上面几颗同一间距：圆心每隔 162。点开是游戏圈福利页，进圈的原生按钮盖在面板里的「前往游戏圈」上。
             _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -1020f), 108, ShowGameClub);
+            GameClubService.EnsureBackgroundHook();
+            GameClubService.Synced -= Refresh;
+            GameClubService.Synced += Refresh;
 
             var tr = Corner(1f, 1f, "topRight");
             Ui.Medal(tr, 128, new Vector2(-88, -250), "shopDisc");
@@ -586,7 +590,7 @@ namespace Rescue
             if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);
             if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);
             if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
-            if (_clubDot) _clubDot.gameObject.SetActive(!Save.ClubClaimedToday);
+            if (_clubDot) _clubDot.gameObject.SetActive(Save.ClubBadge);
             _coins.text = Save.D.coins.ToString();
             _stamina.text = StaminaText();
             if (_shopCoins != null) _shopCoins.text = _coins.text;
