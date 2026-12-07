@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Gp.PublishSdk;
 using UnityEngine;
 
 namespace Rescue
@@ -53,10 +54,48 @@ namespace Rescue
             }
         }
 
+        public static string StatusText
+        {
+            get
+            {
+                if (!_armed || _it == null) return "本地模式（双槽已保护）";
+                if (_it._syncing) return "正在与云端同步...";
+                if (_it._auth == Authority.CacheOnly || !_it._ready) return "离线缓存（本地双槽已保护）";
+                if (_it._m != null && _it._m.dirty) return "有本地变更待同步";
+                return "云端已同步";
+            }
+        }
+
+        public static bool IsOnline => _armed && _it != null && _it._ready && _it._auth == Authority.Confirmed;
+
         public static void Startup(Action ready)
         {
             _armed = true;
             It.StartCoroutine(It.RunStartup(ready));
+        }
+
+        /// <summary>设置页「立即同步」：离线时尝试重登拉云，在线时立刻双向校准并汇报结果。</summary>
+        public static void ManualSync(Action<bool, string> done)
+        {
+            if (Save.Volatile || Application.isBatchMode)
+            {
+                done?.Invoke(true, "本地验收模式已就绪");
+                return;
+            }
+            _armed = true;
+            It.StartCoroutine(It.RunManualSync(done));
+        }
+
+        /// <summary>GM 一键清档专用：强制以本地新档覆盖云端，避免清本地后重启又被旧云档拉回。</summary>
+        public static void ForcePushWipe(Action<bool> done = null)
+        {
+            if (Save.Volatile || Application.isBatchMode)
+            {
+                done?.Invoke(true);
+                return;
+            }
+            _armed = true;
+            It.StartCoroutine(It.RunForceWipe(done));
         }
 
         public static void Touch()
@@ -270,6 +309,105 @@ namespace Rescue
             if (_booted && Imported != null) Imported();
         }
 
+        IEnumerator RunManualSync(Action<bool, string> done)
+        {
+            if (_syncing)
+            {
+                done?.Invoke(false, "正在同步中，请稍候");
+                yield break;
+            }
+            if (!_ready || _auth == Authority.CacheOnly)
+            {
+                string err = null;
+                yield return Backend.EnsureToken(e => err = e);
+                _ready = err == null && !string.IsNullOrEmpty(Backend.UserId);
+                if (!_ready)
+                {
+                    EnterCacheOnly("manual-login-failed");
+                    done?.Invoke(false, "云端连接失败，已保留本地双槽存档");
+                    yield break;
+                }
+                Analytics.BindUser(Backend.UserId);
+                yield return PullOnStartup();
+                if (_auth == Authority.CacheOnly)
+                {
+                    done?.Invoke(false, "云端拉取失败，请检查网络");
+                    yield break;
+                }
+                if (_m.dirty) yield return Push("manual-after-pull", true);
+                done?.Invoke(!_m.dirty, _m.dirty ? "云端暂不可达，已保留本地存档" : "云端存档同步成功");
+                yield break;
+            }
+
+            if (_m.dirty)
+            {
+                yield return Push("manual", true);
+                done?.Invoke(!_m.dirty, _m.dirty ? "上传失败，请稍后重试" : "云端存档同步成功");
+                yield break;
+            }
+
+            yield return PullOnStartup();
+            done?.Invoke(_auth == Authority.Confirmed, _auth == Authority.Confirmed ? "云端存档已是最新" : "同步异常，请稍后重试");
+        }
+
+        IEnumerator RunForceWipe(Action<bool> done)
+        {
+            _pushAt = -1f;
+            float waitUntil = Time.realtimeSinceStartup + 4f;
+            while (_syncing && Time.realtimeSinceStartup < waitUntil) yield return null;
+
+            string err = null;
+            if (!_ready || string.IsNullOrEmpty(Backend.UserId))
+            {
+                yield return Backend.EnsureToken(e => err = e);
+                _ready = err == null && !string.IsNullOrEmpty(Backend.UserId);
+            }
+            if (!_ready)
+            {
+                done?.Invoke(false);
+                yield break;
+            }
+
+            _syncing = true;
+            long sent = Math.Max(Backend.NowMs(), Math.Max(_m.updatedAt, _m.baseRemote) + 1L);
+            _m.updatedAt = sent;
+            _m.dirty = true;
+            WriteMeta();
+
+            string raw = Save.Raw;
+            var body = new PushBody
+            {
+                schemaVersion = CloudConfig.SchemaVersion,
+                updatedAt = sent,
+                baseRemoteUpdatedAt = _m.baseRemote,
+                force = true,
+                clientFingerprint = Fingerprint(),
+                payload = new CloudPayload { save = raw }
+            };
+            CloudReply reply = null;
+            err = null;
+            yield return Backend.Call(CloudConfig.PushPath, JsonUtility.ToJson(body), (s, r, e) => { reply = r; err = e; });
+            if (err == null)
+            {
+                long remoteAt = reply != null && reply.data != null && reply.data.updatedAt > 0L ? reply.data.updatedAt : sent;
+                _m.updatedAt = remoteAt;
+                _m.baseRemote = remoteAt;
+                _m.dirty = false;
+                _fail = 0;
+                _disabled = false;
+                _retryAt = -1f;
+                Confirm();
+                WriteMeta();
+                PlayerPrefs.Save();
+            }
+            else
+            {
+                Debug.LogWarning("[CloudSync] force wipe push failed: " + err);
+            }
+            _syncing = false;
+            done?.Invoke(err == null);
+        }
+
         void Confirm() => _auth = Authority.Confirmed;
 
         void EnterCacheOnly(string reason)
@@ -291,7 +429,18 @@ namespace Rescue
 
         void OnApplicationPause(bool paused)
         {
-            if (paused && !_hideHooked) FlushNow("pause");
+            if (paused)
+            {
+                if (!_hideHooked)
+                {
+                    Analytics.OnHide("app-pause");
+                    FlushNow("pause");
+                }
+            }
+            else
+            {
+                PublishSdk.Manage.OnForeground();
+            }
         }
 
         void LoadMeta()

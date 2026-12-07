@@ -403,7 +403,7 @@ namespace Rescue
             if (fromBattle)
             {
                 int next = ch.Index + 1;
-                bool canDirectNext = next < ChapterDef.StoryCount && ch.Index < 3 && Stamina.Current >= Stamina.Cost;
+                bool canDirectNext = next < ChapterDef.StoryCount && Stamina.Current >= Stamina.Cost;
                 bool hasUnlock = newCampaignIdx >= 0 || newBioGroup >= 0;
                 if (hasUnlock)
                 {

@@ -13,6 +13,20 @@ namespace Rescue.Sim
         GearUp,
         /// <summary>原著宿命对决：克星好汉在场撞见宿敌头目，战意爆发。A 是好汉实例，B 是 HeroId。</summary>
         NemesisDuel,
+        /// <summary>重复好汉金字灌注场上同名好汉：升阶或充能绝技。A 是好汉实例，B 是 HeroId，Val 是新等级，Flag=1 表示满级充能绝技。</summary>
+        HeroInfused,
+        /// <summary>奸臣字牌拼出后抱头鼠窜，留下买命钱并腾空位。Val 是炊饼数，Text 是奸臣名。</summary>
+        TraitorFlee,
+        /// <summary>抢在宿敌之前斩杀本波首只捕头，夺得先登悬赏。Val 是赏饼数，Flag=1 表示顺带掉落方便铲。</summary>
+        EliteBounty,
+        /// <summary>水浒冤家/夫妻/义兄同场名场面彩蛋触发。</summary>
+        EasterCombo,
+        /// <summary>跨墙施压：合出高阶兵/凑出三字好汉/触发羁绊时，向对面赛道投送奇兵。A 是 EnemyKind，P 是起点，Q 是对方出兵口。</summary>
+        Pressure,
+        /// <summary>梁山军令三选一触发：A 是波次，B 是对手同步亮出的反制军令（RivalDecreeId，0=无）。</summary>
+        DecreeOffer,
+        /// <summary>梁山军令生效：A 是 DecreeId（我方）或 RivalDecreeId（Flag=1 宿敌反制），Text 是军令名。</summary>
+        DecreePicked,
     }
 
     /// <summary>A 通常是棋子 / 敌人 / 好汉的 Id；P、Q 是所在半区自己的格子坐标。</summary>

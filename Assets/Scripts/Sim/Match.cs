@@ -24,6 +24,23 @@ namespace Rescue.Sim
         float _crowdScale = 1f;
         float _nextWaveT = Tuning.FirstWaveAt;
         int _nextEnemyId = 1;
+        readonly HashSet<int> _eliteBountyWaves = new HashSet<int>();
+
+        /// <summary>局内「梁山军令三选一」当前待选列表（null 表示无待选）。</summary>
+        public DecreeId[] PendingDecrees;
+        /// <summary>宿敌与本轮军令同步亮出的反制军令（None 表示本回暂无反制）。</summary>
+        public RivalDecreeId PendingRivalDecree;
+        /// <summary>本局已激活的宿敌反制军令。</summary>
+        public readonly List<RivalDecreeId> RivalDecrees = new List<RivalDecreeId>();
+        public bool DecreeRerolled;
+        /// <summary>真机/界面对局设为 true，弹出军令时自动暂停模拟；无界面单测保持 false 防阻塞。</summary>
+        public bool AutoPauseOnDecree;
+
+        public bool HasPendingDecree => PendingDecrees != null && PendingDecrees.Length > 0;
+        public bool HasRivalDecree(RivalDecreeId id) => id != RivalDecreeId.None && RivalDecrees.Contains(id);
+
+        /// <summary>同一波捕头的先登悬赏：两军谁先斩掉第一只捕头，谁独享赏钱。</summary>
+        public bool TryClaimEliteBounty(int wave) => wave > 0 && _eliteBountyWaves.Add(wave);
 
         public Side Player => Sides[0];
         public Side Rival => Sides[1];
@@ -112,6 +129,149 @@ namespace Rescue.Sim
             Events.Add(new SimEvent { Type = Ev.WaveStart, A = Wave, Side = -1 });
             if (elite) Events.Add(new SimEvent { Type = Ev.EliteWarn, A = Wave, Side = -1 });
             if (boss) Events.Add(new SimEvent { Type = Ev.BossSpawn, A = Wave, Side = -1, Text = Chapter.Boss.Name });
+            if (HasRivalDecree(RivalDecreeId.CrossPressure) && !Player.Dead)
+                SpawnOn(Player, EnemyKind.Jia, 0f);
+            // 聚义厅升压保鲜：第5/10/15阵或「天罡试炼」第1波即亮出朝廷反制敕令，天罡试炼第6波再叠一道
+            if (Chapter.IsEndless && Wave == 1 && EndlessEscalationRules.OpeningRivalDecree(Chapter.Round, Chapter.TiangangTrial))
+                TriggerEscalationRivalDecree();
+            else if (Chapter.IsEndless && Chapter.TiangangTrial && Wave == 6)
+                TriggerEscalationRivalDecree();
+            if (Chapter.MaxWaves == 0 && !HasPendingDecree && (Wave == 4 || Wave == 8 || (Chapter.IsEndless && Wave == 12)))
+                OpenDecreeOffer();
+        }
+
+        void TriggerEscalationRivalDecree()
+        {
+            var rPool = new List<RivalDecreeId>();
+            for (int i = 1; i < RivalDecreeDef.All.Length; i++)
+            {
+                var rd = (RivalDecreeId)i;
+                if (!RivalDecrees.Contains(rd)) rPool.Add(rd);
+            }
+            if (rPool.Count == 0) return;
+            ApplyRivalDecree(rPool[_waveRng.Range(0, rPool.Count)]);
+        }
+
+        void OpenDecreeOffer()
+        {
+            var pool = new List<DecreeId>();
+            foreach (var def in DecreeDef.All)
+                if (!Player.HasDecree(def.Id)) pool.Add(def.Id);
+            if (pool.Count == 0) return;
+            int count = Math.Min(3, pool.Count);
+            PendingDecrees = new DecreeId[count];
+            for (int i = 0; i < count; i++)
+            {
+                int ix = _waveRng.Range(0, pool.Count);
+                PendingDecrees[i] = pool[ix];
+                pool.RemoveAt(ix);
+            }
+            DecreeRerolled = false;
+
+            PendingRivalDecree = RivalDecreeId.None;
+            bool escalates = Chapter.Index >= 5 || Chapter.IsEndless || Chapter.IsCampaign || Chapter.IsBio || Chapter.IsDaily;
+            if (escalates)
+            {
+                var rPool = new List<RivalDecreeId>();
+                for (int i = 1; i < RivalDecreeDef.All.Length; i++)
+                {
+                    var rd = (RivalDecreeId)i;
+                    if (!RivalDecrees.Contains(rd)) rPool.Add(rd);
+                }
+                if (rPool.Count > 0)
+                    PendingRivalDecree = rPool[_waveRng.Range(0, rPool.Count)];
+            }
+
+            if (AutoPauseOnDecree) Hold = true;
+            Events.Add(new SimEvent { Type = Ev.DecreeOffer, Side = 0, A = Wave, B = (int)PendingRivalDecree });
+        }
+
+        /// <summary>广告重摇当前三选一军令，每轮限一次。</summary>
+        public bool RerollDecrees()
+        {
+            if (!HasPendingDecree || DecreeRerolled) return false;
+            var current = new HashSet<DecreeId>(PendingDecrees);
+            var fresh = new List<DecreeId>();
+            var fallback = new List<DecreeId>();
+            foreach (var def in DecreeDef.All)
+            {
+                if (Player.HasDecree(def.Id)) continue;
+                if (!current.Contains(def.Id)) fresh.Add(def.Id);
+                else fallback.Add(def.Id);
+            }
+            int count = Math.Min(3, fresh.Count + fallback.Count);
+            if (count == 0) return false;
+            var next = new DecreeId[count];
+            for (int i = 0; i < count; i++)
+            {
+                var src = fresh.Count > 0 ? fresh : fallback;
+                int ix = _waveRng.Range(0, src.Count);
+                next[i] = src[ix];
+                src.RemoveAt(ix);
+            }
+            PendingDecrees = next;
+            DecreeRerolled = true;
+            return true;
+        }
+
+        /// <summary>玩家选定一条梁山军令；若有宿敌反制军令则同步生效。</summary>
+        public bool PickDecree(int choiceIndex)
+        {
+            if (!HasPendingDecree || choiceIndex < 0 || choiceIndex >= PendingDecrees.Length) return false;
+            var chosen = PendingDecrees[choiceIndex];
+            var rivalOrder = PendingRivalDecree;
+            PendingDecrees = null;
+            PendingRivalDecree = RivalDecreeId.None;
+            DecreeRerolled = false;
+
+            Player.ApplyDecree(chosen);
+            if (rivalOrder != RivalDecreeId.None) ApplyRivalDecree(rivalOrder);
+            if (AutoPauseOnDecree) Hold = false;
+            return true;
+        }
+
+        /// <summary>看激励视频「双令齐发」：一次同时激活当前候选中的前两条军令，高燃爽感点位。</summary>
+        public bool PickTwoDecrees(int indexA = 0, int indexB = 1)
+        {
+            if (!HasPendingDecree || PendingDecrees.Length < 2) return false;
+            if (indexA < 0 || indexA >= PendingDecrees.Length || indexB < 0 || indexB >= PendingDecrees.Length || indexA == indexB) return false;
+            var a = PendingDecrees[indexA];
+            var b = PendingDecrees[indexB];
+            var rivalOrder = PendingRivalDecree;
+            PendingDecrees = null;
+            PendingRivalDecree = RivalDecreeId.None;
+            DecreeRerolled = false;
+
+            Player.ApplyDecree(a);
+            Player.ApplyDecree(b);
+            if (rivalOrder != RivalDecreeId.None) ApplyRivalDecree(rivalOrder);
+            if (AutoPauseOnDecree) Hold = false;
+            return true;
+        }
+
+        void ApplyRivalDecree(RivalDecreeId rd)
+        {
+            if (rd == RivalDecreeId.None || RivalDecrees.Contains(rd)) return;
+            RivalDecrees.Add(rd);
+            if (rd == RivalDecreeId.RivalReinforce)
+            {
+                Rival.IncomeMul += 0.10f;
+                Rival.TrySendPressure(EnemyKind.Jia, new V2(Board.Cols * 0.5f, Board.Rows * 0.5f), "宿敌奇兵突袭", true);
+                Rival.TrySendPressure(EnemyKind.Chai, new V2(Board.Cols * 0.5f, Board.Rows * 0.5f), "宿敌奇兵突袭", true);
+            }
+            else if (rd == RivalDecreeId.BossFury)
+            {
+                foreach (var e in Player.Enemies)
+                    if (!e.Dead && e.IsBig) { e.MaxHp *= 1.18f; e.Hp *= 1.18f; }
+            }
+            Events.Add(new SimEvent
+            {
+                Type = Ev.DecreePicked,
+                Side = 1,
+                A = (int)rd,
+                Flag = 1,
+                Text = RivalDecreeDef.Get(rd).Name,
+            });
         }
 
         public Enemy SpawnOn(Side s, EnemyKind kind, float progress)
@@ -123,6 +283,7 @@ namespace Rescue.Sim
             float scale = grunt ? _crowdScale : 1f;
             hp *= scale;
             hp *= Chapter.FoeHp;
+            if (!grunt && HasRivalDecree(RivalDecreeId.BossFury)) hp *= 1.18f;
             var e = new Enemy
             {
                 Id = _nextEnemyId++,

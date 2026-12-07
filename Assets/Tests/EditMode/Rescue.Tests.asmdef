@@ -3,6 +3,7 @@
     "rootNamespace": "Rescue.Tests",
     "references": [
         "Rescue.Sim",
+        "Gp.PublishSdk",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

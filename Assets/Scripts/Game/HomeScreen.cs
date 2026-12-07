@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gp.PublishSdk;
 using Rescue.Sim;
 using UnityEngine;
 using UnityEngine.UI;
@@ -60,6 +61,8 @@ namespace Rescue
             new ShopItem { Id = 12, Name = "十字坡灶", Desc = "开局占一块空地自己出炊饼，天书能升灶", Rarity = "卓越", Icon = "it_stove", Price = Economy.ItemPrices[12], Count = () => B(Save.D.stove), Give = () => { Save.D.stove = true; Save.NotePassive(12); }, Take = () => { Save.D.stove = false; Save.NotePassive(12); } },
             new ShopItem { Id = 13, Name = "招贤酒", Desc = "聚义时更容易出好汉的字，小兵还是多", Rarity = "史诗", Icon = "it_wine", Price = Economy.ItemPrices[13], Count = () => B(Save.D.wine), Give = () => { Save.D.wine = true; Save.NotePassive(13); }, Take = () => { Save.D.wine = false; Save.NotePassive(13); } },
             new ShopItem { Id = 14, Name = "萧让代笔", Desc = "拖到单字上补缺的字，拖到兵上把兵变成字", Rarity = "史诗", Icon = "wp_fan", Active = true, Price = Economy.ItemPrices[14], Count = () => Save.D.pen, Give = () => { Save.D.pen++; Save.NoteActive(14); }, Take = () => { Save.D.pen = Mathf.Max(0, Save.D.pen - 1); Save.NoteActive(14); } },
+            new ShopItem { Id = 15, Name = "梁山借粮", Desc = "顺走对手炊饼归己用，再往对面压一片迷雾", Rarity = "卓越", Icon = "ui_hongbao", Active = true, Price = Economy.ItemPrices[15], Count = () => Save.D.jieliang, Give = () => { Save.D.jieliang++; Save.NoteActive(15); }, Take = () => { Save.D.jieliang = Mathf.Max(0, Save.D.jieliang - 1); Save.NoteActive(15); } },
+            new ShopItem { Id = 16, Name = "擂鼓助威", Desc = "敌我全场攻速同涨八秒，己方好汉绝技额外加速", Rarity = "史诗", Icon = "ui_swords", Active = true, Price = Economy.ItemPrices[16], Count = () => Save.D.wardrum, Give = () => { Save.D.wardrum++; Save.NoteActive(16); }, Take = () => { Save.D.wardrum = Mathf.Max(0, Save.D.wardrum - 1); Save.NoteActive(16); } },
         };
     }
 
@@ -97,9 +100,16 @@ namespace Rescue
             _reloadBoard = null;
             _authHit = null;
             GameClubService.Synced -= Refresh;
+            PublishSdk.Manage.GmChanged -= OnRemoteGmChanged;
+            PublishSdk.Manage.IdentityChanged -= RefreshSettingsIdentity;
             WxSession.HideProfileButton();
             WxSession.CloseGameClub();
             if (_root) Destroy(_root.gameObject);
+        }
+
+        void OnRemoteGmChanged()
+        {
+            SyncGmButton();
         }
 
         static readonly Color Edge = Pal.Hex("2E2119");
@@ -126,29 +136,34 @@ namespace Rescue
             var tl = Corner(0f, 1f, "topLeft");
             BuildHud(tl, out _coins, out _stamina, true);
 
-            MedalBtn(tl, "音", null, new Vector2(80, -226), 92, ToggleSound);
-            MedalBtn(tl, "告", "公告", new Vector2(80, -372), 108, ShowNotice);
-            _codexDot = MedalBtn(tl, "谱", "好汉谱", new Vector2(80, -534), 108, ShowCodex);
-            _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -696), 108, ShowChapters);
-            _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -858), 108, ShowDailyBattle);
-            if (!Save.DailyOpen) _dailyDot.transform.parent.GetComponent<Image>().color = new Color(0.62f, 0.6f, 0.58f);
-            // 和上面几颗同一间距：圆心每隔 162。点开是游戏圈福利页，进圈的原生按钮盖在面板里的「前往游戏圈」上。
-            _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -1020f), 108, ShowGameClub);
+            // v1.2.0 大厅减法（17 → 7 入口）：左列仅留极简「设」，公告/游戏圈收敛进设置，其余合并入底栏双翼
+            MedalBtn(tl, "设", "设置", new Vector2(80, -228), 88, ShowSettings);
             GameClubService.EnsureBackgroundHook();
             GameClubService.Synced -= Refresh;
             GameClubService.Synced += Refresh;
+            PublishSdk.Manage.GmChanged -= OnRemoteGmChanged;
+            PublishSdk.Manage.GmChanged += OnRemoteGmChanged;
+            PublishSdk.Manage.IdentityChanged -= RefreshSettingsIdentity;
+            PublishSdk.Manage.IdentityChanged += RefreshSettingsIdentity;
 
             var tr = Corner(1f, 1f, "topRight");
-            Ui.Medal(tr, 128, new Vector2(-88, -250), "shopDisc");
-            var shopFace = Ui.Icon(tr, "merchant_bust", 150, new Vector2(-88, -236));
+            _shopEntry = Ui.Rect(tr, "shopEntry");
+            Ui.Medal(_shopEntry, 128, new Vector2(-88, -250), "shopDisc");
+            var shopFace = Ui.Icon(_shopEntry, "merchant_bust", 150, new Vector2(-88, -236));
             Ui.Tap(shopFace, ShowShop);
-            MedalLabel(tr, "神秘商人", new Vector2(-88, -332));
+            MedalLabel(_shopEntry, "神秘商人", new Vector2(-88, -332));
+
+            _liveOpsDot = MedalBtn(tr, "礼", "聚义豪礼", new Vector2(-88, -534), 108, () => ShowLiveOps());
+            _liveOpsEntry = (RectTransform)_liveOpsDot.transform.parent;
+            // 离线粮饷按需浮现：仅当可领时亮出气泡，领完隐身减少视觉噪音
+            _offlineDot = MedalBtn(tr, "饷", "离线粮饷", new Vector2(-88, -696), 108, ShowOfflineBox);
+            _offlineEntry = (RectTransform)_offlineDot.transform.parent;
             BuildGm(tr);
 
             var top = Corner(0.5f, 1f, "title");
             var logo = Ui.Icon(top, "home_logo", 760, new Vector2(0, -322), "logo");
             Tween.Pop(logo.transform, 0.5f);
-            BuildRankPlate(top, new Vector2(0, -548));
+            _rankPlateRoot = BuildRankPlate(top, new Vector2(0, -548));
 
             var hero = Corner(0.5f, 0.5f, "hero");
             hero.SetSiblingIndex(1);
@@ -157,11 +172,14 @@ namespace Rescue
             var bottom = Corner(0.5f, 0f, "bottom");
             _loadout = Ui.Label(bottom, "", 30, Ui.GoldText, new Vector2(0, 556), new Vector2(940, 46));
             Ui.Stroke(_loadout, Pal.Hex("120B07"), 2f);
+            Ui.Tap(_loadout, () => { if (Save.GuestOpen) ShowGuestPicker(); else if (Save.D.unlocked >= 1) ShowHeroHub(); });
             BuildStart(bottom);
 
-            SideBigIcon(Corner(0f, 0f, "rankEntry"), "榜", "排行榜", new Vector2(130, 200), ShowBoard);
-            _chronicleDot = SideBigIcon(Corner(0.5f, 0f, "chronicleEntry"), "传", "列传名役", new Vector2(0, 200), () => ShowChronicles());
-            SideBigIcon(Corner(1f, 0f, "bagEntry"), "兵", "武器背包", new Vector2(-130, 200), ShowArmory);
+            // 底栏黄金双翼：左「好汉兵库」（好汉谱+兵器+亲兵），右「演武挑战」（每日一战+聚义厅+列传名役）
+            _heroHubDot = SideBigIcon(Corner(0f, 0f, "heroHubEntry"), "兵", "好汉兵库", new Vector2(180, 200), ShowHeroHub);
+            _heroHubEntry = (RectTransform)_heroHubDot.transform.parent;
+            _challengeHubDot = SideBigIcon(Corner(1f, 0f, "challengeHubEntry"), "战", "演武挑战", new Vector2(-180, 200), ShowChallengeHub);
+            _challengeHubEntry = (RectTransform)_challengeHubDot.transform.parent;
 
             Refresh();
             LiveConfig.Refresh();
@@ -173,7 +191,14 @@ namespace Rescue
                     : $"昨日余货折算铜钱 +{carryCoins}";
                 Toast(msg);
             }
-            if (!Save.Volatile && Save.RollDaily()) ShowDaily();
+            if (!Save.Volatile)
+            {
+                string welcome = Save.TryGrantInvitedWelcome();
+                if (!string.IsNullOrEmpty(welcome)) Toast("好友邀约迎新礼：" + welcome);
+                bool hasSalary = Save.RollDaily();
+                if (Save.D.unlocked >= 2 && (hasSalary || Save.OfflineShouldAutoPop)) ShowOfflineBox();
+                else TryShowL2ShortcutHook();
+            }
         }
 
         /// <summary>整页底图：梁山水墨，等比铺满到屏幕边，dim 是压在上面的暗度。</summary>
@@ -205,7 +230,7 @@ namespace Rescue
         }
 
         /// <summary>标题下的座次牌：左嵌勋章，中写座次，右排星；整块点开排行榜。</summary>
-        void BuildRankPlate(RectTransform parent, Vector2 pos)
+        RectTransform BuildRankPlate(RectTransform parent, Vector2 pos)
         {
             const float w = 600f, h = 84f;
             var plate = Ui.Rect(parent, "rankPlate");
@@ -227,6 +252,7 @@ namespace Rescue
 
             _badgeHolder = Ui.Rect(plate, "badge");
             _badgeHolder.anchoredPosition = new Vector2(-w / 2 + 18, 4);
+            return plate;
         }
 
         const float HudY = -92f;
@@ -306,7 +332,8 @@ namespace Rescue
             Ui.Label(parent, text, font, Ui.GoldText, pos + new Vector2(0, 1), new Vector2(w, font + 16), TextAnchor.MiddleCenter, Fonts.Brush, "labelText");
         }
 
-        Image _codexDot, _chaptersDot, _dailyDot, _chronicleDot, _clubDot;
+        Image _liveOpsDot, _offlineDot, _heroHubDot, _challengeHubDot;
+        RectTransform _shopEntry, _liveOpsEntry, _offlineEntry, _heroHubEntry, _challengeHubEntry, _rankPlateRoot;
 
         Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick)
         {
@@ -356,8 +383,26 @@ namespace Rescue
 
         void SelectChapter(int i)
         {
+            if (_selected == ChapterDef.StoryCount && i == ChapterDef.StoryCount - 1 && !Save.StoryDone)
+            {
+                _selected = Mathf.Clamp(Save.D.unlocked, 0, ChapterDef.StoryCount - 1);
+                RefreshChapter();
+                Tween.Punch(_chapterName.transform, 0.15f);
+                return;
+            }
             if (i < 0 || i > ChapterDef.StoryCount) return;
-            if (i > Save.D.unlocked) { Nope(i >= ChapterDef.StoryCount ? "打完蓼儿洼，聚义厅才开张" : "先赢下上一回才能解锁"); return; }
+            if (i > Save.D.unlocked)
+            {
+                if (i == Save.D.unlocked + 1 && Save.EndlessOpen && !Save.StoryDone)
+                {
+                    _selected = ChapterDef.StoryCount;
+                    RefreshChapter();
+                    Tween.Punch(_chapterName.transform, 0.15f);
+                    return;
+                }
+                Nope(i >= ChapterDef.StoryCount ? $"打通第{Save.EndlessUnlock}回「智取生辰纲」，聚义厅即刻开张" : "先赢下上一回才能解锁");
+                return;
+            }
             _selected = i;
             RefreshChapter();
             Tween.Punch(_chapterName.transform, 0.15f);
@@ -461,6 +506,7 @@ namespace Rescue
             {
                 if (_homeArmed)
                 {
+                    WxSession.SetProfileButtonVisible(false);
                     _homeArmed = false;
                     WxSession.HideProfileButton();
                 }
@@ -491,6 +537,10 @@ namespace Rescue
                     case "forge":
                     case "board":
                     case "itemRead":
+                    case "liveops":
+                    case "offline":
+                    case "clubPanel":
+                    case "hub":
                         return true;
                 }
             }
@@ -555,9 +605,9 @@ namespace Rescue
                 && !Save.BioCleared(slot - ChapterDef.BioSlotBase);
             if (!freeDaily && !freeBio && !Stamina.Spend())
             {
-                string freeWay = Save.DailyFreeToday ? "\n（提示：左侧「每日一战」今日首局免体力！）"
-                    : Save.FirstOpenUnreadBio() >= 0 ? "\n（提示：下方「列传名役」有免体力的水浒折子戏可赏玩！）"
-                    : Save.LoreQuizPending > 0 ? $"\n（提示：左侧「回目讲堂」还有 {Save.LoreQuizPending} 卷免费考校赏钱可领）" : "";
+                string freeWay = Save.DailyFreeToday ? "\n（提示：右下「演武挑战」内每日一战今日首局免体力！）"
+                    : Save.FirstOpenUnreadBio() >= 0 ? "\n（提示：右下「演武挑战」内好汉列传免体力可赏玩！）"
+                    : Save.LoreQuizPending > 0 ? $"\n（提示：点击中央回目名进「回目讲堂」还有 {Save.LoreQuizPending} 卷免费考校赏钱可领）" : "";
                 int left = AdStub.Left("补充体力");
                 if (left == 0)
                 {
@@ -566,7 +616,18 @@ namespace Rescue
                     return;
                 }
                 string more = left > 0 ? $"\n今天还能补 {left} 次" : "";
-                Confirm("体力不够了", "看段广告，补 5 点体力？" + more + freeWay, "看广告", () => AdStub.Show("补充体力", () => { Stamina.Add(5); Refresh(); }));
+                if (Save.ShareAssistAvailableToday)
+                {
+                    ConfirmThree("体力不够了", "看段广告补 5 体力，或发给好友求助免费领「体力×5 + 萧让代笔×1」！" + more + freeWay,
+                        "看广告补体力", () => AdStub.Show("补充体力", () => { Stamina.Add(5); Refresh(); Toast("体力 +5"); }),
+                        "好友求助免广告", () => WxSession.ShareForReward("stamina_assist", "差一点就能救出宋江，快帮我助把力！",
+                            () => { string got = Save.ClaimShareAssist(true); Refresh(); Toast("好友助力：" + got); },
+                            () => Nope("发给好友后再回来即可领体力")));
+                }
+                else
+                {
+                    Confirm("体力不够了", "看段广告，补 5 点体力？" + more + freeWay, "看广告", () => AdStub.Show("补充体力", () => { Stamina.Add(5); Refresh(); }));
+                }
                 return;
             }
             _onFight?.Invoke(slot);
@@ -584,13 +645,27 @@ namespace Rescue
 
         void Refresh()
         {
+            // 按关渐进解锁，避免 D0 新手被过多按钮分散注意力
+            bool showShop = Save.D.unlocked >= 1 || Save.D.battles >= 1 || Save.Volatile;
+            bool showHeroHub = Save.D.unlocked >= 1 || Save.JoinedCount > 0 || Save.Volatile;
+            bool showLiveOps = Save.D.unlocked >= 2 || Save.D.battles >= 2 || Save.Volatile;
+            bool showChallengeHub = Save.D.unlocked >= 3 || Save.DailyOpen || Save.Volatile;
+            bool hasSal = !Save.D.claimTaken && Save.D.claimDay == Save.Today;
+            bool showOffline = showLiveOps && (Save.OfflineReady || hasSal);
+
+            if (_shopEntry) _shopEntry.gameObject.SetActive(showShop);
+            if (_rankPlateRoot) _rankPlateRoot.gameObject.SetActive(showShop);
+            if (_heroHubEntry) _heroHubEntry.gameObject.SetActive(showHeroHub);
+            if (_liveOpsEntry) _liveOpsEntry.gameObject.SetActive(showLiveOps);
+            if (_challengeHubEntry) _challengeHubEntry.gameObject.SetActive(showChallengeHub);
+            if (_offlineEntry) _offlineEntry.gameObject.SetActive(showOffline);
+
             bool anyBioOpenNew = Save.FirstOpenUnreadBio() >= 0;
             bool anyCamOpenNew = Save.FirstOpenUnreadCampaign() >= 0;
-            if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0);
-            if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);
-            if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);
-            if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
-            if (_clubDot) _clubDot.gameObject.SetActive(Save.ClubBadge);
+            if (_heroHubDot) _heroHubDot.gameObject.SetActive(Save.CodexPending > 0 || (Save.GuestOpen && Save.D.guestHero < 0));
+            if (_challengeHubDot) _challengeHubDot.gameObject.SetActive((Save.DailyOpen && !Save.DailyWonToday) || anyBioOpenNew || anyCamOpenNew || (Save.EndlessOpen && Save.D.endlessBest == 0));
+            if (_liveOpsDot) _liveOpsDot.gameObject.SetActive(Save.LiveOpsBadgeTotal > 0);
+            if (_offlineDot) _offlineDot.gameObject.SetActive(showOffline);
             _coins.text = Save.D.coins.ToString();
             _stamina.text = StaminaText();
             if (_shopCoins != null) _shopCoins.text = _coins.text;
@@ -598,10 +673,12 @@ namespace Rescue
             var next = Save.D.PeekLoadout();
             string carried = BattleScreen.ItemSummary(next);
             string worn = BattleScreen.GearSummary(next);
+            string guest = next.GuestHero >= 0 ? "亲兵（" + HeroDef.Get((HeroId)next.GuestHero).Name + "）" : "";
             if (worn.Length > 0) worn = "兵器架（" + worn + "）";
-            string line = carried;
-            if (worn.Length > 0) line = carried.Length > 0 ? worn + "　" + carried : worn;
-            _loadout.text = line.Length > 0 ? "下一战随身：" + line : "";
+            string line = guest;
+            if (worn.Length > 0) line = line.Length > 0 ? line + "　" + worn : worn;
+            if (carried.Length > 0) line = line.Length > 0 ? line + "　" + carried : carried;
+            _loadout.text = line.Length > 0 ? "下一战随身：" + line + (Save.GuestOpen ? "（点换亲兵）" : "") : (Save.GuestOpen ? "点此挑选 1 名亲兵随征主线" : "");
             WxSession.EnsureAvatar();
             string avatar = WxSession.Avatar;
             if (_hudFace) Portraits.Set(_hudFace, avatar, true);
@@ -667,6 +744,18 @@ namespace Rescue
             Ui.CartoonBtn(card, ok, new Vector2(300, 110), new Vector2(-170, -170), Ui.BtnRed, () => { Destroy(layer.gameObject); onOk(); }, 46,
                 ok.Contains("广告") ? "ui_video" : null);
             Ui.CartoonBtn(card, "算了", new Vector2(300, 110), new Vector2(170, -170), Ui.BtnDark, () => Destroy(layer.gameObject), 46);
+            Tween.Pop(card, 0.25f);
+        }
+
+        void ConfirmThree(string title, string body, string ok1, Action onOk1, string ok2, Action onOk2)
+        {
+            var layer = Ui.Fill(_root, new Color(0, 0, 0, 0.72f), true, "confirm");
+            var card = Ui.WoodPanel(layer, new Vector2(860, 700), Vector2.zero);
+            Ui.Title(card, title, new Vector2(0, 340), 80);
+            Ui.Label(card, body, 36, Pal.Ink, new Vector2(0, 110), new Vector2(740, 210));
+            Ui.CartoonBtn(card, ok1, new Vector2(560, 108), new Vector2(0, -68), Ui.BtnRed, () => { Destroy(layer.gameObject); onOk1(); }, 42, "ui_video");
+            Ui.CartoonBtn(card, ok2, new Vector2(560, 104), new Vector2(0, -196), Ui.BtnOrange, () => { Destroy(layer.gameObject); onOk2(); }, 38);
+            Ui.CartoonBtn(card, "算了", new Vector2(260, 74), new Vector2(0, -304), Ui.BtnDark, () => Destroy(layer.gameObject), 34);
             Tween.Pop(card, 0.25f);
         }
     }

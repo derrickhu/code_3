@@ -31,11 +31,12 @@ namespace Rescue
             DontDestroyOnLoad(gameObject);
             Application.targetFrameRate = 60;
             Input.multiTouchEnabled = false;
+            PublishBridge.Init();
             _shots = Arg("-shots");
-            if (_shots != null) Sfx.Music = false;
             Save.Load();
             if (_shots != null)
             {
+                Sfx.Music = false;
                 Save.Volatile = true;
                 Save.D.tutorial = 0;
             }
@@ -132,21 +133,23 @@ namespace Rescue
         IEnumerator FinishBoot(LoadingScreen loading)
         {
             WxSession.Boot();
+            bool directFirstBattle = !Save.Volatile && !Application.isBatchMode
+                && Save.D.battles == 0 && Save.D.unlocked == 0 && !Save.Tut(0);
             if (WxSession.InWeChat)
             {
-                ShowHome();
+                if (!directFirstBattle) ShowHome();
                 yield return null;
                 yield return null;
                 WxSession.HideLoadingCover();
                 yield return null;
-                // 进主页就拉起微信官方隐私弹窗，昵称头像按钮要等它同意之后才盖上去。
+                // 进游戏即过微信官方隐私弹窗，确保合规后再开局或盖原生头像按钮。
                 {
                     bool wait = true;
                     WxSession.EnsurePrivacy(ok =>
                     {
                         if (ok) WxSession.AcceptPrivacy();
                         wait = false;
-                    });
+                    }, this);
                     while (wait) yield return null;
                 }
                 if (!WxSession.PrivacyChosen)
@@ -156,6 +159,12 @@ namespace Rescue
                     while (wait) yield return null;
                 }
                 WxSession.EnableTimeline();
+                if (directFirstBattle)
+                {
+                    string welcome = Save.TryGrantInvitedWelcome();
+                    if (!string.IsNullOrEmpty(welcome)) Ui.Toast("好友邀约迎新礼：" + welcome);
+                    StartBattle(0, false);
+                }
                 yield break;
             }
             if (!WxSession.PrivacyChosen)
@@ -166,7 +175,13 @@ namespace Rescue
                 while (wait) yield return null;
             }
             if (loading) yield return loading.WaitMin();
-            ShowHome();
+            if (directFirstBattle)
+            {
+                string welcome = Save.TryGrantInvitedWelcome();
+                if (!string.IsNullOrEmpty(welcome)) Ui.Toast("好友邀约迎新礼：" + welcome);
+                StartBattle(0, false);
+            }
+            else ShowHome();
             if (loading)
             {
                 loading.SetFill(1f);
@@ -202,7 +217,9 @@ namespace Rescue
             if (BattleScreen.Epic(_pending)) Sfx.PlayEpic();
             else Sfx.PlayStory();
             PrefetchHeroes(_pending);
-            if (autoplay) StartCoroutine(PacksThenOpen(chapter));
+            bool instantFirst = !autoplay && chapter == 0 && Save.D.battles == 0 && Save.D.unlocked == 0;
+            if (autoplay) StartCoroutine(PacksThenOpen(chapter, true));
+            else if (instantFirst) StartCoroutine(PacksThenOpen(chapter, false));
             else StartCoroutine(MatchThenFight(chapter));
         }
 
@@ -223,12 +240,12 @@ namespace Rescue
             ArtPack.Prefetch(packs);
         }
 
-        IEnumerator PacksThenOpen(int chapter)
+        IEnumerator PacksThenOpen(int chapter, bool autoplay = true)
         {
             bool ready = false;
             ArtPack.Ensure(Art.BattlePacks(), () => ready = true);
             while (!ready) yield return null;
-            OpenBattle(chapter, true);
+            OpenBattle(chapter, autoplay);
         }
 
         ChapterDef _pending;
@@ -242,17 +259,20 @@ namespace Rescue
             if (chapter >= ChapterDef.BioSlotBase && chapter < ChapterDef.BioSlotBase + ChapterDef.Bios.Length)
                 return ChapterDef.Bios[chapter - ChapterDef.BioSlotBase];
             if (chapter < ChapterDef.StoryCount) return ChapterDef.All[Mathf.Max(0, chapter)];
-            return ChapterDef.Endless(Save.D.endlessRound, Save.Team(), (uint)Environment.TickCount);
+            // 第 11 阵起自动进入高阶双军令升压与 1.5× 重赏，无需玩家翻找隐藏开关
+            return ChapterDef.Endless(Save.D.endlessRound, Save.Team(), (uint)Environment.TickCount, Save.D.endlessRound >= 11);
         }
 
         void OpenBattle(int chapter, bool autoplay)
         {
             var loadout = autoplay ? new Loadout() : Save.D.PeekLoadout();
+            if (!autoplay && Save.D.revengeBuff) Save.ConsumeRevengeBuff();
             var ch = _pending ?? Resolve(chapter);
             _pending = null;
             _battle = BattleScreen.Open(transform, ch, _cam, loadout, autoplay, r =>
                 ResultPanel.Show(r, () =>
                 {
+                    Save.TouchLastSeen();
                     ShowHome();
                     if (autoplay || _home == null) return;
                     if (JoinPanel.WantNextChapter >= 0)
@@ -280,7 +300,7 @@ namespace Rescue
             var packs = Art.BattlePacks();
             bool ready = false;
             ArtPack.Ensure(packs, () => ready = true);
-            float until = Time.realtimeSinceStartup + 1.8f;
+            float until = Time.realtimeSinceStartup + 0.95f;
             Text hint = null;
             while (!ready || Time.realtimeSinceStartup < until)
             {
@@ -306,7 +326,8 @@ namespace Rescue
             var bleed = layer.Find("bleed")?.GetComponent<Image>();
             if (bleed != null) bleed.sprite = bg.sprite;
             Ui.Fill(layer, new Color(0.08f, 0.06f, 0.04f, 0.72f), false, "dim");
-            var title = Ui.Title(layer, "匹配完成", new Vector2(0, 600), 110, Pal.GoldBright);
+            string matchHead = ch.IsEndless ? "聚义演武" : ch.IsDaily ? "每日一战" : "狭路相逢";
+            var title = Ui.Title(layer, matchHead, new Vector2(0, 600), 110, Pal.GoldBright);
             Tween.Pop(title.transform, 0.35f);
             float mine = Save.D.battles <= 0 ? 0f : (float)Save.D.wins / Save.D.battles;
             float rivalRate = Mathf.Clamp01(0.36f + ch.RivalSkill * 0.42f);

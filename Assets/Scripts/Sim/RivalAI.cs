@@ -46,16 +46,27 @@ namespace Rescue.Sim
             Act();
         }
 
+        RivalStyle Style => _s.Index == 1 && _s.M?.Chapter != null ? _s.M.Chapter.RivalStyleOf() : RivalStyle.Balanced;
+
         void Act()
         {
             if (TryDig()) return;
             if (_rng.Chance(0.15f + 0.85f * _skill) && TryMergeCamp()) return;
+            bool strategist = Style == RivalStyle.Strategist;
+            if (strategist)
+            {
+                for (int i = 0; i < _s.Camp.Length; i++)
+                {
+                    var p = _s.Camp[i];
+                    if (p != null && p.Type == PieceType.HeroChar && TryPlaceChar(i, p)) return;
+                }
+            }
             for (int i = 0; i < _s.Camp.Length; i++)
             {
                 var p = _s.Camp[i];
                 if (p == null) continue;
                 if (p.Type == PieceType.Unit && TryPlaceUnit(i, p)) return;
-                if (p.Type == PieceType.HeroChar && TryPlaceChar(i, p)) return;
+                if (!strategist && p.Type == PieceType.HeroChar && TryPlaceChar(i, p)) return;
             }
             if (_rng.Chance(0.3f + 0.7f * _skill) && TryMergeBoard()) return;
             if (_rng.Chance(_skill) && TryUpgradeSwap()) return;
@@ -72,16 +83,18 @@ namespace Rescue.Sim
             if (empty == 0 && _rng.Chance(0.2f + 0.8f * _skill)) TryDismiss();
         }
 
-        /// <summary>山寨堵死时遣散最没用的字（高手挑，新手随手扔）。</summary>
+        /// <summary>山寨堵死时遣散最没用的字（高手挑，新手随手扔；军师流死保好汉字）。</summary>
         void TryDismiss()
         {
+            bool strategist = Style == RivalStyle.Strategist;
             int pick = -1;
             float worst = float.MaxValue;
             for (int i = 0; i < _s.Camp.Length; i++)
             {
                 var p = _s.Camp[i];
                 if (p == null) continue;
-                float v = p.Type == PieceType.Shovel ? 100 : p.Type == PieceType.HeroChar ? (BestCharScore(p.Char) >= 10 ? 25 : 5) : p.Level * 10;
+                float charVal = BestCharScore(p.Char) >= 10 ? (strategist ? 45 : 25) : (strategist ? 14 : 5);
+                float v = p.Type == PieceType.Shovel ? 100 : p.Type == PieceType.HeroChar ? charVal : p.Level * 10;
                 v += _rng.Next01() * (1f - _skill) * 40f;
                 if (v < worst) { worst = v; pick = i; }
             }
@@ -122,14 +135,11 @@ namespace Rescue.Sim
 
             var cov = _coverage[(int)p.Kind];
             float styleBonus = 0f;
-            if (_s.Index == 1 && _s.M?.Chapter != null)
-            {
-                var st = _s.M.Chapter.RivalStyleOf();
-                if ((st == RivalStyle.Vanguard && p.Kind == UnitKind.Dao) ||
-                    (st == RivalStyle.Marksman && p.Kind == UnitKind.Gong) ||
-                    (st == RivalStyle.Lancer && (p.Kind == UnitKind.Qiang || p.Kind == UnitKind.Qi)))
-                    styleBonus = 1.6f;
-            }
+            var st = Style;
+            if ((st == RivalStyle.Vanguard && p.Kind == UnitKind.Dao) ||
+                (st == RivalStyle.Marksman && p.Kind == UnitKind.Gong) ||
+                (st == RivalStyle.Lancer && (p.Kind == UnitKind.Qiang || p.Kind == UnitKind.Qi)))
+                styleBonus = 2.2f;
             int bc = -1, br = -1;
             float best = -1;
             for (int c = 0; c < Board.Cols; c++)
@@ -147,9 +157,11 @@ namespace Rescue.Sim
             var b = _s.Board;
             for (int c = 0; c < Board.Cols; c++)
                 for (int r = 0; r < Board.Rows; r++)
-                    if (Side.CanMerge(p, b.Pieces[c, r]) && _s.HeroAt(c, r) != null) return _s.CampToCell(slot, c, r);
+                    if (_s.CanInfuseHero(p, c, r) || (Side.CanMerge(p, b.Pieces[c, r]) && _s.HeroAt(c, r) != null))
+                        return _s.CampToCell(slot, c, r);
 
-            bool smart = _rng.Chance(0.35f + 0.65f * _skill);
+            bool strategist = Style == RivalStyle.Strategist;
+            bool smart = _rng.Chance(strategist ? Math.Min(1f, 0.55f + 0.45f * _skill) : 0.35f + 0.65f * _skill);
             if (smart)
             {
                 NameMatcher.ReadDirs(_s.Mirrored, out var dh, out var dv);
@@ -163,6 +175,7 @@ namespace Rescue.Sim
                             for (int r = 0; r < Board.Rows; r++)
                             {
                                 int score = ScorePlacement(def.Name, p.Char, c, r, d, out var at);
+                                if (strategist && _s.M?.Chapter?.Boss != null && def.Id == _s.M.Chapter.Boss.Nemesis && score >= 0) score += 6;
                                 if (score > bestScore) { bestScore = score; bestCell = at; }
                             }
                 }

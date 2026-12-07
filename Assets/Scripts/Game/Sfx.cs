@@ -178,10 +178,9 @@ namespace Rescue
 
         void Want(Bed bed)
         {
-            if (!Music && bed != Bed.None) return;
             EnsureSource();
             _want = bed;
-            if (bed != Bed.None && ClipOf(bed) == null) StartCoroutine(Fetch(bed));
+            if (Music && bed != Bed.None && ClipOf(bed) == null) StartCoroutine(Fetch(bed));
         }
 
         void EnsureSource()
@@ -345,7 +344,7 @@ namespace Rescue
                 HaltMusic();
                 _musicStopAt = -1f;
             }
-            if (!On)
+            if (!Music)
             {
                 Fade(0f, Time.unscaledDeltaTime);
                 if (_music.volume <= 0.001f && _musicOn)
@@ -357,6 +356,11 @@ namespace Rescue
                 return;
             }
             var clip = Wanted;
+            if (clip == null && _want != Bed.None)
+            {
+                StartCoroutine(Fetch(_want));
+                return;
+            }
             bool sting = _want == Bed.Victory || _want == Bed.Defeat;
             if (_music.clip != clip)
             {

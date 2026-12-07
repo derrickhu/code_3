@@ -414,6 +414,33 @@ namespace Rescue
 
         // ─────────────────────────── 小兵出手 ───────────────────────────
 
+        /// <summary>高阶（4~5级）小兵出手时叠一笔苍劲书法真字残影（「刀」「枪」「弓」「骑」），呼应文字即兵器的水墨爽感。</summary>
+        void BrushGlyphSlash(Vector2 from, Vector2 dir, UnitKind kind, int lv)
+        {
+            if (lv < 4 || LowFxLoad) return;
+            string ch = UnitDef.Get(kind).Glyph.ToString();
+            var col = lv >= 5 ? Pal.Hex("FFD54F") : Pal.GoldBright;
+            var start = from + dir * 0.22f + Vector2.up * 0.16f;
+            var end = from + dir * (kind == UnitKind.Gong ? 0.45f : 0.85f) + Vector2.up * 0.18f;
+            var fx = new Fx { Life = 0.28f, C = col, A = start, B = end };
+            fx.Tm = Gfx.Text(_fxRoot, ch, Fonts.Brush, lv >= 5 ? 0.68f : 0.56f, col, start, 49, TextAnchor.MiddleCenter, "glyphFx");
+            fx.Go = fx.Tm.gameObject;
+            var rim = Gfx.Text(fx.Go.transform, ch, Fonts.Brush, lv >= 5 ? 0.68f : 0.56f, Pal.RedDeep, new Vector2(0.025f, -0.025f), 48);
+            rim.transform.localScale = Vector3.one;
+            rim.characterSize = fx.Tm.characterSize / fx.Go.transform.localScale.x;
+            fx.Step = (f, k) =>
+            {
+                float e = Tween.OutCubic(k);
+                f.Go.transform.localPosition = Vector2.Lerp(f.A, f.B, e);
+                float s = Mathf.Lerp(0.75f, 1.25f, e);
+                f.Go.transform.localScale = Vector3.one * s;
+                float a = k < 0.45f ? 0.92f : 0.92f * (1f - (k - 0.45f) / 0.55f);
+                f.Tm.color = f.C.A(a);
+                rim.color = Pal.RedDeep.A(a * 0.85f);
+            };
+            _fx.Add(fx);
+        }
+
         void UnitAttackFx(SimEvent ev)
         {
             bool mine = ev.Side == 0;
@@ -430,6 +457,7 @@ namespace Rescue
             if (!mine && LowFxLoad) return;
             // 特效等兵的出手帧再出：刀落下、枪刺出、箭离弦、马撞上。
             float hit = figure ? PieceView.HitDelay(kind, lv) : 0f;
+            if (mine && lv >= 4) After(hit, () => BrushGlyphSlash(from, n, kind, lv));
             var lvc = Pal.ForLevel(lv);
             var ink = Color.Lerp(Pal.Ink, lvc, 0.55f);
             var rim = lv >= 4 ? Color.Lerp(Pal.GoldBright, Color.white, 0.35f) : Steel;
@@ -931,6 +959,45 @@ namespace Rescue
                     FxTint(f, Color.Lerp(f.C, red, Mathf.Min(1f, k * 3f)).A(1f - k * k));
                 }, false);
             }
+        }
+
+        /// <summary>跨墙施压流星特效：红金/赤墨光球越过中墙飞向对面出兵口，落地爆开。</summary>
+        void PressureFx(SimEvent ev)
+        {
+            var from = World(ev.Side, ev.P);
+            var to = World(1 - ev.Side, ev.Q);
+            bool mine = ev.Side == 0;
+            var core = mine ? Pal.GoldBright : Pal.Red;
+            var rim = mine ? Pal.Red : Pal.Hex("3B2050");
+            float bend = (from.x <= 0f ? 1f : -1f) * 1.2f;
+            var ctrl = (from + to) * 0.5f + new Vector2(bend, 0f);
+            const float dur = 0.58f;
+            Ring(from, 1.8f, core, 0.35f, 55);
+            NewSpriteFx(Art.SoftDot, rim.A(0.75f), from, Vector2.one * 0.85f, 64, dur, (f, k) =>
+            {
+                float t = Tween.OutCubic(k);
+                float u = 1f - t;
+                var p = u * u * from + 2f * u * t * ctrl + t * t * to;
+                f.Go.transform.localPosition = p;
+                float s = Mathf.Lerp(0.65f, 1.15f, Mathf.Sin(k * Mathf.PI));
+                f.Go.transform.localScale = Vector3.one * s;
+            });
+            NewSpriteFx(Art.Img("fx_fire"), core, from, Vector2.one * 0.55f, 65, dur, (f, k) =>
+            {
+                float t = Tween.OutCubic(k);
+                float u = 1f - t;
+                var p = u * u * from + 2f * u * t * ctrl + t * t * to;
+                f.Go.transform.localPosition = p;
+                f.Go.transform.localRotation = Quaternion.Euler(0, 0, k * 540f);
+                if (k >= 1f && f.F == 0f)
+                {
+                    f.F = 1f;
+                    Ring(to, 2.2f, core, 0.42f, 56);
+                    Splat(to, 1.5f, rim.A(0.55f), 0.7f);
+                    string tag = (EnemyKind)ev.A == EnemyKind.Jia ? "奇袭重甲！" : "奇袭急差！";
+                    FloatText(to + Vector2.up * 0.55f, tag, mine ? Pal.Gold : Pal.Red, 0.32f, 1.1f);
+                }
+            });
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Gp.PublishSdk;
 using Rescue.Sim;
 using UnityEngine;
 
@@ -26,7 +27,7 @@ namespace Rescue
         public string lottoDay = "";
         public int lottoUsed;
         public bool gang, flag, marsh, stele, xuming, far, stove, wine;
-        public int menghan, tianshu, baozi, shovels, fu, trap, pen;
+        public int menghan, tianshu, baozi, shovels, fu, trap, pen, jieliang, wardrum;
         /// <summary>山寨传家底牌：跨零点保留不清空的那件核心被动（-1 表示自动挑品质最高的一件）。</summary>
         public int heirloom = -1;
         /// <summary>跨日结算待弹出的护航提示（旧货折银数与保留的底牌名），弹过即清。</summary>
@@ -57,6 +58,8 @@ namespace Rescue
         public bool dailyWon;
         public int dailyTries;
         public bool sfx = true;
+        /// <summary>背景音乐是否静音（默认 false，旧存档反序列化默认保留开启）。</summary>
+        public bool bgmMuted;
         public int wins, battles;
         public List<int> weapons = new List<int>();
         /// <summary>旧档：装备自己成名兵器的好汉。版本 3 起改成 armWhat，版本 5 起改成兵器架。</summary>
@@ -95,6 +98,44 @@ namespace Rescue
         public string clubRefreshDay = "";
         /// <summary>游戏圈福利体系进度：入圈、累计点赞/评论及每日日常领取掩码。</summary>
         public ClubProgress club = new ClubProgress();
+        /// <summary>主线「亲兵点将」：带入 1 名已入伙好汉进入主线我方卡池（-1 表示不带）。</summary>
+        public int guestHero = -1;
+        /// <summary>局内倍速偏好：0=1×，1=1.5×，2=2×。</summary>
+        public int battleSpeed;
+        /// <summary>活服：上次离线上报时间戳（秒），用于计算离线粮饷。</summary>
+        public long lastSeenAt;
+        /// <summary>七日聚义：建档/开启首日 yyyyMMdd、登录领奖掩码、目标领奖掩码、积分宝箱掩码、150分永久祝福。</summary>
+        public string firstDay = "";
+        public int sevenDaysMask;
+        public int sevenMissionMask;
+        public int sevenMileMask;
+        public bool sevenBlessing;
+        /// <summary>聚义宝箱：今日看广告里程碑（3/6/10次）日期与已领掩码。</summary>
+        public string adMileDay = "";
+        public int adMileMask;
+        /// <summary>14 天纯 IAA「替天行道战令」：赛季号、经验、免费轨掩码、天罡轨掩码、本季看战令视频累计次数。</summary>
+        public int passSeason;
+        public int passXp;
+        public int passFreeMask;
+        public int passAdMask;
+        public int passAdUnlockCount;
+        /// <summary>周末 20 人同段位冲阵榜：周号、本周冲阵分、冲阵里程碑掩码、本周榜礼已领标记。</summary>
+        public int wkId;
+        public int wkScore;
+        public int wkMileMask;
+        public int wkRankClaimed;
+        /// <summary>社交求助、桌面/收藏复访与受邀新人迎新礼记录。</summary>
+        public string shareAssistDay = "";
+        public int shareAssistUsed;
+        public string shortcutDay = "";
+        public bool invitedRewarded;
+        /// <summary>保星复仇借兵 Buff（下局自带+30炊饼+1萧让代笔）与聚义厅天罡试炼高难开关。</summary>
+        public bool revengeBuff;
+        public bool tiangangMode;
+        /// <summary>七日/战令累计行为统计。</summary>
+        public int totalAdsWatched;
+        public int dailyWinsTotal;
+        public int decreesPickedTotal;
 
         public Loadout PeekLoadout()
         {
@@ -103,10 +144,15 @@ namespace Rescue
             {
                 Gang = gang && On(0), Flag = flag && On(1), Marsh = marsh && On(2), Stele = stele && On(3),
                 MengHan = Save.FieldCount(4), TianShu = Save.FieldCount(5), Baozi = Save.FieldCount(6),
-                Xuming = xuming && On(7), Shovels = On(8) ? shovels : 0, Fu = Save.FieldCount(9), Trap = Save.FieldCount(11), Pen = Save.FieldCount(14), Far = far && On(10),
+                Xuming = xuming && On(7), Shovels = On(8) ? shovels : 0, Fu = Save.FieldCount(9), Trap = Save.FieldCount(11), Pen = Save.FieldCount(14),
+                JieLiang = Save.FieldCount(15), WarDrum = Save.FieldCount(16), Far = far && On(10),
                 Stove = stove && On(12), Wine = wine && On(13),
                 Rack = new List<int>(),
                 RackLv = new List<int>(),
+                GuestHero = (guestHero >= 0 && guestHero < HeroDef.All.Length && Save.Joined(guestHero) && !HeroDef.Get((HeroId)guestHero).Hidden) ? guestHero : -1,
+                RevengeBuff = revengeBuff,
+                SevenDayBlessing = sevenBlessing,
+                WeeklyTheme = WeeklyThemeDef.Current(LiveConfig.Now).Index,
             };
             if (rack != null)
                 foreach (var w in rack)
@@ -131,7 +177,7 @@ namespace Rescue
         public void ClearItems()
         {
             gang = flag = marsh = stele = xuming = far = stove = wine = false;
-            menghan = tianshu = baozi = shovels = fu = trap = pen = 0;
+            menghan = tianshu = baozi = shovels = fu = trap = pen = jieliang = wardrum = 0;
             heirloom = -1;
             if (activeOn != null) activeOn.Clear();
             activeSet = true;
@@ -139,12 +185,13 @@ namespace Rescue
             passiveSet = true;
         }
 
-        public bool HasAnyItem => gang || flag || marsh || stele || xuming || far || stove || wine || menghan > 0 || tianshu > 0 || baozi > 0 || shovels > 0 || fu > 0 || trap > 0 || pen > 0;
+        public bool HasAnyItem => gang || flag || marsh || stele || xuming || far || stove || wine || menghan > 0 || tianshu > 0 || baozi > 0 || shovels > 0 || fu > 0 || trap > 0 || pen > 0 || jieliang > 0 || wardrum > 0;
     }
 
-    public static class Save
+    public static partial class Save
     {
         const string Key = "rescue_save_v1";
+        const string BackupKey = "rescue_save_v1_bak";
         public static SaveData D { get; private set; }
 
         public const int Version = 6;
@@ -152,21 +199,23 @@ namespace Rescue
         public static string RankName => RankRules.Name(D.tier);
         public static int Major => RankRules.Major(D.tier);
 
-        public static bool HasLocal => PlayerPrefs.HasKey(Key);
-        public static string Raw => PlayerPrefs.GetString(Key, "");
+        public static bool HasLocal => !string.IsNullOrEmpty(LocalDualSlotStore.ReadWithBackupFallback(null, Key, BackupKey));
+        public static string Raw => LocalDualSlotStore.ReadWithBackupFallback(null, Key, BackupKey) ?? "";
 
         public static void Load()
         {
-            D = Parse(PlayerPrefs.GetString(Key, ""));
+            string json = LocalDualSlotStore.ReadWithBackupFallback(null, Key, BackupKey);
+            D = Parse(json);
             Normalize();
         }
 
         /// <summary>
-        /// 换成一份新档并标成刚写过。调用方再 CloudSync.FlushNow，云端一起盖掉。
-        /// 只删本地的话，下次启动会把云端旧档拉回来。
+        /// 彻底清空本地主备双槽并换成一份新档。调用方随后执行 CloudSync.ForcePushWipe 覆盖云端，
+        /// 防止切前台或重启时又被旧云档拉回。
         /// </summary>
         public static void Wipe()
         {
+            LocalDualSlotStore.RemoveBoth(null, Key, BackupKey);
             D = new SaveData();
             Normalize();
             Write();
@@ -259,6 +308,9 @@ namespace Rescue
             D.tier = RankRules.Clamp(D.tier);
             D.unlocked = Mathf.Clamp(D.unlocked, 0, ChapterDef.StoryCount);
             D.team.RemoveAll(id => !Joined(id));
+            if (D.guestHero >= 0 && (D.guestHero >= HeroDef.All.Length || !Joined(D.guestHero) || HeroDef.Get((HeroId)D.guestHero).Hidden))
+                D.guestHero = -1;
+            D.battleSpeed = Mathf.Clamp(D.battleSpeed, 0, 2);
             if (D.endlessRound < 1) D.endlessRound = 1;
             if (D.staminaRule < 1)
             {
@@ -266,9 +318,11 @@ namespace Rescue
                 D.staminaRule = 1;
             }
             Sfx.On = D.sfx;
+            if (!Volatile) Sfx.Music = !D.bgmMuted;
             TidyRack();
             PrepareActiveField();
             PreparePassiveField();
+            NormalizeLiveOps();
         }
 
         /// <summary>自动截图等验收模式下不落盘，避免污染真实存档。</summary>
@@ -290,8 +344,7 @@ namespace Rescue
 
         static void Persist()
         {
-            PlayerPrefs.SetString(Key, JsonUtility.ToJson(D));
-            PlayerPrefs.Save();
+            LocalDualSlotStore.WriteWithBackupRotation(null, Key, BackupKey, JsonUtility.ToJson(D));
         }
 
         /// <summary>按北京时间算日子。拿到服务器时间后用服务器的，改手机时钟刷不了每日次数。</summary>
@@ -687,6 +740,18 @@ namespace Rescue
         public static bool Joined(HeroId id) => D.joined.Contains((int)id);
         public static int JoinedCount => D.joined.Count;
         public static bool StoryDone => D.unlocked >= ChapterDef.StoryCount;
+        /// <summary>聚义厅提前开放门槛：打通第 10 回「智取生辰纲」即可自选五将开阵车轮战。</summary>
+        public const int EndlessUnlock = 10;
+        public static bool EndlessOpen => D.unlocked >= EndlessUnlock;
+        /// <summary>亲兵点将开放门槛：已有 5 名以上入伙好汉（约打通第 2 回后）即可带 1 名心仪好汉上主线。</summary>
+        public static bool GuestOpen => JoinedCount >= 5;
+
+        public static void SetGuestHero(int id)
+        {
+            if (id < 0) D.guestHero = -1;
+            else if (id < HeroDef.All.Length && Joined(id) && !HeroDef.Get((HeroId)id).Hidden) D.guestHero = id;
+            Write();
+        }
         /// <summary>一百单八将（不算隐藏的武大郎）是否聚齐。</summary>
         public static bool AllSeated
         {
@@ -766,6 +831,8 @@ namespace Rescue
                 case 9: return D.fu;
                 case 11: return D.trap;
                 case 14: return D.pen;
+                case 15: return D.jieliang;
+                case 16: return D.wardrum;
                 default: return 0;
             }
         }
@@ -937,6 +1004,8 @@ namespace Rescue
                 D.adCount.Add(1);
             }
             else D.adCount[i]++;
+            D.totalAdsWatched++;
+            AddPassXp(20, false);
             Write();
         }
 
@@ -1157,8 +1226,8 @@ namespace Rescue
 
         // ───────────── 每日一战 ─────────────
 
-        /// <summary>打过第五回才开放。</summary>
-        public const int DailyUnlock = 5;
+        /// <summary>打过第三回即可体验每日一战（从原第五回前移，确保首日新玩家接触全服同阵核心玩法）。</summary>
+        public const int DailyUnlock = 3;
         public const int DailyCoinsReward = 60;
 
         public static bool DailyOpen => D.unlocked >= DailyUnlock;
@@ -1179,6 +1248,7 @@ namespace Rescue
             if (D.dailyDay != Today) { D.dailyDay = Today; D.dailyTries = 0; D.dailyWon = false; }
             if (D.dailyWon) return false;
             D.dailyWon = true;
+            D.dailyWinsTotal++;
             D.coins += DailyCoinsReward;
             Write();
             return true;

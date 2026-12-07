@@ -19,6 +19,7 @@ namespace Rescue
         public void ShowGameClub()
         {
             Save.NoteClubSeen();
+            Analytics.ClubOpen();
             Refresh();
             var old = _root.Find("clubPanel");
             if (old != null) Destroy(old.gameObject);
@@ -331,6 +332,7 @@ namespace Rescue
                 {
                     var got = Save.ClaimClubTask(captureIdx);
                     if (got == null || got.Count == 0) return;
+                    Analytics.ClubClaim(captureIdx);
                     Sfx.Play(Snd.Rain);
                     RebuildTasks();
                     ShowRewardModal(got);

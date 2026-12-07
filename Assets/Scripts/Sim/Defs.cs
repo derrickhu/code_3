@@ -106,8 +106,9 @@ namespace Rescue.Sim
         /// <summary>杀敌入账倍率：一局大约聚义六到八次，每次都要想清楚再按。</summary>
         public const float KillGold = 0.8f;
         public const int CostStep = 3;
-        /// <summary>掉一颗心补 6 个炊饼。只够喘口气，不够靠漏怪回本。</summary>
-        public const int RainBuns = 6;
+        /// <summary>掉一颗心至少补 10 个炊饼（若当前聚义更贵则补足一次原价），并开启 5 秒聚义半价反推窗口。</summary>
+        public const int RainBuns = 10;
+        public const float RainDiscountWindow = 5f;
         public const float HeroCharChance = 0.24f;
         /// <summary>带着招贤酒时好汉字的几率。保底照旧，小兵仍占大半。</summary>
         public const float WineCharChance = 0.32f;
@@ -116,9 +117,11 @@ namespace Rescue.Sim
         public static readonly int[] StoveYield = { 1, 1, 2 };
         public static readonly int[] StoveCap = { 12, 14, 16 };
         public const int StoveMaxLevel = 3;
-        /// <summary>聚义自带铲子很少，白地主要靠看广告开。看完一次固定给两把。</summary>
-        public const float ShovelChance = 0.05f;
+        /// <summary>聚义自带铲子几率微提半拍，抢斩捕头亦有概率掉铲；看完广告固定给两把。</summary>
+        public const float ShovelChance = 0.065f;
         public const int AdShovels = 2;
+        public const int EliteBountyBuns = 6;
+        public const int TraitorBuns = 18;
         public const int GoldPity = 5;
         public const float PairBias = 0.4f;
         public const int MaxWaveCount = 24;
@@ -142,12 +145,17 @@ namespace Rescue.Sim
         public const float CdFu = 12f;
         public const float CdTrap = 8f;
         public const float CdPen = 10f;
+        public const float CdJieLiang = 12f;
+        public const float CdWarDrum = 14f;
         /// <summary>孤字助威：场上尚未成名的好汉单字不再白占格，给周围八格友军加快出手。</summary>
         public const float OrphanAura = 0.94f;
         public const float OrphanAuraFloor = 0.85f;
         /// <summary>宿命对决：本回克星好汉撞见头目时战意爆发，五秒内出手加快。</summary>
         public const float NemesisDuelT = 5f;
         public const float NemesisDuelCd = 0.8f;
+        /// <summary>跨墙施压冷却（秒）与奇兵血量倍率，防连环合兵瞬间刷屏。</summary>
+        public const float PressureCd = 4.5f;
+        public const float PressureHpMul = 0.85f;
 
         /// <summary>前两波之后留口气看局面，后面逐步收紧。</summary>
         public static float WaveGap(int wave) => wave <= 2 ? 8f : wave <= 5 ? 7f : 6f;
@@ -216,8 +224,18 @@ namespace Rescue.Sim
 
         public static string MajorName(int flat) => Majors[Major(flat)];
 
-        /// <summary>局外排名分：升一小阶比任何星数都多。</summary>
-        public static int Score(int flat, int stars) => Clamp(flat) * 100 + Math.Min(stars, 99) * 10;
+        /// <summary>
+        /// 局外排名分：没到天魁星时，升一小阶比满星都高。
+        /// 天魁星不封顶，星数照实计入；九千颗是分数上限，避免撑破服务器。
+        /// </summary>
+        public static int Score(int flat, int stars)
+        {
+            flat = Clamp(flat);
+            if (stars < 0) stars = 0;
+            int cap = flat >= Top ? 9000 : 99;
+            if (stars > cap) stars = cap;
+            return flat * 100 + stars * 10;
+        }
 
         public static void Apply(ref int tier, ref int stars, bool win, out bool promoted, out bool demoted)
         {
@@ -255,5 +273,85 @@ namespace Rescue.Sim
             if (oldTier >= map.Length) oldTier = map.Length - 1;
             return map[oldTier] * SubPerMajor;
         }
+    }
+
+    /// <summary>局内「梁山军令三选一」：在关键波次弹出，塑造每局迥异的兵种/拼字/经济流派。</summary>
+    public enum DecreeId
+    {
+        DaoCrit,
+        SpearPierce,
+        BowVolley,
+        QiCharge,
+        HeroHaste,
+        GoldLuck,
+        OrphanBoost,
+        RainFavor,
+        KillBounty,
+        PromoteUnits,
+    }
+
+    public sealed class DecreeDef
+    {
+        public readonly DecreeId Id;
+        public readonly string Name;
+        public readonly string Tag;
+        public readonly string Desc;
+        public readonly string Icon;
+
+        public DecreeDef(DecreeId id, string name, string tag, string desc, string icon)
+        {
+            Id = id; Name = name; Tag = tag; Desc = desc; Icon = icon;
+        }
+
+        public static readonly DecreeDef[] All =
+        {
+            new DecreeDef(DecreeId.DaoCrit, "斩马刀令", "刀兵流", "刀兵获得25%暴击（1.8倍伤），且刀兵伤害+15%", "wp_blade"),
+            new DecreeDef(DecreeId.SpearPierce, "长枪贯阵", "枪兵流", "枪兵穿透+1人，且枪兵伤害+18%", "wp_spear"),
+            new DecreeDef(DecreeId.BowVolley, "连珠神箭", "弓兵流", "弓兵攻速+22%，且射程+0.5格", "wp_bow"),
+            new DecreeDef(DecreeId.QiCharge, "铁骑踏阵", "骑兵流", "骑兵击退翻倍，且骑兵伤害+18%", "wp_whip"),
+            new DecreeDef(DecreeId.HeroHaste, "天罡神威", "好汉流", "全体好汉绝技蓄力快20%，普攻伤害+10%", "ui_swords"),
+            new DecreeDef(DecreeId.GoldLuck, "招贤纳士", "拼字流", "聚义出好汉字几率+10%，立赠炊饼+10", "it_wine"),
+            new DecreeDef(DecreeId.OrphanBoost, "义士同心", "光环流", "场上孤字助威攻速加成翻倍（最高快24%）", "it_flag"),
+            new DecreeDef(DecreeId.RainFavor, "及时甘霖", "运营流", "立刻获方便铲×1（地满则+12炊饼），及时雨半价延至8秒", "shovel"),
+            new DecreeDef(DecreeId.KillBounty, "斩将犒军", "炊饼流", "每斩6名官兵多赏1炊饼，立赠炊饼+8", "bun"),
+            new DecreeDef(DecreeId.PromoteUnits, "沙场点兵", "爆兵流", "场上最多2名最低阶兵立刻升1阶（不足补炊饼+12）", "it_tianshu"),
+        };
+
+        public static DecreeDef Get(DecreeId id) => All[(int)id];
+    }
+
+    /// <summary>宿敌同步颁布的反制军令：中后期及名役/聚义厅中随玩家军令同步升级挑战，防成长后闭眼碾压。</summary>
+    public enum RivalDecreeId
+    {
+        None = 0,
+        IronArmor = 1,
+        SwiftMarch = 2,
+        RivalReinforce = 3,
+        BossFury = 4,
+        CrossPressure = 5,
+    }
+
+    public sealed class RivalDecreeDef
+    {
+        public readonly RivalDecreeId Id;
+        public readonly string Name;
+        public readonly string Desc;
+
+        public RivalDecreeDef(RivalDecreeId id, string name, string desc)
+        {
+            Id = id; Name = name; Desc = desc;
+        }
+
+        public static readonly RivalDecreeDef[] All =
+        {
+            new RivalDecreeDef(RivalDecreeId.None, "", ""),
+            new RivalDecreeDef(RivalDecreeId.IronArmor, "铁甲督战", "官兵护甲+12%，优先凑好汉破甲或长枪穿透"),
+            new RivalDecreeDef(RivalDecreeId.SwiftMarch, "急行军令", "官兵移速+12%，善用骑兵击退与控制稳住防线"),
+            new RivalDecreeDef(RivalDecreeId.RivalReinforce, "宿敌奇兵", "宿敌收入+10%，并立刻跨墙突袭一名重甲与一名急差"),
+            new RivalDecreeDef(RivalDecreeId.BossFury, "贼首增援", "捕头与头目血量+18%，务必凑出克星好汉速斩"),
+            new RivalDecreeDef(RivalDecreeId.CrossPressure, "连营压阵", "宿敌全军攻速+12%，此后每波额外向我方混入重甲兵"),
+        };
+
+        public static RivalDecreeDef Get(RivalDecreeId id) => All[(int)id];
     }
 }

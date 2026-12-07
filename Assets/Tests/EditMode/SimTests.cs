@@ -41,7 +41,11 @@ namespace Rescue.Tests
                 for (int r = 0; r < Board.Rows; r++)
                 {
                     bool ok = true;
-                    for (int i = 0; i < len && ok; i++) ok = s.Board.Placeable(c + dir.c * i, r + dir.r * i);
+                    for (int i = 0; i < len && ok; i++)
+                    {
+                        int nc = c + dir.c * i, nr = r + dir.r * i;
+                        ok = s.Board.Placeable(nc, nr) && s.Board.Pieces[nc, nr] == null;
+                    }
                     if (ok) return new CellPos(c, r);
                 }
             Assert.Fail("地图上找不到连续 " + len + " 格可放位置");
@@ -143,7 +147,8 @@ namespace Rescue.Tests
         public void MaxLevelDoesNotMerge()
         {
             Assert.IsFalse(Side.CanMerge(Piece.Unit(UnitKind.Qi, UnitDef.MaxLevel), Piece.Unit(UnitKind.Qi, UnitDef.MaxLevel)));
-            Assert.IsFalse(Side.CanMerge(Piece.Hero('武'), Piece.Hero('武')));
+            Assert.IsTrue(Side.CanMerge(Piece.Hero('武', 1), Piece.Hero('武', 1)));
+            Assert.IsFalse(Side.CanMerge(Piece.Hero('武', UnitDef.MaxLevel), Piece.Hero('武', UnitDef.MaxLevel)));
             Assert.IsFalse(Side.CanMerge(Piece.Hero('武'), Piece.Hero('松')));
             Assert.IsFalse(Side.CanMerge(Piece.Shovel(), Piece.Shovel()));
         }
@@ -223,7 +228,7 @@ namespace Rescue.Tests
         }
 
         [Test]
-        public void HeroCharsDoNotMerge_LevelStaysMinOfName()
+        public void HeroCharMergeAndInfuseUpgradesHero()
         {
             var s = PoolMatch(HeroId.WuSong).Player;
             Clear(s);
@@ -233,15 +238,16 @@ namespace Rescue.Tests
             s.Board.Pieces[at.c, at.r] = wu;
             s.Board.Pieces[at.c + 1, at.r] = song;
             s.RecomputeHeroes();
-            Assert.AreEqual(1, s.Heroes[0].Level);
+            Assert.AreEqual(1, s.Heroes[0].Level, "初始成名等级取名讳各字最低阶");
+
             var fresh = Piece.Hero('松', 1);
             s.Camp[0] = fresh;
-            Assert.IsTrue(s.CampToCell(0, at.c + 1, at.r));
-            Assert.AreSame(fresh, s.Board.Pieces[at.c + 1, at.r], "同字相叠只换位");
-            Assert.AreSame(song, s.Camp[0]);
-            Assert.AreEqual(1, fresh.Level);
+            Assert.IsTrue(s.CanInfuseHero(fresh, at.c + 1, at.r));
+            Assert.IsTrue(s.CampToCell(0, at.c + 1, at.r), "重复好汉字拖到同名在场好汉格上应触发灌注升阶");
+            Assert.IsNull(s.Camp[0], "灌注消耗山寨中的重复字");
+            Assert.AreEqual(2, s.Heroes[0].Level, "灌注后整名好汉直升二级");
             Assert.AreEqual(2, wu.Level);
-            Assert.AreEqual(1, s.Heroes[0].Level);
+            Assert.AreEqual(2, song.Level);
         }
 
         [Test]
@@ -764,6 +770,10 @@ namespace Rescue.Tests
             Assert.AreEqual(RankRules.Count, RankRules.Top + 1);
             for (int t = 0; t + 1 < RankRules.Count; t++)
                 Assert.Greater(RankRules.Score(t + 1, 0), RankRules.Score(t, RankRules.StarsAt(t)), "升阶分必须高过满星");
+            Assert.Greater(RankRules.Score(RankRules.Top, 285), RankRules.Score(RankRules.Top, 218), "天魁星星数必须拉开名次");
+            Assert.Greater(RankRules.Score(RankRules.Top, 218), RankRules.Score(RankRules.Top, 188));
+            Assert.Greater(RankRules.Score(RankRules.Top, 188), RankRules.Score(RankRules.Top, 110));
+            Assert.Greater(RankRules.Score(RankRules.Top, 110), RankRules.Score(RankRules.Top, 94));
             Assert.AreEqual(0, RankRules.FromLegacy(0));
             Assert.AreEqual(10 * RankRules.SubPerMajor, RankRules.FromLegacy(6));
         }
@@ -1936,6 +1946,478 @@ namespace Rescue.Tests
             Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 2));
             Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 5));
             Assert.IsNotNull(ClubReward.MarkClaimed(p, d2, 6));
+        }
+
+        [Test]
+        public void TimelyRainScalesWithRecruitCostAndGrantsHalfPriceWindow()
+        {
+            var m = NewMatch();
+            var p = m.Player;
+            p.RecruitCost = 24;
+            p.Buns = 0;
+            m.SpawnOn(p, EnemyKind.Zu, 1f);
+            p.Enemies[0].Progress = 999f;
+            m.Step(0.1f);
+
+            Assert.AreEqual(2, p.Hearts);
+            Assert.AreEqual(24, p.Buns, "及时雨补贴应不低于当前聚义费，确保掉心后必能翻盘补兵");
+            Assert.Greater(p.RainDiscountT, 4f, "掉心应开启5秒半价聚义窗口");
+            Assert.AreEqual(12, p.EffectiveRecruitCost, "半价窗口内聚义费减半");
+
+            Clear(p);
+            Assert.IsTrue(p.Recruit(), "半价窗口内应能直接聚义");
+            Assert.AreEqual(12, p.Buns, "半价聚义只扣12炊饼，还剩12炊饼可继续周转");
+            Assert.AreEqual(0f, p.RainDiscountT, 0.001f, "享受一次半价后窗口结束");
+            Assert.AreEqual(24 + Tuning.CostStep, p.EffectiveRecruitCost);
+        }
+
+        [Test]
+        public void OrphanCharMergingStacksAuraAndMaxHeroInfusionFillsUlt()
+        {
+            var m = PoolMatch(HeroId.WuSong);
+            var p = m.Player;
+            Clear(p);
+            var at = FindRun(p, 3, new CellPos(1, 0));
+            p.Board.Pieces[at.c, at.r] = Piece.Hero('武', 1);
+            p.Camp[0] = Piece.Hero('武', 1);
+            Assert.IsTrue(p.CampToCell(0, at.c, at.r), "孤字同字同阶可合成");
+            Assert.AreEqual(2, p.Board.Pieces[at.c, at.r].Level);
+            Assert.AreEqual(2, p.OrphanBoostersNear(at.c + 1, at.r), "二级孤字提供双层助威加速");
+
+            // 成名至满级后再次灌注：瞬满绝技 + 犒赏3炊饼
+            p.Board.Pieces[at.c, at.r] = Piece.Hero('武', UnitDef.MaxLevel);
+            p.Board.Pieces[at.c + 1, at.r] = Piece.Hero('松', UnitDef.MaxLevel);
+            p.RecomputeHeroes();
+            Assert.AreEqual(UnitDef.MaxLevel, p.Heroes[0].Level);
+            p.Heroes[0].UltCd = 9f;
+            int beforeBuns = p.Buns;
+            p.Camp[0] = Piece.Hero('武', 1);
+            Assert.IsTrue(p.CampToCell(0, at.c, at.r));
+            Assert.AreEqual(0f, p.Heroes[0].UltCd, 0.001f, "满级好汉灌注应瞬满绝技");
+            Assert.AreEqual(beforeBuns + 3, p.Buns, "满级好汉灌注额外回馈3炊饼");
+        }
+
+        [Test]
+        public void EliteBountyAndNewInteractiveItemsWork()
+        {
+            var m = NewMatch();
+            m.Wave = 1;
+            var p = m.Player;
+            var r = m.Rival;
+            Clear(p);
+            Clear(r);
+
+            // 同波捕头先登悬赏：先斩者得，后斩者同波不再重复领
+            var sp = p.Board.Spawn;
+            OpenAll(p);
+            p.Board.Pieces[sp.c + 1, sp.r - 1] = Piece.Unit(UnitKind.Gong, 4);
+            int pBuns = p.Buns;
+            m.SpawnOn(p, EnemyKind.Bu, 0f);
+            var pBu = p.Enemies[p.Enemies.Count - 1];
+            pBu.Hp = 0.5f;
+            pBu.Progress = Tuning.SpawnCover + 0.2f;
+            m.Step(0.15f);
+            bool sawBounty = false;
+            foreach (var ev in m.Events) if (ev.Type == Ev.EliteBounty && ev.Side == 0) sawBounty = true;
+            Assert.IsTrue(sawBounty, "我方先斩捕头应触发先登悬赏事件");
+            Assert.GreaterOrEqual(p.Buns, pBuns + Tuning.EliteBountyBuns + 1, "我方先斩捕头应夺得先登悬赏炊饼");
+            Assert.IsFalse(m.TryClaimEliteBounty(m.Wave), "同一波先登悬赏只能被夺取一次");
+
+            // 梁山借粮：顺走宿敌炊饼 + 往对面投迷雾
+            p.Items.JieLiang = 1;
+            r.Buns = 20;
+            int pBeforeSteal = p.Buns;
+            Assert.IsTrue(p.UseJieLiang());
+            Assert.AreEqual(14, r.Buns, "宿敌被借走6炊饼");
+            Assert.AreEqual(pBeforeSteal + 6, p.Buns, "我方入账6炊饼");
+            bool hasFog = false;
+            for (int c = 0; c < Board.Cols; c++)
+                for (int row = 0; row < Board.Rows; row++)
+                    if (r.Board.Fog[c, row] > 0f) hasFog = true;
+            Assert.IsTrue(hasFog, "宿敌棋盘被压上迷雾");
+
+            // 擂鼓助威：敌我双方同享战鼓攻速，但仅己方好汉缩减绝技CD
+            Clear(p);
+            var at = FindRun(p, 2, new CellPos(1, 0));
+            p.Board.Pieces[at.c, at.r] = Piece.Hero('史');
+            p.Board.Pieces[at.c + 1, at.r] = Piece.Hero('进');
+            p.RecomputeHeroes();
+            p.Heroes[0].UltCd = 10f;
+            p.Items.WarDrum = 1;
+            Assert.IsTrue(p.UseWarDrum());
+            Assert.Greater(p.WarDrumT, 7f);
+            Assert.Greater(r.WarDrumT, 7f, "宿敌也同步进入战鼓狂热（双刃剑博弈）");
+            Assert.Less(p.Heroes[0].UltCd, 7f, "己方好汉绝技额外大幅缩减冷却");
+        }
+
+        [Test]
+        public void TraitorFleeAndWaterMarginEasterCombosTrigger()
+        {
+            var m = PoolMatch(HeroId.LinChong, HeroId.LuZhiShen, HeroId.WuSong, HeroId.WuDaLang, HeroId.WangYing, HeroId.HuSanNiang);
+            var p = m.Player;
+            Clear(p);
+            m.Events.Clear();
+
+            // 1. 鲁智深 + 林冲 同场结义彩蛋
+            var r1 = FindRun(p, 3, new CellPos(1, 0));
+            p.Board.Pieces[r1.c, r1.r] = Piece.Hero('鲁');
+            p.Board.Pieces[r1.c + 1, r1.r] = Piece.Hero('智');
+            p.Board.Pieces[r1.c + 2, r1.r] = Piece.Hero('深');
+            var r2 = FindRun(p, 2, new CellPos(1, 0));
+            p.Board.Pieces[r2.c, r2.r] = Piece.Hero('林');
+            p.Board.Pieces[r2.c + 1, r2.r] = Piece.Hero('冲');
+            p.RecomputeHeroes();
+            bool sawLuLin = false;
+            foreach (var ev in m.Events) if (ev.Type == Ev.EasterCombo && ev.Text.Contains("林教头")) sawLuLin = true;
+            Assert.IsTrue(sawLuLin, "鲁智深与林冲同场应触发野猪林护友彩蛋");
+
+            // 2. 奸臣高俅混入拼字：抱头鼠窜腾空两格 + 爆18炊饼买命钱 + 林冲绝技瞬满
+            var r3 = FindRun(p, 2, new CellPos(1, 0));
+            HeroInstance lin = null;
+            foreach (var h in p.Heroes) if (h.Def.Id == HeroId.LinChong) lin = h;
+            Assert.IsNotNull(lin);
+            lin.UltCd = 9f;
+            int bunsBefore = p.Buns;
+            p.Board.Pieces[r3.c, r3.r] = Piece.Hero('高');
+            p.Board.Pieces[r3.c + 1, r3.r] = Piece.Hero('俅');
+            p.RecomputeHeroes();
+            Assert.IsNull(p.Board.Pieces[r3.c, r3.r], "高俅鼠窜后应腾空格子");
+            Assert.IsNull(p.Board.Pieces[r3.c + 1, r3.r], "高俅鼠窜后应腾空格子");
+            Assert.AreEqual(bunsBefore + Tuning.TraitorBuns, p.Buns, "吓跑奸贼应爆出18炊饼买命钱");
+            Assert.AreEqual(0f, lin.UltCd, 0.001f, "林冲见仇人高俅应怒火冲冠瞬满绝技");
+
+            // 3. 武大郎 + 武松 兄弟同场：炊饼绝技额外加炊饼且武松暴起劈敌
+            Clear(p);
+            m.Events.Clear();
+            var w1 = FindRun(p, 3, new CellPos(1, 0));
+            p.Board.Pieces[w1.c, w1.r] = Piece.Hero('武');
+            p.Board.Pieces[w1.c + 1, w1.r] = Piece.Hero('大');
+            p.Board.Pieces[w1.c + 2, w1.r] = Piece.Hero('郎');
+            var w2 = FindRun(p, 2, new CellPos(0, -1));
+            p.Board.Pieces[w2.c, w2.r] = Piece.Hero('武');
+            p.Board.Pieces[w2.c, w2.r - 1] = Piece.Hero('松');
+            p.RecomputeHeroes();
+            m.SpawnOn(p, EnemyKind.Bu, 0f);
+            p.Enemies[0].Progress = Tuning.SpawnCover + 0.5f;
+            float foeHpBefore = p.Enemies[0].Hp;
+            foreach (var h in p.Heroes) if (h.Def.Id == HeroId.WuDaLang) h.UltCd = 0f;
+            int bunsPreUlt = p.Buns;
+            m.Step(0.05f);
+            Assert.AreEqual(bunsPreUlt + HeroDef.Get(HeroId.WuDaLang).UltN + 2, p.Buns, "武松护兄应令武大郎炊饼额外+2");
+            Assert.Less(p.Enemies[0].Hp, foeHpBefore, "武松护兄应顺势重劈场内恶敌");
+
+            // 4. 王英 + 扈三娘 夫妻同场：套索绝技触发王英助威并为宋江加持护体
+            Clear(p);
+            m.Events.Clear();
+            p.ShieldT = 0f;
+            var h1 = FindRun(p, 3, new CellPos(1, 0));
+            p.Board.Pieces[h1.c, h1.r] = Piece.Hero('扈');
+            p.Board.Pieces[h1.c + 1, h1.r] = Piece.Hero('三');
+            p.Board.Pieces[h1.c + 2, h1.r] = Piece.Hero('娘');
+            var h2 = FindRun(p, 2, new CellPos(0, -1));
+            p.Board.Pieces[h2.c, h2.r] = Piece.Hero('王');
+            p.Board.Pieces[h2.c, h2.r - 1] = Piece.Hero('英');
+            p.RecomputeHeroes();
+            m.SpawnOn(p, EnemyKind.Bu, 0f);
+            p.Enemies[0].Progress = Tuning.SpawnCover + 0.5f;
+            foreach (var h in p.Heroes) if (h.Def.Id == HeroId.HuSanNiang) h.UltCd = 0f;
+            m.Step(0.05f);
+            Assert.Greater(p.ShieldT, 1f, "扈三娘红绵套索得王英助阵应为宋江提供护体");
+        }
+
+        [Test]
+        public void SymmetricalCrossWallPressureWorksForBothSides()
+        {
+            var m = new Match(ChapterDef.All[10], 42);
+            m.Wave = 3;
+            var p = m.Player;
+            var r = m.Rival;
+            Clear(p);
+            Clear(r);
+            m.Events.Clear();
+
+            // 1. 玩家合成 4 级兵 → 跨墙向宿敌投送「差」
+            var a = FindRun(p, 2, new CellPos(1, 0));
+            p.Board.Pieces[a.c, a.r] = Piece.Unit(UnitKind.Dao, 3);
+            p.Board.Pieces[a.c + 1, a.r] = Piece.Unit(UnitKind.Dao, 3);
+            int rivalEnemiesBefore = r.Enemies.Count;
+            Assert.IsTrue(p.CellToCell(a.c, a.r, a.c + 1, a.r));
+            Assert.AreEqual(rivalEnemiesBefore + 1, r.Enemies.Count, "我方合出四级兵应跨墙向宿敌投送奇兵");
+            Assert.AreEqual(EnemyKind.Chai, r.Enemies[r.Enemies.Count - 1].Def.Kind);
+            bool sawPlayerPressure = false;
+            foreach (var ev in m.Events) if (ev.Type == Ev.Pressure && ev.Side == 0) sawPlayerPressure = true;
+            Assert.IsTrue(sawPlayerPressure, "应发出我方跨墙施压事件");
+
+            // 冷却期内连续合成不刷屏
+            var b = FindRun(p, 2, new CellPos(1, 0));
+            p.Board.Pieces[b.c, b.r] = Piece.Unit(UnitKind.Gong, 4);
+            p.Board.Pieces[b.c + 1, b.r] = Piece.Unit(UnitKind.Gong, 4);
+            Assert.IsTrue(p.CellToCell(b.c, b.r, b.c + 1, b.r));
+            Assert.AreEqual(rivalEnemiesBefore + 1, r.Enemies.Count, "冷却期内连续合兵不应重复刷屏送怪");
+
+            // 2. 宿敌对称合出 5 级兵 → 跨墙向玩家投送「甲」
+            var ra = FindRun(r, 2, new CellPos(1, 0));
+            r.Board.Pieces[ra.c, ra.r] = Piece.Unit(UnitKind.Qi, 4);
+            r.Board.Pieces[ra.c + 1, ra.r] = Piece.Unit(UnitKind.Qi, 4);
+            int playerEnemiesBefore = p.Enemies.Count;
+            Assert.IsTrue(r.CellToCell(ra.c, ra.r, ra.c + 1, ra.r));
+            Assert.AreEqual(playerEnemiesBefore + 1, p.Enemies.Count, "宿敌合出五级兵应对称向玩家投送重甲奇兵");
+            Assert.AreEqual(EnemyKind.Jia, p.Enemies[p.Enemies.Count - 1].Def.Kind);
+
+            // 3. 新手第 1 回（ch0）保护玩家不受宿敌跨墙奇袭
+            var m0 = new Match(ChapterDef.All[0], 7);
+            m0.Wave = 3;
+            Clear(m0.Player);
+            Clear(m0.Rival);
+            var r0 = FindRun(m0.Rival, 2, new CellPos(1, 0));
+            m0.Rival.Board.Pieces[r0.c, r0.r] = Piece.Unit(UnitKind.Dao, 3);
+            m0.Rival.Board.Pieces[r0.c + 1, r0.r] = Piece.Unit(UnitKind.Dao, 3);
+            int p0Before = m0.Player.Enemies.Count;
+            m0.Rival.CellToCell(r0.c, r0.r, r0.c + 1, r0.r);
+            Assert.AreEqual(p0Before, m0.Player.Enemies.Count, "第一回新手教学局宿敌不应对玩家跨墙偷袭");
+        }
+
+        [Test]
+        public void DecreesAndRivalCounterDecreesWorkAndEscalate()
+        {
+            var m = new Match(ChapterDef.All[12], 123);
+            m.AutoPauseOnDecree = true;
+            // 推进到第 4 波触发军令三选一 + 宿敌同步反制
+            float t = 0f;
+            while (m.Wave < 4 && t < 180f && !m.Over)
+            {
+                m.Step(0.1f);
+                m.Player.Hp = m.Player.MaxHp;
+                m.Rival.Hp = m.Rival.MaxHp;
+                t += 0.1f;
+            }
+            Assert.AreEqual(4, m.Wave, "应推进到第4波");
+            Assert.IsTrue(m.HasPendingDecree, "第4波应弹出梁山军令三选一");
+            Assert.AreEqual(3, m.PendingDecrees.Length, "每次应提供3条不重复军令");
+            Assert.AreNotEqual(RivalDecreeId.None, m.PendingRivalDecree, "中后期回目宿敌应同步亮出反制军令");
+            Assert.IsTrue(m.Hold, "开启 AutoPauseOnDecree 时弹窗期间应暂停模拟");
+
+            // 重摇一次有效，第二次拒绝
+            Assert.IsTrue(m.RerollDecrees());
+            Assert.IsFalse(m.RerollDecrees(), "每轮军令最多重摇一次");
+
+            var picked = m.PendingDecrees[1];
+            var rivalPicked = m.PendingRivalDecree;
+            Assert.IsTrue(m.PickDecree(1));
+            Assert.IsFalse(m.HasPendingDecree);
+            Assert.IsFalse(m.Hold, "选定军令后应立刻恢复战斗");
+            Assert.IsTrue(m.Player.HasDecree(picked), "我方应激活所选军令");
+            Assert.IsTrue(m.HasRivalDecree(rivalPicked), "宿敌反制军令应同步生效");
+
+            // 验证全部 10 条军令的即时/持续效果可安全生效
+            var m2 = new Match(ChapterDef.All[10], 77);
+            Clear(m2.Player);
+            var spot = FindRun(m2.Player, 2, new CellPos(1, 0));
+            m2.Player.Board.Pieces[spot.c, spot.r] = Piece.Unit(UnitKind.Dao, 1);
+            foreach (var def in DecreeDef.All) m2.Player.ApplyDecree(def.Id);
+            Assert.AreEqual(DecreeDef.All.Length, m2.Player.Decrees.Count);
+            Assert.GreaterOrEqual(m2.Player.Board.Pieces[spot.c, spot.r].Level, 2, "沙场点兵应立刻升级低阶兵");
+        }
+
+        [Test]
+        public void WholeHeroMoveAndRearrangePreserveProgress()
+        {
+            var m = PoolMatch(HeroId.WuSong);
+            var p = m.Player;
+            Clear(p);
+            OpenAll(p);
+
+            var run = FindRun(p, 3, new CellPos(1, 0));
+            p.Board.Pieces[run.c, run.r] = Piece.Hero('武', 2);
+            p.Board.Pieces[run.c + 1, run.r] = Piece.Hero('松', 2);
+            p.RecomputeHeroes();
+            Assert.AreEqual(1, p.Heroes.Count);
+            var h = p.Heroes[0];
+            int origId = h.Id;
+            h.Xp = 17.5f;
+            h.UltCd = 2.5f;
+
+            // 1. 整体右移一格（覆盖自身原位置）：好汉不断、ID/经验/绝技CD全保留
+            Assert.IsTrue(p.TryMoveHero(h, 1, 0));
+            Assert.AreEqual(1, p.Heroes.Count);
+            Assert.AreEqual(origId, p.Heroes[0].Id, "整体平移不应重建好汉实例");
+            Assert.AreEqual(17.5f, p.Heroes[0].Xp, 0.01f, "整体平移不应丢失经验");
+            Assert.AreEqual(2.5f, p.Heroes[0].UltCd, 0.01f, "整体平移不应重置绝技蓄力");
+            Assert.IsNull(p.Board.Pieces[run.c, run.r]);
+            Assert.AreEqual('武', p.Board.Pieces[run.c + 1, run.r].Char);
+            Assert.AreEqual('松', p.Board.Pieces[run.c + 2, run.r].Char);
+
+            // 2. 拆开移入山寨再重新摆出：仍然继承上次累计的经验与绝技进度
+            Assert.IsTrue(p.CellToCamp(run.c + 2, run.r, 0));
+            Assert.AreEqual(0, p.Heroes.Count, "收回一字后应暂时拆散");
+            Assert.IsTrue(p.CampToCell(0, run.c + 2, run.r));
+            Assert.AreEqual(1, p.Heroes.Count, "重新摆回后应立刻成名");
+            Assert.AreEqual(17.5f, p.Heroes[0].Xp, 0.01f, "拆开重排也应保留累计经验");
+            Assert.AreEqual(2.5f, p.Heroes[0].UltCd, 0.01f, "拆开重排也应保留绝技蓄力进度");
+        }
+
+        [Test]
+        public void GuestHeroPoolAndEarlyEndlessChallenge()
+        {
+            var ch = ChapterDef.All[10]; // 二龙山
+            var built = ch.BuildPoolWithGuest(HeroId.WuSong);
+            Assert.LessOrEqual(built.Length, 6, "带亲兵后卡池不得超限");
+            Assert.Contains(HeroId.WuSong, built, "亲兵应编入我方卡池");
+            Assert.Contains(ch.Boss.Nemesis, built, "本回克星必须保留");
+            foreach (var j in ch.Joins) Assert.Contains(j, built, "本回入伙好汉必须保留");
+
+            var loadout = new Loadout { GuestHero = (int)HeroId.WuSong };
+            var m = new Match(ch, 55, loadout);
+            bool playerHasWuSong = m.Player.Pool.Exists(h => h.Id == HeroId.WuSong);
+            bool rivalHasWuSong = m.Rival.Pool.Exists(h => h.Id == HeroId.WuSong);
+            Assert.IsTrue(playerHasWuSong, "玩家卡池应包含亲兵武松");
+            Assert.IsFalse(rivalHasWuSong, "宿敌卡池应保持本回原貌，不复制玩家亲兵");
+
+            // 聚义厅：第 2 阵起轮换天象，20 阵后持续递增难度
+            var e1 = ChapterDef.Endless(1, new[] { HeroId.ShiJin, HeroId.LuZhiShen, HeroId.LinChong, HeroId.WuSong, HeroId.HuaRong }, 1);
+            var e2 = ChapterDef.Endless(2, new[] { HeroId.ShiJin, HeroId.LuZhiShen, HeroId.LinChong, HeroId.WuSong, HeroId.HuaRong }, 1);
+            var e20 = ChapterDef.Endless(20, new[] { HeroId.ShiJin, HeroId.LuZhiShen, HeroId.LinChong, HeroId.WuSong, HeroId.HuaRong }, 1);
+            var e30 = ChapterDef.Endless(30, new[] { HeroId.ShiJin, HeroId.LuZhiShen, HeroId.LinChong, HeroId.WuSong, HeroId.HuaRong }, 1);
+            Assert.AreNotEqual(BattleRule.None, e2.Rule, "聚义厅第2阵起应带轮换天象规则");
+            Assert.Greater(e30.FoeHp, e20.FoeHp, "聚义厅超过20阵后仍应持续升压");
+            Assert.Greater(e30.RivalIncome, e20.RivalIncome, "聚义厅超过20阵后宿敌经济仍应递增");
+        }
+
+        [Test]
+        public void GrownPlayerWithDecreesAndGuestStillFacesChallenge()
+        {
+            // 验证核心平衡承诺：即便满配神兵 + 带亲兵 + 局内军令三选一，宿敌靠兵器天梯 + 跨墙施压 + 同步反制军令，仍不至于闭眼 100% 碾压！
+            var maxed = new Loadout
+            {
+                GuestHero = (int)HeroId.WuSong,
+                Rack = new List<int> { (int)HeroId.LinChong, (int)HeroId.WuSong, (int)HeroId.HuaRong, (int)HeroId.LuZhiShen, (int)HeroId.GuanSheng },
+                RackLv = new List<int> { 5, 5, 5, 5, 5 },
+            };
+            int[] chapters = { 14, 27, 46, 71 };
+            int wins = 0, total = 0;
+            foreach (var ci in chapters)
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    uint seed = (uint)(ci * 997 + k * 53 + 17);
+                    var m = new Match(ChapterDef.All[ci], seed, maxed);
+                    var ai0 = new RivalAI(m.Player, 0.85f, seed + 1);
+                    var ai1 = new RivalAI(m.Rival, m.Chapter.RivalSkill, seed + 2);
+                    for (int step = 0; step < 3000 && !m.Over; step++)
+                    {
+                        if (m.HasPendingDecree) m.PickDecree(0);
+                        ai0.Tick(0.1f);
+                        ai1.Tick(0.1f);
+                        m.Step(0.1f);
+                    }
+                    total++;
+                    if (m.Over && m.Winner == 0) wins++;
+                }
+            }
+            float rate = wins / (float)total;
+            Assert.LessOrEqual(rate, 0.85f, $"满配+亲兵+军令胜率 {rate:P0} 过高：成长后仍须保留挑战度，不得闭眼碾压！");
+            Assert.GreaterOrEqual(rate, 0.25f, $"满配+亲兵+军令胜率 {rate:P0} 过低：成长须有正反馈！");
+        }
+
+        [Test]
+        public void LiveOpsSevenDayAndAdMilestonesRulesWork()
+        {
+            Assert.AreEqual(1, SevenDayRules.CurrentDay("20261205", "20261205"));
+            Assert.AreEqual(3, SevenDayRules.CurrentDay("20261205", "20261207"));
+            Assert.AreEqual(7, SevenDayRules.CurrentDay("20261201", "20261220"));
+
+            int allMissionsMask = (1 << SevenDayRules.Missions.Length) - 1;
+            Assert.GreaterOrEqual(SevenDayRules.TotalPoints(allMissionsMask), 150, "全部七日任务总积分须可达到 150 分终极大奖");
+
+            Assert.AreEqual(0, AdMilestoneRules.ClaimableCount(2, 0));
+            Assert.AreEqual(1, AdMilestoneRules.ClaimableCount(3, 0));
+            Assert.AreEqual(2, AdMilestoneRules.ClaimableCount(6, 0));
+            Assert.AreEqual(3, AdMilestoneRules.ClaimableCount(10, 0));
+            Assert.AreEqual(1, AdMilestoneRules.ClaimableCount(10, 0b011));
+        }
+
+        [Test]
+        public void LiveOpsOfflineAndBattlePassRulesWork()
+        {
+            Assert.AreEqual(0, OfflineRules.BaseCoins(300, 10), "不足 10 分钟不发离线粮饷");
+            int oneHour = OfflineRules.BaseCoins(3600, 10);
+            int twelveHours = OfflineRules.BaseCoins(3600 * 12, 10);
+            int twentyHours = OfflineRules.BaseCoins(3600 * 20, 10);
+            Assert.Greater(oneHour, 0);
+            Assert.AreEqual(twelveHours, twentyHours, "离线粮饷须在 12 小时封顶");
+            Assert.Greater(OfflineRules.AdCoins(3600 * 4, 10), OfflineRules.BaseCoins(3600 * 4, 10) * 2);
+            Assert.IsFalse(OfflineRules.AdGrantsPen(3600 * 2));
+            Assert.IsTrue(OfflineRules.AdGrantsPen(3600 * 4));
+
+            var t0 = new System.DateTimeOffset(2026, 12, 5, 17, 0, 0, System.TimeSpan.FromHours(8));
+            int s0 = BattlePassRules.SeasonId(t0);
+            int s1 = BattlePassRules.SeasonId(t0.AddDays(14));
+            Assert.AreEqual(s0 + 1, s1);
+            Assert.That(BattlePassRules.DaysLeft(t0), Is.InRange(1, BattlePassRules.SeasonDays));
+            Assert.AreEqual(5, BattlePassRules.LevelOf(550));
+            Assert.AreEqual(BattlePassRules.MaxLevel, BattlePassRules.LevelOf(99999));
+            Assert.AreEqual(3, BattlePassRules.ClaimableFreeCount(550, 0b00011));
+        }
+
+        [Test]
+        public void LiveOpsWeekendBracketAndWeeklyThemeWork()
+        {
+            var friNoon = new System.DateTimeOffset(2026, 12, 4, 12, 0, 0, System.TimeSpan.FromHours(8));
+            var friEve = new System.DateTimeOffset(2026, 12, 4, 19, 0, 0, System.TimeSpan.FromHours(8));
+            var sat = new System.DateTimeOffset(2026, 12, 5, 16, 0, 0, System.TimeSpan.FromHours(8));
+            Assert.IsFalse(WeekendBracketRules.IsWeekendPeak(friNoon));
+            Assert.IsTrue(WeekendBracketRules.IsWeekendPeak(friEve));
+            Assert.IsTrue(WeekendBracketRules.IsWeekendPeak(sat));
+
+            int wkId = WeeklyThemeDef.WeekId(sat);
+            var list = WeekendBracketRules.BuildBracket(wkId, 4, 650, "测试好汉", sat, out int myRank);
+            Assert.AreEqual(WeekendBracketRules.GroupSize, list.Count);
+            Assert.That(myRank, Is.InRange(1, WeekendBracketRules.GroupSize));
+            Assert.IsTrue(list[myRank - 1].IsMe);
+            for (int i = 1; i < list.Count; i++)
+                Assert.GreaterOrEqual(list[i - 1].Score, list[i].Score, "20人冲阵榜须按分数降序排列");
+        }
+
+        [Test]
+        public void DoubleDecreeAndRevengeBlessingLoadoutWork()
+        {
+            var lo = new Loadout { RevengeBuff = true, SevenDayBlessing = true, WeeklyTheme = 0 };
+            var m0 = new Match(ChapterDef.All[0], 77, lo);
+            // 开局 20 + 复仇30 + 祝福15 + 水泊周8 = 73，且自带 1 支萧让代笔
+            Assert.AreEqual(Tuning.StartBuns + 30 + 15 + 8, m0.Player.Buns);
+            Assert.AreEqual(1, m0.Player.Items.Pen);
+
+            // 主线常规回（非速战回）在第 4 波弹出军令，测试「双令齐发」一次生效两条
+            var m = new Match(ChapterDef.All[5], 88);
+            m.Player.AddMaxHp(99);
+            m.Rival.AddMaxHp(99);
+            for (int i = 0; i < 1200 && !m.HasPendingDecree && !m.Over; i++) m.Step(0.1f);
+            Assert.IsTrue(m.HasPendingDecree, "第4波应弹出军令三选一");
+            Assert.IsTrue(m.PickTwoDecrees(0, 1));
+            Assert.AreEqual(2, m.Player.Decrees.Count, "双令齐发应同时激活两条我军军令");
+        }
+
+        [Test]
+        public void EndlessTiangangTrialEscalatesChallengeAndRewards()
+        {
+            var team = new[] { HeroId.ShiJin, HeroId.LuZhiShen, HeroId.LinChong, HeroId.WuSong, HeroId.HuaRong };
+            var norm5 = ChapterDef.Endless(5, team, 19, false);
+            var tg5 = ChapterDef.Endless(5, team, 19, true);
+            Assert.IsFalse(norm5.TiangangTrial);
+            Assert.IsTrue(tg5.TiangangTrial);
+            Assert.Greater(tg5.FoeHp, norm5.FoeHp * 1.3f, "天罡试炼敌军血量须显著强化");
+            Assert.Greater(tg5.RivalIncome, norm5.RivalIncome + 0.1f);
+            Assert.AreEqual(1.5f, EndlessEscalationRules.CoinMultiplier(true), 0.001f);
+            Assert.AreEqual(200, EndlessEscalationRules.WeekendScoreOnWin(true));
+
+            // 验证第 5 阵常规与天罡试炼都在第 1 波亮出朝廷反制敕令
+            var mNorm = new Match(norm5, 19);
+            for (int i = 0; i < 200 && mNorm.Wave < 1; i++) mNorm.Step(0.1f);
+            Assert.GreaterOrEqual(mNorm.RivalDecrees.Count, 1, "聚义厅第5阵第1波须自动亮出朝廷反制敕令");
+
+            var mTg = new Match(tg5, 19);
+            for (int i = 0; i < 200 && mTg.Wave < 1; i++) mTg.Step(0.1f);
+            Assert.GreaterOrEqual(mTg.RivalDecrees.Count, 1, "天罡试炼第1波须自动亮出朝廷反制敕令");
         }
     }
 }

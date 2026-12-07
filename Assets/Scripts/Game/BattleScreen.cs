@@ -11,6 +11,8 @@ namespace Rescue
         public int Chapter;
         /// <summary>聚义厅第几阵；0 是剧情回。</summary>
         public int Round;
+        /// <summary>是否为聚义厅高难「天罡试炼」模式。</summary>
+        public bool TiangangTrial;
         public HeroId[] Pool;
         public bool Win;
         public bool Quit;
@@ -57,6 +59,13 @@ namespace Rescue
         float _handT;
         RectTransform _handRoot;
         Image _handImg, _handRing;
+        RectTransform _penRescueBtn;
+        Text _penRescueText;
+        int _penRescueCount;
+        float _penRescueCd;
+        float _orphanSince = -1f;
+        string _penLastTarget = "";
+        bool _l1SafetyUsed;
 
         public static BattleScreen Open(Transform host, ChapterDef ch, Camera cam, Loadout items, bool autoplay, Action<BattleResult> done)
         {
@@ -74,8 +83,10 @@ namespace Rescue
             uint seed = ch.IsDaily ? ch.Seed : (uint)(DateTime.Now.Ticks & 0x7fffffff);
             M = new Match(ch, seed, items);
             M.Hold = true;
-            M.Rival.IncomeMul = ch.RivalIncome + Mathf.Min(0.1f, Save.Major * 0.012f);
-            float skill = Mathf.Clamp01(ch.RivalSkill + Save.Major * 0.015f);
+            M.AutoPauseOnDecree = !Autoplay;
+            bool onboarding = ch.MaxWaves > 0;
+            M.Rival.IncomeMul = ch.RivalIncome + (onboarding ? 0f : Mathf.Min(0.1f, Save.Major * 0.012f));
+            float skill = Mathf.Clamp01(ch.RivalSkill + (onboarding ? 0f : Save.Major * 0.015f));
             _rival = new RivalAI(M.Rival, skill, seed + 99);
             if (Autoplay) _auto = new RivalAI(M.Player, 0.9f, seed + 7);
 
@@ -95,7 +106,26 @@ namespace Rescue
 
             _tutorialRun = ch.Index == 0 && !ch.IsDaily && !ch.IsEndless && !ch.IsBio && !ch.IsCampaign && !Save.Tut((int)Tut.Hero) && !Autoplay;
             if (_tutorialRun) M.Player.TutorialScript = true;
+            // 前两回新手爽感护航：未自带代笔时赠 1 支体验版「萧让代笔」，首回额外赠 10 炊饼，消除新人前期卡字挫败
+            if (!Autoplay && !ch.IsDaily && !ch.IsEndless && !ch.IsBio && !ch.IsCampaign && ch.Index <= 1)
+            {
+                if (M.Player.Items.Pen <= 0) M.Player.Items.Pen = 1;
+                if (ch.Index == 0) M.Player.Buns += 10;
+            }
+            bool storyReplay = !Autoplay && !ch.IsDaily && !ch.IsEndless && !ch.IsBio && !ch.IsCampaign && !_tutorialRun && ch.Index < Save.D.unlocked;
             if (Autoplay) Begin();
+            else if (_tutorialRun)
+            {
+                // 第一回新手跳过大段文字墙，3 秒直达棋盘招兵拼出「九纹龙史进」
+                Begin();
+                Banner("第一回 · 史家村", "点「聚义」凑出九纹龙史进，一枪横扫官兵！", Pal.Gold, 1.35f);
+            }
+            else if (storyReplay)
+            {
+                Begin();
+                var nem = HeroDef.Get(ch.Boss.Nemesis).Name;
+                Banner($"第{BattleView.ToCn(ch.Index + 1)}回 · {ch.Name}", $"头目 {ch.Boss.Name} · 克星 {nem}（伤×5）", Pal.Gold, 1.15f);
+            }
             else ShowIntro(ch, items);
             BuildBattleGm();
         }
@@ -233,6 +263,8 @@ namespace Rescue
                 _auto?.Tick(dt);
             }
             UpdateTutorial();
+            UpdateL1SafetyNet();
+            UpdatePenRescueOffer();
             TickHand();
             UpdateBanners();
             UpdateMusic();
@@ -284,7 +316,11 @@ namespace Rescue
             Ui.Label(card.transform, ch.Story, 38, Pal.InkSoft, new Vector2(0, 160), new Vector2(800, 200), TextAnchor.MiddleLeft);
 
             var names = new List<string>();
-            foreach (var id in ch.Pool) { var d = HeroDef.Get(id); if (!d.Hidden) names.Add(d.Name); }
+            int guestId = items != null ? items.GuestHero : -1;
+            foreach (var d in M.Player.Pool)
+            {
+                if (!d.Hidden) names.Add((int)d.Id == guestId ? d.Name + "(亲兵)" : d.Name);
+            }
             Ui.Label(card.transform, "本回好汉：" + string.Join("  ", names), 38, Pal.Gold, new Vector2(0, 20), new Vector2(820, 70));
             if (ch.IsDaily)
                 Ui.Label(card.transform, Save.DailyWonToday ? $"今日军令：{ch.RuleDesc}" : $"今日首胜：铜钱 ×{Save.DailyCoinsReward}，必掉兵器　{ch.RuleTitle}（好汉伤+25%）",
@@ -365,6 +401,8 @@ namespace Rescue
             if (l.Fu > 0) actives.Add("fu");
             if (l.Trap > 0) actives.Add("trap");
             if (l.Pen > 0) actives.Add("pen");
+            if (l.JieLiang > 0) actives.Add("jieliang");
+            if (l.WarDrum > 0) actives.Add("wardrum");
             Analytics.Loadout(string.Join(",", passives), string.Join(",", actives), l.Rack != null ? l.Rack.Count : 0);
         }
 
@@ -383,6 +421,8 @@ namespace Rescue
             if (l.Fu > 0) parts.Add("攻速符×" + l.Fu);
             if (l.Trap > 0) parts.Add("陷阱×" + l.Trap);
             if (l.Pen > 0) parts.Add("代笔×" + l.Pen);
+            if (l.JieLiang > 0) parts.Add("借粮×" + l.JieLiang);
+            if (l.WarDrum > 0) parts.Add("战鼓×" + l.WarDrum);
             if (l.Far) parts.Add("御敌千里");
             if (l.Stove) parts.Add("十字坡灶");
             if (l.Wine) parts.Add("招贤酒");
@@ -415,7 +455,7 @@ namespace Rescue
                 {
                     var d = HeroDef.Get((HeroId)ev.B);
                     bool fresh = !Save.D.heroes.Contains((int)d.Id);
-                    HeroBanner(d, fresh);
+                    if (ev.Flag == 0) HeroBanner(d, fresh);
                     if (_tutorialRun) Analytics.TutorialStep("hero_formed");
                     if (_tut == Tut.Gold || _tut == Tut.GoldSecond || _tut == Tut.Hero) CompleteTut();
                     if (_tutorialRun)
@@ -433,9 +473,31 @@ namespace Rescue
                     Banner("官兵来了！", "守住宋江，别让他们碰到哥哥", Pal.Red, 0.9f);
                     break;
                 case Ev.Rain when mine:
-                    Banner("及时雨！", $"宋江撒钱：炊饼 +{ev.Val:0}，快聚义反推！", Pal.Gold, 1f);
-                    if (!Save.Tut((int)Tut.Rain)) { Save.SetTut((int)Tut.Rain); ShowHint("宋江每掉一颗心就会撒钱（及时雨）。\n赶紧聚义，把官兵打回去！", 4f); }
+                    Banner("及时雨宋公明！", $"撒钱炊饼 +{ev.Val:0} · 5秒内下回聚义半价（仅{ev.Flag}饼）！", Pal.Gold, 1.15f);
+                    if (!Save.Tut((int)Tut.Rain)) { Save.SetTut((int)Tut.Rain); ShowHint("宋江每掉一颗心就会撒钱（及时雨），\n且5秒内聚义半价，赶紧爆兵反推！", 4.5f); }
                     break;
+                case Ev.TraitorFlee when mine:
+                    Sfx.Play(Snd.Rain, 0.9f, 1.15f);
+                    Banner(ev.Text + " 抱头鼠窜！", $"奸贼吓破苦胆，丢下买命钱 +{ev.Val:0} 炊饼逃之夭夭！", Pal.Gold, 1.25f);
+                    break;
+                case Ev.EliteBounty:
+                    if (mine)
+                    {
+                        Sfx.Play(Snd.Join, 0.75f);
+                        string extra = ev.Flag > 0 ? " + 方便铲×1" : "";
+                        Banner("先登斩捕头！", $"抢在宿敌前诛杀捕头，夺悬赏炊饼 +{ev.Val:0}{extra}", Pal.Gold, 1.0f);
+                    }
+                    break;
+                case Ev.EasterCombo when mine:
+                {
+                    var hd = HeroDef.Get((HeroId)ev.B);
+                    Sfx.Play(Snd.Hero, 0.85f);
+                    string sub = ev.Flag == 1 ? (ev.Val > 0 ? "义兄震退群敌，鲁智深赠方便铲×1！" : "义兄震退群敌，同护梁山！")
+                        : ev.Flag == 2 ? "武松护兄怒斩强敌，炊饼额外 +2！"
+                        : "矮脚虎助威抢攻，宋江喜获护盾！";
+                    Banner($"{hd.Name}：{ev.Text}", sub, Pal.Red, 1.15f);
+                    break;
+                }
                 case Ev.BossSpawn:
                 {
                     var nem = HeroDef.Get(M.Chapter.Boss.Nemesis).Name;
@@ -467,8 +529,10 @@ namespace Rescue
                 {
                     string sub = ev.Flag == 3 ? "十二秒内全军出手快四成"
                         : ev.Flag == 4 ? "官兵跌进去，一时爬不上来"
-                        : ev.Flag == 5 ? "圣手书生挥毫补字，好汉应召而来" : "";
-                    Banner(ev.Text + "！", sub, ev.Flag == 3 || ev.Flag == 5 ? Pal.Gold : Pal.Willow, 0.9f);
+                        : ev.Flag == 5 ? "圣手书生挥毫补字，好汉应召而来"
+                        : ev.Flag == 6 ? $"顺走宿敌粮草 +{ev.Val:0} 炊饼，对面阵地迷雾四起"
+                        : ev.Flag == 7 ? "双军战鼓齐鸣攻速暴涨，我军好汉绝技提速！" : "";
+                    Banner(ev.Text + "！", sub, ev.Flag == 3 || ev.Flag == 5 || ev.Flag == 6 || ev.Flag == 7 ? Pal.Gold : Pal.Willow, 0.95f);
                     break;
                 }
                 case Ev.Ult when ev.Flag == 1 && mine:
@@ -509,10 +573,265 @@ namespace Rescue
                         else StartTut(Tut.Place);
                     }
                     break;
+                case Ev.DecreeOffer:
+                    if (Autoplay) M.PickDecree(0);
+                    else ShowDecreeModal();
+                    break;
+                case Ev.DecreePicked when ev.Flag == 1:
+                {
+                    var rd = RivalDecreeDef.Get((RivalDecreeId)ev.A);
+                    Banner($"宿敌颁令 · {rd.Name}", rd.Desc, Pal.RedDeep, 1.15f);
+                    break;
+                }
                 case Ev.End:
                     OnEnd(ev.A == 0);
                     break;
             }
+        }
+
+        RectTransform _decreeLayer;
+
+        /// <summary>局内「梁山军令三选一」弹窗：展示 3 张水墨木牌军令及宿敌同步反制预告，择一即刻生效。</summary>
+        void ShowDecreeModal()
+        {
+            if (_decreeLayer) Destroy(_decreeLayer.gameObject);
+            if (!M.HasPendingDecree || M.Over || _ending) return;
+            View.Paused = true;
+            M.Hold = true;
+
+            var layer = Ui.Fill(_overlay, new Color(0.06f, 0.04f, 0.03f, 0.78f), true, "decreeModal");
+            _decreeLayer = layer;
+            var card = Ui.WoodPanel(Ui.Fit(layer, 1480), new Vector2(940, 1280), new Vector2(0, 20), Pal.Hex("8C6B4E"), Pal.Hex("F3E6C6"));
+            Ui.Title(card, "梁山军令", new Vector2(0, 620), 92);
+            Ui.Label(card, $"第 {M.Wave} 波军情吃紧 · 择一军令统率全军", 34, Pal.InkSoft, new Vector2(0, 520), new Vector2(820, 52));
+
+            bool hasRival = M.PendingRivalDecree != RivalDecreeId.None;
+            if (hasRival)
+            {
+                var rd = RivalDecreeDef.Get(M.PendingRivalDecree);
+                var warn = Ui.Framed(card, new Vector2(840, 96), new Vector2(0, 424), Pal.Hex("F7DCD6"), Pal.Hex("B83227"), 4f, "rivalDecreeWarn");
+                var wl = Ui.Label(warn.transform, $"⚠ 宿敌同步颁令【{rd.Name}】：{rd.Desc}", 26, Pal.RedDeep, Vector2.zero, new Vector2(806, 82));
+                wl.fontStyle = FontStyle.Bold;
+                wl.resizeTextForBestFit = true;
+                wl.resizeTextMinSize = 20;
+                wl.resizeTextMaxSize = 26;
+            }
+
+            var body = Ui.Rect(card, "decreeChoices");
+            void FillChoices()
+            {
+                for (int i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
+                var offers = M.PendingDecrees;
+                if (offers == null) return;
+                float topY = hasRival ? 236f : 290f;
+                float stepY = 248f;
+                for (int i = 0; i < offers.Length; i++)
+                {
+                    int idx = i;
+                    var def = DecreeDef.Get(offers[i]);
+                    float y = topY - i * stepY;
+                    var face = Ui.Framed(body, new Vector2(846, 214), new Vector2(0, y), Pal.Hex("FBF3DE"), Pal.Hex("B5823A"), 5f, "decree_" + i);
+                    var t = face.transform;
+                    var iconBg = Ui.Framed(t, new Vector2(138, 138), new Vector2(-334, 0), Pal.Hex("E9D8B4"), Pal.Hex("8C6B4E"), 4f, "icBg");
+                    Ui.Icon(iconBg.transform, def.Icon, 108, Vector2.zero);
+
+                    Ui.Label(t, def.Name, 50, Pal.Ink, new Vector2(-60, 44), new Vector2(390, 68), TextAnchor.MiddleLeft, Fonts.Brush);
+                    Ui.Tag(t, def.Tag, Pal.Hex("B83227"), new Vector2(126, 46), 146, 24);
+                    var desc = Ui.Label(t, def.Desc, 28, Pal.Hex("4A3A2C"), new Vector2(8, -32), new Vector2(520, 96), TextAnchor.UpperLeft);
+                    desc.lineSpacing = 1.08f;
+
+                    var pickBtn = Ui.Framed(t, new Vector2(128, 114), new Vector2(342, 0), Ui.BtnRed, Ui.Edge, 4f, "pickBtn");
+                    Ui.Label(pickBtn.transform, "颁令", 40, Pal.Paper, Vector2.zero, new Vector2(120, 100), TextAnchor.MiddleCenter, Fonts.Brush);
+
+                    Ui.Tap(face, () =>
+                    {
+                        Sfx.Play(Snd.Hero, 0.8f, 1.1f);
+                        if (_decreeLayer) Destroy(_decreeLayer.gameObject);
+                        _decreeLayer = null;
+                        View.Paused = false;
+                        M.PickDecree(idx);
+                        Save.NoteDecreePicked();
+                        Analytics.DecreePick(def.Name, false);
+                        Banner($"军令 · {def.Name}", def.Desc, Pal.Gold, 1.1f);
+                    });
+                }
+
+                if (!M.DecreeRerolled)
+                {
+                    var reroll = Ui.CartoonBtn(body, "换一批军令", new Vector2(360, 102), new Vector2(-206, -525), Ui.BtnBlue, () =>
+                    {
+                        AdStub.Show("重摇军令", () =>
+                        {
+                            if (M.RerollDecrees())
+                            {
+                                Sfx.Play(Snd.Recruit);
+                                FillChoices();
+                            }
+                        });
+                    }, 38, "ui_video");
+                    AdStub.Badge(reroll, new Vector2(160, 48), "重摇军令");
+                }
+                if (offers.Length >= 2)
+                {
+                    var both = Ui.CartoonBtn(body, "双令齐发!", new Vector2(360, 102), new Vector2(M.DecreeRerolled ? 0 : 206, -525), Ui.BtnRed, () =>
+                    {
+                        AdStub.Show("双令齐发", () =>
+                        {
+                            var d0 = DecreeDef.Get(offers[0]);
+                            var d1 = DecreeDef.Get(offers[1]);
+                            if (M.PickTwoDecrees(0, 1))
+                            {
+                                Sfx.Play(Snd.Hero, 0.9f, 1.15f);
+                                if (_decreeLayer) Destroy(_decreeLayer.gameObject);
+                                _decreeLayer = null;
+                                View.Paused = false;
+                                Save.NoteDecreePicked();
+                                Analytics.DecreePick(d0.Name + "+" + d1.Name, true);
+                                Banner("双令齐发！", $"{d0.Name} + {d1.Name} 同步生效！", Pal.GoldBright, 1.3f);
+                            }
+                        });
+                    }, 38, "ui_video");
+                    AdStub.Badge(both, new Vector2(160, 48), "双令齐发");
+                }
+            }
+            FillChoices();
+            layer.SetAsLastSibling();
+            Tween.Pop(card, 0.28f);
+        }
+
+        /// <summary>第一回新手防劝退软保护：宋江危急（≤2心）时鲁提辖自动震退一次并赠炊饼与代笔，稳住首关通过率。</summary>
+        void UpdateL1SafetyNet()
+        {
+            if (_l1SafetyUsed || Autoplay || M.Over || M.Hold || View.Paused) return;
+            var ch = M.Chapter;
+            if (ch.Index != 0 || ch.IsDaily || ch.IsEndless || ch.IsBio || ch.IsCampaign) return;
+            var p = M.Player;
+            if (p.Hp > 2 || p.Hp <= 0 || p.Enemies.Count == 0) return;
+
+            _l1SafetyUsed = true;
+            foreach (var e in p.Enemies)
+            {
+                if (e.Dead) continue;
+                e.Progress = Mathf.Max(Tuning.SpawnCover + 0.1f, e.Progress - 2.6f);
+                e.Pos = p.Board.PosAt(e.Progress);
+                e.StunT = Mathf.Max(e.StunT, 2.0f);
+                e.Hp = Mathf.Max(1f, e.Hp * 0.55f);
+            }
+            p.ShieldT = Mathf.Max(p.ShieldT, 4.5f);
+            p.Buns += 16;
+            if (p.Items.Pen <= 0) p.Items.Pen = 1;
+            p.PenCd = 0f;
+            Sfx.Play(Snd.Hero, 0.9f, 1.05f);
+            View.Shake(0.45f);
+            Banner("鲁提辖路见不平！", "禅杖震退官兵！赠炊饼+16与萧让代笔，快聚义凑将反击！", Pal.GoldBright, 1.45f);
+        }
+
+        /// <summary>卡字救急·精准提示「缺『X』? 补出YY」：孤字等待满 6 秒或已聚义≥5 次时侧边轻浮提示看视频请萧让代笔（每局最多 2 次，冷却 35s）。</summary>
+        void UpdatePenRescueOffer()
+        {
+            if (Autoplay || _tutorialRun || _penRescueCount >= 2 || Time.unscaledTime < _penRescueCd || _decreeLayer != null || M.Hold || View.Paused)
+            {
+                if (_penRescueBtn) _penRescueBtn.gameObject.SetActive(false);
+                return;
+            }
+            var p = M.Player;
+            char missingChar = '\0';
+            string heroName = null;
+            bool hasOrphan = p.Recruits >= 3 && p.Items.Pen <= 0 && FindBestOrphanHero(p, out missingChar, out heroName);
+            if (!hasOrphan)
+            {
+                _orphanSince = -1f;
+                if (_penRescueBtn) _penRescueBtn.gameObject.SetActive(false);
+                return;
+            }
+            if (_orphanSince < 0f) _orphanSince = Time.unscaledTime;
+            bool ready = p.Recruits >= 5 || (Time.unscaledTime - _orphanSince >= 6f);
+            if (!ready)
+            {
+                if (_penRescueBtn) _penRescueBtn.gameObject.SetActive(false);
+                return;
+            }
+            string btnLabel = string.IsNullOrEmpty(heroName) ? "缺字?\n请代笔" : $"缺「{missingChar}」?\n补出{heroName}";
+            if (_penRescueBtn == null)
+            {
+                _penRescueBtn = Ui.CartoonBtn(_overlay, btnLabel, new Vector2(182, 106), Vector2.zero, Ui.BtnOrange, () =>
+                {
+                    View.Paused = true;
+                    string snapHero = _penLastTarget;
+                    AdStub.Show("萧让救急", () =>
+                    {
+                        View.Paused = false;
+                        _penRescueCount++;
+                        _penRescueCd = Time.unscaledTime + 35f;
+                        _orphanSince = -1f;
+                        M.Player.Items.Pen++;
+                        M.Player.PenCd = 0f;
+                        if (_penRescueBtn) _penRescueBtn.gameObject.SetActive(false);
+                        Sfx.Play(Snd.Hero, 0.85f, 1.1f);
+                        string tip = string.IsNullOrEmpty(snapHero)
+                            ? "已得「萧让代笔×1」，拖到单字或小兵上即可凑将！"
+                            : $"已得「萧让代笔×1」，拖到单字上立刻补出「{snapHero}」！";
+                        Banner("萧让挥毫救急！", tip, Pal.GoldBright, 1.3f);
+                    }, () => { View.Paused = false; });
+                }, 24, "ui_video");
+                Ui.Anchor(_penRescueBtn, 1f, 0.42f);
+                _penRescueBtn.anchoredPosition = new Vector2(-102, 0);
+                _penRescueText = _penRescueBtn.Find("body/text")?.GetComponent<Text>();
+                if (_penRescueText)
+                {
+                    _penRescueText.lineSpacing = 0.92f;
+                    _penRescueText.resizeTextForBestFit = true;
+                    _penRescueText.resizeTextMinSize = 18;
+                    _penRescueText.resizeTextMaxSize = 24;
+                }
+            }
+            _penLastTarget = heroName ?? "";
+            if (_penRescueText && _penRescueText.text != btnLabel) _penRescueText.text = btnLabel;
+            if (!_penRescueBtn.gameObject.activeSelf) _penRescueBtn.gameObject.SetActive(true);
+        }
+
+        /// <summary>识别棋盘/营寨上「只差最后一字即可成将」的孤字好汉，优先推荐本回克星或 2 字名将。</summary>
+        static bool FindBestOrphanHero(Side p, out char missingChar, out string heroName)
+        {
+            missingChar = '\0';
+            heroName = "";
+            var orphanChars = new HashSet<char>();
+            for (int i = 0; i < p.Camp.Length; i++)
+                if (p.Camp[i] != null && p.Camp[i].Type == PieceType.HeroChar) orphanChars.Add(p.Camp[i].Char);
+            for (int c = 0; c < Board.Cols; c++)
+                for (int r = 0; r < Board.Rows; r++)
+                {
+                    var piece = p.Board.Pieces[c, r];
+                    if (piece == null || piece.Type != PieceType.HeroChar) continue;
+                    bool paired = false;
+                    foreach (var h in p.Heroes)
+                        foreach (var cell in h.Cells)
+                            if (cell.c == c && cell.r == r) { paired = true; break; }
+                    if (!paired) orphanChars.Add(piece.Char);
+                }
+            if (orphanChars.Count == 0) return false;
+
+            int bestScore = -1;
+            foreach (var hd in p.Pool)
+            {
+                if (hd == null || string.IsNullOrEmpty(hd.Name) || hd.Name.Length < 2) continue;
+                int matched = 0;
+                char miss = '\0';
+                for (int k = 0; k < hd.Name.Length; k++)
+                {
+                    if (orphanChars.Contains(hd.Name[k])) matched++;
+                    else miss = hd.Name[k];
+                }
+                if (matched == 0 || miss == '\0') continue;
+                int score = (hd.Name.Length - matched == 1 ? 100 : 20) + (p.M.Chapter.Boss != null && hd.Id == p.M.Chapter.Boss.Nemesis ? 50 : 0);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    missingChar = miss;
+                    heroName = hd.Name;
+                }
+            }
+            return true;
         }
 
         void HeroBanner(HeroDef d, bool fresh)
@@ -1019,15 +1338,19 @@ namespace Rescue
             var card = Ui.WoodPanel(Ui.Fit(layer, 1200), new Vector2(840, 920), new Vector2(0, 80), Pal.Hex("8C6B4E"), Pal.Hex("F3E6C6"));
             Ui.Title(card, "暂停", new Vector2(0, 450), 90);
             var gear = Ui.Icon(card, "ui_gear", 96, new Vector2(330, 370));
-            var gearState = Ui.Label(card, Sfx.On ? "声音开" : "声音关", 26, Pal.InkSoft, new Vector2(330, 305), new Vector2(160, 40));
+            bool audioOn = Sfx.On || Sfx.Music;
+            var gearState = Ui.Label(card, audioOn ? "声音开" : "声音关", 26, Pal.InkSoft, new Vector2(330, 305), new Vector2(160, 40));
             gearState.fontStyle = FontStyle.Bold;
             Ui.Tap(gear, () =>
             {
-                Sfx.On = !Sfx.On;
-                Save.D.sfx = Sfx.On;
+                bool next = !(Sfx.On || Sfx.Music);
+                Sfx.On = next;
+                Sfx.Music = next;
+                Save.D.sfx = next;
+                Save.D.bgmMuted = !next;
                 Save.Write();
                 if (Sfx.On) Sfx.Play(Snd.Tap);
-                gearState.text = Sfx.On ? "声音开" : "声音关";
+                gearState.text = next ? "声音开" : "声音关";
             });
 
             string mine = ItemSummary(M.Player.Items);
@@ -1035,7 +1358,7 @@ namespace Rescue
             string yours = mine.Length > 0 ? "你身上的：" + mine : "无";
             if (worn.Length > 0) yours = (mine.Length > 0 ? yours + "\n" : "") + "兵器架：" + worn;
             int winCoins = M.Chapter.IsDaily ? ResultPanel.DailyWinCoins : ResultPanel.WinCoins(M.Chapter);
-            SpoilBox(card, new Vector2(0, 205), "对手战利品：", yours);
+            SpoilBox(card, new Vector2(0, 205), "本局随身军资：", yours);
             string spoilText = M.Chapter.IsDaily && !Save.DailyWonToday
                 ? $"今日首胜 铜钱 ×{winCoins}　必掉一件兵器"
                 : M.Chapter.IsBio
@@ -1055,7 +1378,7 @@ namespace Rescue
             }, 54);
             Ui.Label(card, "投降没有战利品", 28, Pal.InkSoft, new Vector2(-190, -330), new Vector2(340, 44));
             Ui.CartoonBtn(card, "死战不休", new Vector2(340, 120), new Vector2(190, -240), Ui.BtnRed, () => { View.Paused = false; Destroy(layer.gameObject); }, 54);
-            Ui.Label(card, "胜利者拿走所有战利品", 28, Pal.InkSoft, new Vector2(190, -330), new Vector2(360, 44));
+            Ui.Label(card, "守住宋江即赢本回铜钱与兵器", 28, Pal.InkSoft, new Vector2(190, -330), new Vector2(360, 44));
             Tween.Pop(card, 0.25f);
         }
 
@@ -1105,7 +1428,7 @@ namespace Rescue
             else Sfx.PlayDefeat();
             var r = new BattleResult
             {
-                Chapter = M.Chapter.Index, Round = M.Chapter.Round, Pool = M.Chapter.Pool, Win = win, Quit = quit, Wave = M.Wave, Kills = M.Player.Kills, Rains = M.Player.Rains,
+                Chapter = M.Chapter.Index, Round = M.Chapter.Round, TiangangTrial = M.Chapter.TiangangTrial, Pool = M.Chapter.Pool, Win = win, Quit = quit, Wave = M.Wave, Kills = M.Player.Kills, Rains = M.Player.Rains,
                 GmDrop = _gmDrop, Daily = M.Chapter.IsDaily, BioIndex = M.Chapter.BioIndex, CampaignIndex = M.Chapter.CampaignIndex,
             };
             foreach (var id in M.Player.FormedEver)

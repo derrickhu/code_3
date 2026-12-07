@@ -26,10 +26,12 @@ async function handleLogin(req) {
   }
 
   let platformUid = '';
+  let unionId = '';
   let sessionKey = '';
   if (platform === 'wx') {
     const wx = await wxCode2Openid(body.code);
     platformUid = wx.openid;
+    unionId = wx.unionid || '';
     sessionKey = wx.sessionKey;
   } else if (platform === 'dy') {
     platformUid = await ttCode2Openid(body.code);
@@ -63,6 +65,8 @@ async function handleLogin(req) {
   return {
     token,
     userId,
+    openId: platformUid,
+    unionId,
     platform,
     gameKey,
     expiresAt: (now + ttlSec) * 1000,
@@ -105,7 +109,7 @@ async function wxCode2Openid(code) {
   if (!data || !data.openid) {
     throw httpError(401, 'WX_LOGIN_FAIL', `wx code2session 失败: ${JSON.stringify(data || {})}`);
   }
-  return { openid: data.openid, sessionKey: data.session_key || '' };
+  return { openid: data.openid, unionid: data.unionid || '', sessionKey: data.session_key || '' };
 }
 
 async function ttCode2Openid(code) {

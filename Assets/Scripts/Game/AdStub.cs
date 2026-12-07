@@ -97,15 +97,16 @@ namespace Rescue
                 });
         }
 
-        /// <summary>等广告拉起来。太久没出来、或人已经回来却没收到关闭，都把遮罩拆掉。</summary>
+        /// <summary>等广告拉起来。1.5s 允许用户取消，3.5s 仍无回调再兜底单次 Load()（避免 4G 弱网 1.2s 误触双加载拉低曝光率）。</summary>
         sealed class AdWait : MonoBehaviour
         {
             public Action OnGiveUp;
             public bool UserCancel;
             float _t;
             bool _hinted;
+            bool _fallbackLoaded;
 
-            public bool CanCancel => _t >= 1.2f && !WxAd.DidShow;
+            public bool CanCancel => _t >= 1.5f && !WxAd.DidShow;
 
             void Update()
             {
@@ -116,7 +117,12 @@ namespace Rescue
                     _hinted = true;
                     Ui.Label(transform, "广告还没出来，点这里取消", 34, Color.white, new Vector2(0, -50), new Vector2(800, 60));
                 }
-                if (!WxAd.DidShow && _t >= 8f)
+                if (!_fallbackLoaded && !WxAd.DidShow && _t >= 3.5f)
+                {
+                    _fallbackLoaded = true;
+                    WxAd.EnsureLoadIfIdle();
+                }
+                if (!WxAd.DidShow && _t >= 9f)
                 {
                     enabled = false;
                     OnGiveUp?.Invoke();

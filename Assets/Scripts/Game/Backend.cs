@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Reflection;
 using System.Text;
+using Gp.PublishSdk;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -26,6 +27,8 @@ namespace Rescue
     {
         public string token;
         public string userId;
+        public string openId;
+        public string unionId;
         public string platform;
         public long expiresAt;
         public bool exists;
@@ -57,6 +60,7 @@ namespace Rescue
         public int schemaVersion;
         public long updatedAt;
         public long baseRemoteUpdatedAt;
+        public bool force;
         public string clientFingerprint;
         public CloudPayload payload;
     }
@@ -77,29 +81,49 @@ namespace Rescue
         {
             public string token;
             public string userId;
+            public string openId;
+            public string unionId;
             public string platform;
             public long expiresAt;
         }
 
         static StoredToken _tok;
+        static bool _identitySynced;
 
         public static string UserId => _tok != null ? _tok.userId : "";
+        public static string OpenId => _tok != null && !string.IsNullOrEmpty(_tok.openId) ? _tok.openId : StripPrefix(UserId);
+        public static string UnionId => _tok != null ? (_tok.unionId ?? "") : "";
 
         static bool UseWx => !Application.isEditor && WxType() != null;
         static string PlatformCode => UseWx ? "wx" : "anon";
 
         public static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        public static IEnumerator EnsureToken(Action<string> done)
+        public static IEnumerator EnsureToken(Action<string> done, bool forceRefresh = false)
         {
+            PublishBridge.Init();
             long now = NowMs();
-            if (_tok != null && _tok.expiresAt - now > 60000L) { done(null); yield break; }
-            StoredToken cached = LoadToken();
-            if (cached != null && cached.expiresAt - now > 60000L)
+            if (!forceRefresh && _tok != null && _tok.expiresAt - now > 60000L)
             {
-                _tok = cached;
+                if (!_identitySynced)
+                {
+                    _identitySynced = true;
+                    PublishBridge.SyncIdentity(_tok.userId, _tok.platform, OpenId, UnionId, _tok.token, _tok.expiresAt, "cache");
+                }
                 done(null);
                 yield break;
+            }
+            if (!forceRefresh)
+            {
+                StoredToken cached = LoadToken();
+                if (cached != null && cached.expiresAt - now > 60000L)
+                {
+                    _tok = cached;
+                    _identitySynced = true;
+                    PublishBridge.SyncIdentity(_tok.userId, _tok.platform, OpenId, UnionId, _tok.token, _tok.expiresAt, "cache");
+                    done(null);
+                    yield break;
+                }
             }
 
             var body = new LoginBody { platform = PlatformCode };
@@ -127,16 +151,22 @@ namespace Rescue
                 done(Describe(status, reply));
                 yield break;
             }
+            string uid = reply.data.userId ?? "";
+            string oid = !string.IsNullOrEmpty(reply.data.openId) ? reply.data.openId : StripPrefix(uid);
+            string unid = reply.data.unionId ?? "";
             _tok = new StoredToken
             {
                 token = reply.data.token,
-                userId = reply.data.userId ?? "",
+                userId = uid,
+                openId = oid,
+                unionId = unid,
                 platform = string.IsNullOrEmpty(reply.data.platform) ? body.platform : reply.data.platform,
                 expiresAt = reply.data.expiresAt
             };
+            _identitySynced = true;
             PlayerPrefs.SetString(CloudConfig.TokenKey, JsonUtility.ToJson(_tok));
             PlayerPrefs.Save();
-            Debug.Log("[Backend] login ok userId=" + _tok.userId);
+            PublishBridge.SyncIdentity(_tok.userId, _tok.platform, _tok.openId, _tok.unionId, _tok.token, _tok.expiresAt, forceRefresh ? "refresh" : "login");
             done(null);
         }
 
@@ -183,7 +213,16 @@ namespace Rescue
         public static void ClearToken()
         {
             _tok = null;
+            _identitySynced = false;
             PlayerPrefs.DeleteKey(CloudConfig.TokenKey);
+            PublishAuthClient.ClearSession();
+        }
+
+        static string StripPrefix(string userId)
+        {
+            if (string.IsNullOrEmpty(userId)) return "";
+            int idx = userId.IndexOf(':');
+            return idx >= 0 && idx + 1 < userId.Length ? userId.Substring(idx + 1) : userId;
         }
 
         public static bool HookHide(Action hide)

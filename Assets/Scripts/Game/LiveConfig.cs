@@ -30,6 +30,7 @@ namespace Rescue
             public string adUnitId;
             public AdCapRow[] adCaps;
             public string region;
+            public string[] subscribeTmplIds;
         }
 
         [Serializable]
@@ -88,6 +89,8 @@ namespace Rescue
         static readonly Dictionary<string, int> DefaultCaps = new Dictionary<string, int>
         {
             { "stamina", 8 }, { "double_coin", 10 }, { "keep_star", 5 }, { "free_item", 6 },
+            { "decree_reroll", 8 }, { "decree_both", 6 }, { "pen_rescue", 6 }, { "offline_double", 6 },
+            { "seven_day_bonus", 7 }, { "battle_pass", 15 }, { "forge_reroll", 5 },
         };
 
         static LiveConfig _it;
@@ -104,6 +107,7 @@ namespace Rescue
         public static string AdUnitId => Data.adUnitId ?? "";
         public static string NoticeTitle => string.IsNullOrEmpty(Data.noticeTitle) ? "公告" : Data.noticeTitle;
         public static string Notice => Data.notice ?? "";
+        public static string[] SubscribeTmplIds => Data.subscribeTmplIds;
 
         static LiveData Data
         {

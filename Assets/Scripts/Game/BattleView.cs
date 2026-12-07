@@ -66,18 +66,26 @@ namespace Rescue
         bool HeavyFxLoad => M != null && (M.Wave >= 16 || _fx.Count >= 125);
         readonly SpriteRenderer[] _campSlots = new SpriteRenderer[Tuning.CampSlots];
 
-        SpriteRenderer _recruitBtn, _recruitFill, _pauseBtn, _mengBtn, _shuBtn, _baoziBtn, _fuBtn, _trapBtn, _penBtn, _rescueBtn;
+        SpriteRenderer _recruitBtn, _recruitFill, _pauseBtn, _mengBtn, _shuBtn, _baoziBtn, _fuBtn, _trapBtn, _penBtn, _jieLiangBtn, _warDrumBtn, _rescueBtn;
+        SpriteRenderer _recruitRimSr;
         Transform _recruitRim, _recruitBun;
+        Transform _intelRoot, _speedRoot, _recipeRoot;
+        SpriteRenderer _intelBg, _speedBg, _recipeBg;
+        TextMesh _intelText, _speedText, _recipeText;
+        int _lastRecipeHash = int.MinValue;
+        float _rivalSayT;
         bool _recruitDown, _pauseDown, _shovelDown, _rescueDown;
         int _passiveDown = -1;
         Vector3 _pauseRest = Vector3.one, _shovelRest = Vector3.one;
-        readonly CooldownRing[] _itemCd = new CooldownRing[6];
-        readonly TextMesh[] _itemCdText = new TextMesh[6];
-        readonly bool[] _itemCooling = new bool[6];
-        readonly float[] _itemFlash = new bool[6].Length > 0 ? new float[6] : null;
+        readonly CooldownRing[] _itemCd = new CooldownRing[8];
+        readonly TextMesh[] _itemCdText = new TextMesh[8];
+        readonly bool[] _itemCooling = new bool[8];
+        readonly float[] _itemFlash = new float[8];
         readonly List<SpriteRenderer> _passiveBtns = new List<SpriteRenderer>();
         readonly List<ShopItem> _passiveItems = new List<ShopItem>();
-        TextMesh _recruitCost, _recruitLabel, _bunsText, _waveText, _midText, _mengText, _shuText, _baoziText, _fuText, _trapText, _penText, _titleText;
+        TextMesh _recruitCost, _recruitLabel, _bunsText, _waveText, _midText, _mengText, _shuText, _baoziText, _fuText, _trapText, _penText, _jieLiangText, _warDrumText, _titleText;
+        string _wallAlert;
+        float _wallAlertT;
         Transform _shovelRoot;
         float _shovelSlide;
         bool _shovelForce;
@@ -268,6 +276,8 @@ namespace Rescue
             if (_midInk != null) _midInk.transform.localPosition = new Vector2(0f, y);
             if (_midPaper != null) _midPaper.transform.localPosition = new Vector2(0f, y);
             _midText.transform.localPosition = new Vector2(0f, y);
+            if (_intelRoot != null) _intelRoot.localPosition = new Vector2(-2.95f, y);
+            if (_speedRoot != null) _speedRoot.localPosition = new Vector2(2.95f, y);
         }
 
         void BuildBoard(int side)
@@ -463,7 +473,8 @@ namespace Rescue
         void BuildHud()
         {
             Gfx.Sprite(_low, Art.Rounded, Pal.Shadow, new Vector2(0.2f, ButtonY - 0.09f), new Vector2(RecruitW, RecruitH), 48);
-            _recruitRim = Gfx.Sprite(_low, Art.Rounded, Pal.Ink, new Vector2(0.2f, ButtonY), new Vector2(RecruitW + 0.16f, RecruitH + 0.16f), 49, "recruitRim").transform;
+            _recruitRimSr = Gfx.Sprite(_low, Art.Rounded, Pal.Ink, new Vector2(0.2f, ButtonY), new Vector2(RecruitW + 0.16f, RecruitH + 0.16f), 49, "recruitRim");
+            _recruitRim = _recruitRimSr.transform;
             _recruitBtn = Gfx.Sprite(_low, Art.Rounded, Pal.Hex("3A342C"), new Vector2(0.2f, ButtonY), new Vector2(RecruitW, RecruitH), 50, "recruit");
             _recruitFill = Gfx.Sprite(_low, Art.Progress, Pal.Hex("C4894A"), new Vector2(0.2f, ButtonY), new Vector2(RecruitW, RecruitH), 51, "recruitFill");
             _recruitFill.enabled = false;
@@ -477,21 +488,157 @@ namespace Rescue
             _fuBtn = ItemButton(3, ItemSlot(3), "it_fu", "攻速符", Pal.Hex("C9A6EE"), out _fuText);
             _trapBtn = ItemButton(4, ItemSlot(3), "it_trap", "陷阱", Pal.Hex("C5E08A"), out _trapText);
             _penBtn = ItemButton(5, ItemSlot(3), "wp_fan", "代笔", Pal.Hex("C9A6EE"), out _penText);
+            _jieLiangBtn = ItemButton(6, ItemSlot(3), "ui_hongbao", "借粮", Pal.Hex("A4D8F2"), out _jieLiangText);
+            _warDrumBtn = ItemButton(7, ItemSlot(3), "ui_swords", "擂鼓", Pal.Hex("C9A6EE"), out _warDrumText);
             BuildPassives();
 
-            _pauseBtn = Gfx.Sprite(_root, Art.Img("ui_pause"), Color.white, new Vector2(-3.5f, TopY), new Vector2(0.8f, 0.8f), 50, "pause");
+            _pauseBtn = Gfx.Sprite(_root, Art.Img("ui_pause"), Color.white, new Vector2(-3.55f, TopY), new Vector2(0.74f, 0.74f), 50, "pause");
 
-            Gfx.Sprite(_root, Art.Rounded, Pal.Ink.A(0.85f), new Vector2(-2.1f, TopY), new Vector2(1.7f, 0.64f), 49);
-            _bunIcon = Gfx.Sprite(_root, Art.Img("bun"), Color.white, new Vector2(-2.75f, TopY), Vector2.one * 0.54f, 51, "bun").transform;
-            _bunsText = Gfx.Text(_root, "0", Fonts.Kai, 0.4f, Pal.Paper, new Vector2(-1.9f, TopY), 52);
+            Gfx.Sprite(_root, Art.Rounded, Pal.Ink.A(0.85f), new Vector2(-2.30f, TopY), new Vector2(1.50f, 0.60f), 49);
+            _bunIcon = Gfx.Sprite(_root, Art.Img("bun"), Color.white, new Vector2(-2.82f, TopY), Vector2.one * 0.50f, 51, "bun").transform;
+            _bunsText = Gfx.Text(_root, "0", Fonts.Kai, 0.38f, Pal.Paper, new Vector2(-2.06f, TopY), 52);
 
-            // 右上角留给微信胶囊，对手名并进波次那一行。
-            _titleText = Gfx.Text(_root, M.Chapter.Name, Fonts.Brush, 0.48f, Pal.Ink, new Vector2(0.15f, TopY + 0.10f), 52);
-            _waveText = Gfx.Text(_root, "", Fonts.Kai, 0.27f, Pal.InkSoft, new Vector2(0.15f, TopY - 0.18f), 52);
+            // 右上角留给微信胶囊，标题与波次上下拉开间距杜绝重叠。
+            _titleText = Gfx.Text(_root, M.Chapter.Name, Fonts.Brush, 0.36f, Pal.Ink, new Vector2(-0.12f, TopY + 0.17f), 52);
+            _waveText = Gfx.Text(_root, "", Fonts.Kai, 0.21f, Pal.InkSoft, new Vector2(-0.12f, TopY - 0.17f), 52);
 
             _midInk = Gfx.Sprite(_root, Art.Rounded, Pal.Ink.A(0.85f), new Vector2(0, WallY), new Vector2(3.3f, 0.34f), 11);
             _midPaper = Gfx.Sprite(_root, Art.Rounded, Pal.Paper, new Vector2(0, WallY), new Vector2(3.2f, 0.28f), 12);
             _midText = Gfx.Text(_root, "", Fonts.Kai, 0.26f, Pal.Ink, new Vector2(0, WallY), 13);
+
+            // 城墙左右两侧：左「军情」入口，右「1×/1.5×/2×」倍速切换（避开右上角微信胶囊且拇指顺手）
+            _intelRoot = new GameObject("intelBtn").transform;
+            _intelRoot.SetParent(_root, false);
+            _intelRoot.localPosition = new Vector2(-2.95f, WallY);
+            Gfx.Sprite(_intelRoot, Art.Rounded, Pal.Ink.A(0.9f), Vector2.zero, new Vector2(1.36f, 0.40f), 49);
+            _intelBg = Gfx.Sprite(_intelRoot, Art.Rounded, Pal.Hex("F2E3BE"), Vector2.zero, new Vector2(1.28f, 0.33f), 50);
+            _intelText = Gfx.Text(_intelRoot, "军情密报", Fonts.Kai, 0.21f, Pal.RedDeep, Vector2.zero, 51);
+
+            _speedRoot = new GameObject("speedBtn").transform;
+            _speedRoot.SetParent(_root, false);
+            _speedRoot.localPosition = new Vector2(2.95f, WallY);
+            Gfx.Sprite(_speedRoot, Art.Rounded, Pal.Ink.A(0.9f), Vector2.zero, new Vector2(1.36f, 0.40f), 49);
+            _speedBg = Gfx.Sprite(_speedRoot, Art.Rounded, Pal.Hex("3E352B"), Vector2.zero, new Vector2(1.28f, 0.33f), 50);
+            _speedText = Gfx.Text(_speedRoot, "1× 速", Fonts.Kai, 0.22f, Pal.Paper, Vector2.zero, 51);
+            ApplySavedSpeed();
+
+            // 聚义按钮右侧：常驻「本回名谱」拼字速查条（实时高亮已持金字与缺字、标注★克星）
+            _recipeRoot = new GameObject("recipeBar").transform;
+            _recipeRoot.SetParent(_low, false);
+            _recipeRoot.localPosition = new Vector2(2.82f, ButtonY);
+            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Shadow, new Vector2(0.03f, -0.06f), new Vector2(2.16f, 1.04f), 48);
+            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Ink.A(0.88f), Vector2.zero, new Vector2(2.16f, 1.04f), 49);
+            _recipeBg = Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("F4E7C7"), Vector2.zero, new Vector2(2.06f, 0.94f), 50);
+            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("9E2B20"), new Vector2(0f, 0.36f), new Vector2(1.26f, 0.24f), 51);
+            Gfx.Text(_recipeRoot, "本回名谱", Fonts.Kai, 0.16f, Pal.Paper, new Vector2(0f, 0.36f), 52);
+            _recipeText = Gfx.Text(_recipeRoot, "", Fonts.Kai, 0.19f, Pal.Ink, new Vector2(0f, -0.09f), 52);
+            _recipeText.richText = true;
+            _recipeText.lineSpacing = 1.08f;
+        }
+
+        static readonly float[] SpeedSteps = { 1f, 1.5f, 2f };
+        int _speedIdx;
+
+        void ApplySavedSpeed()
+        {
+            if (Save.D != null) _speedIdx = Mathf.Clamp(Save.D.battleSpeed, 0, SpeedSteps.Length - 1);
+            Speed = SpeedSteps[_speedIdx];
+            SyncSpeedLabel();
+        }
+
+        public void CycleSpeed()
+        {
+            _speedIdx = (_speedIdx + 1) % SpeedSteps.Length;
+            Speed = SpeedSteps[_speedIdx];
+            if (Save.D != null)
+            {
+                Save.D.battleSpeed = _speedIdx;
+                Save.Remember();
+            }
+            Analytics.BattleSpeed(Speed);
+            SyncSpeedLabel();
+            if (_speedRoot != null) Tween.Punch(_speedRoot, 0.16f);
+        }
+
+        void SyncSpeedLabel()
+        {
+            if (_speedText == null || _speedBg == null) return;
+            _speedText.text = _speedIdx == 0 ? "1× 原速" : _speedIdx == 1 ? "1.5× 快" : "2× 疾行";
+            _speedBg.color = _speedIdx == 0 ? Pal.Hex("3E352B") : _speedIdx == 1 ? Pal.Hex("B5651D") : Pal.Hex("B83227");
+            _speedText.color = _speedIdx == 2 ? Pal.GoldBright : Pal.Paper;
+        }
+
+        void SyncRecipeStrip()
+        {
+            if (_recipeText == null || M == null) return;
+            var p = M.Player;
+            int hash = 17;
+            for (int i = 0; i < p.Camp.Length; i++)
+            {
+                var q = p.Camp[i];
+                if (q != null && q.Type == PieceType.HeroChar) hash = hash * 31 + q.Char;
+            }
+            for (int c = 0; c < Board.Cols; c++)
+                for (int r = 0; r < Board.Rows; r++)
+                {
+                    var q = p.Board.Pieces[c, r];
+                    if (q != null && q.Type == PieceType.HeroChar) hash = hash * 31 + q.Char + (p.HeroAt(c, r) != null ? 1024 : 0);
+                }
+            hash = hash * 31 + p.Heroes.Count;
+            if (hash == _lastRecipeHash) return;
+            _lastRecipeHash = hash;
+
+            var held = new HashSet<char>();
+            for (int i = 0; i < p.Camp.Length; i++)
+            {
+                var q = p.Camp[i];
+                if (q != null && q.Type == PieceType.HeroChar) held.Add(q.Char);
+            }
+            for (int c = 0; c < Board.Cols; c++)
+                for (int r = 0; r < Board.Rows; r++)
+                {
+                    var q = p.Board.Pieces[c, r];
+                    if (q != null && q.Type == PieceType.HeroChar && p.HeroAt(c, r) == null) held.Add(q.Char);
+                }
+            var formed = new HashSet<HeroId>();
+            foreach (var h in p.Heroes) formed.Add(h.Def.Id);
+
+            var visible = new List<HeroDef>();
+            foreach (var h in p.Pool) if (!h.Hidden) visible.Add(h);
+            var nem = M.Chapter.Boss != null ? M.Chapter.Boss.Nemesis : (HeroId)(-1);
+
+            var sb = new System.Text.StringBuilder();
+            bool anyNear = false;
+            int perRow = visible.Count <= 4 ? 2 : 3;
+            for (int i = 0; i < visible.Count && i < 6; i++)
+            {
+                if (i > 0) sb.Append(i % perRow == 0 ? '\n' : ' ');
+                var d = visible[i];
+                bool isNem = d.Id == nem;
+                if (formed.Contains(d.Id))
+                {
+                    sb.Append("<color=#2E6F40>✓").Append(d.Name).Append("</color>");
+                    continue;
+                }
+                int have = 0;
+                for (int k = 0; k < d.Name.Length; k++) if (held.Contains(d.Name[k])) have++;
+                bool near = have > 0 && have == d.Name.Length - 1;
+                if (near) anyNear = true;
+                if (isNem) sb.Append("<color=#C0392B>★</color>");
+                for (int k = 0; k < d.Name.Length; k++)
+                {
+                    char ch = d.Name[k];
+                    if (held.Contains(ch))
+                        sb.Append("<color=#C87A12><b>").Append(ch).Append("</b></color>");
+                    else if (near)
+                        sb.Append("<color=#C0392B>").Append(ch).Append("</color>");
+                    else
+                        sb.Append("<color=#6A5A46>").Append(ch).Append("</color>");
+                }
+            }
+            _recipeText.text = sb.ToString();
+            Gfx.SetHeight(_recipeText, visible.Count > 4 ? 0.165f : 0.195f);
+            if (_recipeBg != null) _recipeBg.color = anyNear ? Pal.Hex("FFF0BE") : Pal.Hex("F4E7C7");
         }
 
         /// <summary>圆形道具钮：稀有度色圆底 + 图标 + 右上角红色数量角标 + 底部名字条，外圈金环。</summary>
@@ -613,18 +760,25 @@ namespace Rescue
             bool dragging = _drag != null && _dragMoved;
             bool over = dragging && OverRecruit(DragAim(PointerWorld()));
             bool can = p.CanPay && !dragging;
-            float ratio = p.RecruitCost <= 0 ? 0f : Mathf.Clamp01(p.Buns / (float)p.RecruitCost);
+            bool half = p.RainDiscountT > 0.05f && !over;
+            int costNow = p.EffectiveRecruitCost;
+            float ratio = costNow <= 0 ? 0f : Mathf.Clamp01(p.Buns / (float)costNow);
             if (ratio < _recruitShown - 0.02f) _recruitShown = ratio;
             else _recruitShown = Mathf.MoveTowards(_recruitShown, ratio, Time.deltaTime * 2.4f);
             bool full = _recruitShown >= 0.999f && ratio >= 0.999f;
             if (full && !_recruitWasFull) _recruitFlash = 1f;
             _recruitWasFull = full;
             _recruitFlash = Mathf.Max(0f, _recruitFlash - Time.deltaTime * 2.2f);
-            float pulse = can ? 1f + Mathf.Sin(Time.time * 6f) * 0.025f : over ? 1.08f : 1f;
+            float pulse = half ? 1.04f + Mathf.Sin(Time.time * 10f) * 0.045f : can ? 1f + Mathf.Sin(Time.time * 6f) * 0.025f : over ? 1.08f : 1f;
             float sink = _recruitDown ? -0.06f : 0f;
             float squash = _recruitDown ? 0.94f : 1f;
             _recruitBtn.transform.localPosition = new Vector2(0.2f, ButtonY + sink);
             _recruitRim.localPosition = new Vector2(0.2f, ButtonY + sink);
+            if (_recruitRimSr != null)
+            {
+                _recruitRimSr.size = new Vector2(RecruitW + 0.16f, RecruitH + 0.16f) * pulse * squash;
+                _recruitRimSr.color = half ? Color.Lerp(Pal.GoldBright, Pal.Red, 0.35f + 0.35f * Mathf.Sin(Time.time * 9f)) : Pal.Ink;
+            }
             _recruitLabel.transform.localPosition = new Vector2(0.2f, ButtonY + 0.14f + sink);
             _recruitCost.transform.localPosition = new Vector2(0.32f, ButtonY - 0.27f + sink);
             _recruitBun.localPosition = new Vector2(-0.06f, ButtonY - 0.27f + sink);
@@ -641,14 +795,16 @@ namespace Rescue
                 float left = 0.2f - RecruitW * pulse * squash * 0.5f;
                 _recruitFill.size = new Vector2(w, h);
                 _recruitFill.transform.localPosition = new Vector2(left + w * 0.5f, ButtonY + sink);
-                var body = Pal.Hex("8A5649");
-                var ready = Pal.Hex("BD6247");
-                var hot = Pal.Hex("E88862");
-                float breathe = can ? 0.5f + 0.5f * Mathf.Sin(Time.time * 4.5f) : 0f;
+                var body = half ? Pal.Hex("B8791E") : Pal.Hex("8A5649");
+                var ready = half ? Pal.Hex("D68910") : Pal.Hex("BD6247");
+                var hot = half ? Pal.Hex("FFD54F") : Pal.Hex("E88862");
+                float breathe = can ? 0.5f + 0.5f * Mathf.Sin(Time.time * (half ? 9f : 4.5f)) : 0f;
                 _recruitFill.color = full ? Color.Lerp(ready, hot, Mathf.Max(_recruitFlash, breathe)) : body;
             }
-            _recruitLabel.text = over ? "遣散" : "聚  义";
-            _recruitCost.text = over ? "+" + Side.DismissRefund(_drag.Piece) : p.RecruitCost.ToString();
+            _recruitLabel.text = over ? "遣散" : half ? "半价聚义" : "聚  义";
+            _recruitLabel.color = half ? Pal.Hex("FFF4B8") : Pal.Paper;
+            _recruitCost.text = over ? "+" + Side.DismissRefund(_drag.Piece) : half ? $"{costNow} ({Mathf.CeilToInt(p.RainDiscountT)}s)" : costNow.ToString();
+            _recruitCost.color = half ? Pal.Hex("FFE36A") : Pal.Paper;
 
             SyncItem(0, _mengBtn, _mengText, p.Items.MengHan, p.MengCd, Tuning.CdMeng);
             SyncItem(1, _baoziBtn, _baoziText, p.Items.Baozi, p.BaoziCd, Tuning.CdBaozi);
@@ -656,6 +812,8 @@ namespace Rescue
             SyncItem(3, _fuBtn, _fuText, p.Items.Fu, p.FuCd, Tuning.CdFu);
             SyncItem(4, _trapBtn, _trapText, p.Items.Trap, p.TrapCd, Tuning.CdTrap);
             SyncItem(5, _penBtn, _penText, p.Items.Pen, p.PenCd, Tuning.CdPen);
+            SyncItem(6, _jieLiangBtn, _jieLiangText, p.Items.JieLiang, p.JieLiangCd, Tuning.CdJieLiang);
+            SyncItem(7, _warDrumBtn, _warDrumText, p.Items.WarDrum, p.WarDrumCd, Tuning.CdWarDrum);
             PlaceItems();
             PlacePassives();
 
@@ -670,11 +828,32 @@ namespace Rescue
 
             _waveText.text = (M.Chapter.MaxWaves > 0
                 ? (M.Wave > 0 ? $"第 {M.Wave}/{M.Chapter.MaxWaves} 波" : $"共 {M.Chapter.MaxWaves} 波")
-                : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + " · 宿敌" + M.Chapter.RivalName + " [军情]";
+                : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + " · 宿敌" + M.Chapter.RivalName;
+            SyncRecipeStrip();
             float next = M.NextWaveIn;
-            _midText.text = p.ShieldT > 0 ? $"宋江护体 {p.ShieldT:0} 秒"
-                : M.FinalWaveSpawned ? "肃清来敌即获大捷"
-                : M.Wave == 0 ? $"官兵 {next:0} 秒后到" : next > 0.1f ? $"下一波 {next:0} 秒" : $"第 {M.Wave} 波来袭";
+            if (_wallAlertT > 0f) _wallAlertT -= Time.deltaTime;
+            bool rivalCritical = M.Chapter.MaxWaves <= 0 && !M.Rival.Dead && M.Rival.Hearts == 1 && ((int)(Time.time * 0.5f) % 2 == 0);
+            if (_wallAlertT > 0f && !string.IsNullOrEmpty(_wallAlert))
+            {
+                _midText.text = _wallAlert;
+                _midText.color = Pal.RedDeep;
+            }
+            else if (p.ShieldT > 0)
+            {
+                _midText.text = $"宋江护体 {p.ShieldT:0} 秒";
+                _midText.color = Pal.Red;
+            }
+            else if (rivalCritical)
+            {
+                _midText.text = "宿敌仅余一心，速破敌阵！";
+                _midText.color = Pal.RedDeep;
+            }
+            else
+            {
+                _midText.text = M.FinalWaveSpawned ? "肃清来敌即获大捷"
+                    : M.Wave == 0 ? $"官兵 {next:0} 秒后到" : next > 0.1f ? $"下一波 {next:0} 秒" : $"第 {M.Wave} 波来袭";
+                _midText.color = Pal.Ink;
+            }
 
             for (int s = 0; s < 2; s++) SyncSide(s, snap);
             SyncCamp(snap);
@@ -716,7 +895,7 @@ namespace Rescue
         /// <summary>主动道具和聚义同一行，靠左下角。一颗时放在聚义左边，多颗往聚义那边挤。</summary>
         void PlaceItems()
         {
-            var btns = new[] { _mengBtn, _baoziBtn, _shuBtn, _fuBtn, _trapBtn, _penBtn };
+            var btns = new[] { _mengBtn, _baoziBtn, _shuBtn, _fuBtn, _trapBtn, _penBtn, _jieLiangBtn, _warDrumBtn };
             int shown = 0;
             foreach (var b in btns) if (b.gameObject.activeSelf) shown++;
             shown = Mathf.Min(shown, 2);
@@ -964,8 +1143,63 @@ namespace Rescue
                     var pos = World(ev.Side, ev.P);
                     Ring(pos, 3.2f, Pal.GoldBright, 0.6f, 45);
                     Splat(pos, 2.2f, Pal.GoldBright.A(0.45f), 0.9f);
+                    CalligraphySealFx(ev);
                     if (mine) { Sfx.Play(Snd.Hero); _shake = Mathf.Max(_shake, 0.8f); }
-                    else FloatText(pos + new Vector2(0, -0.7f), "对手召出 " + ev.Text, Pal.RedDeep, 0.3f, 1.6f);
+                    else
+                    {
+                        FloatText(pos + new Vector2(0, -0.7f), "对手召出 " + ev.Text, Pal.RedDeep, 0.3f, 1.6f);
+                        WallNotice($"当心！宿敌召出 {ev.Text}", 2.8f);
+                        TryRivalSay($"看我请出{ev.Text}！");
+                    }
+                    break;
+                }
+                case Ev.HeroInfused:
+                {
+                    var pos = World(ev.Side, ev.P);
+                    Ring(pos, 2.6f, Pal.GoldBright, 0.55f, 46);
+                    Splat(pos, 1.8f, Pal.GoldBright.A(0.4f), 0.7f);
+                    string line = ev.Flag == 1 ? $"{ev.Text} 绝技瞬满！炊饼+3"
+                        : ev.Flag == 2 ? $"{ev.Text} 灌注战意！"
+                        : $"{ev.Text} 灌注升{ToCn((int)ev.Val)}级！";
+                    FloatText(pos + new Vector2(0, 0.68f), line, Pal.Gold, mine ? 0.36f : 0.26f, 1.3f);
+                    if (_frames.TryGetValue(ev.A, out var ifv)) ifv.Glow();
+                    if (mine) { Sfx.Play(Snd.Merge, 0.9f, 1.38f); _shake = Mathf.Max(_shake, 0.45f); }
+                    break;
+                }
+                case Ev.TraitorFlee:
+                {
+                    var pos = World(ev.Side, ev.P);
+                    InkSwirl(pos, 2.4f, Pal.Ink.A(0.85f), 0.7f);
+                    Splat(pos, 2.0f, Pal.GoldBright.A(0.45f), 0.9f);
+                    if (mine)
+                    {
+                        CoinRain();
+                        BunFly(pos, (int)ev.Val);
+                        FloatText(pos + Vector2.up * 0.75f, $"{ev.Text}逃窜！买命钱 +{ev.Val:0}", Pal.Gold, 0.38f, 1.6f);
+                        _shake = Mathf.Max(_shake, 0.75f);
+                    }
+                    break;
+                }
+                case Ev.EliteBounty:
+                {
+                    var pos = World(ev.Side, ev.P);
+                    if (mine)
+                    {
+                        Ring(pos, 2.5f, Pal.GoldBright, 0.5f, 46);
+                        BunFly(pos, (int)ev.Val);
+                        FloatText(pos + Vector2.up * 0.7f, $"先登悬赏 +{ev.Val:0}" + (ev.Flag > 0 ? " +铲" : ""), Pal.Gold, 0.36f, 1.4f);
+                        WallNotice("我军抢斩捕头，夺先登悬赏！", 2.6f);
+                    }
+                    else WallNotice("宿敌抢先斩杀捕头夺走悬赏！", 2.8f);
+                    break;
+                }
+                case Ev.EasterCombo:
+                {
+                    var pos = World(ev.Side, ev.P);
+                    Ring(pos, 2.8f, Pal.Red, 0.55f, 46);
+                    FloatText(pos + Vector2.up * 0.75f, ev.Text, Pal.Red, mine ? 0.38f : 0.28f, 1.4f);
+                    if (_frames.TryGetValue(ev.A, out var efv)) efv.Glow();
+                    if (mine) _shake = Mathf.Max(_shake, 0.55f);
                     break;
                 }
                 case Ev.GearUp:
@@ -1025,10 +1259,25 @@ namespace Rescue
                         break;
                     }
                     _goals[ev.Side].Hurt();
-                    if (mine) { Sfx.Play(Snd.Leak); _shake = Mathf.Max(_shake, 0.7f); }
+                    if (mine)
+                    {
+                        Sfx.Play(Snd.Leak);
+                        _shake = Mathf.Max(_shake, 0.7f);
+                        TryRivalSay("哈哈，顶不住了吧！");
+                    }
+                    else if (M.Rival.Hearts == 1)
+                    {
+                        TryRivalSay("可恶，再来！");
+                    }
                     break;
                 case Ev.Rain:
-                    if (mine) { Sfx.Play(Snd.Rain); CoinRain(); }
+                    if (mine)
+                    {
+                        Sfx.Play(Snd.Rain);
+                        CoinRain();
+                        _goals[0].Say("众兄弟速来助我！", 2.6f);
+                    }
+                    else WallNotice("宿敌触发及时雨反扑！", 2.4f);
                     break;
                 case Ev.Ult:
                 {
@@ -1084,6 +1333,7 @@ namespace Rescue
                 case Ev.Buns:
                     if (mine) BunFly(World(ev.Side, ev.P), (int)ev.Val);
                     if (mine && ev.Flag == 2 && _pieces.TryGetValue(ev.A, out var stove)) stove.Punch(0.14f);
+                    if (mine && ev.Flag == 3) FloatText(World(ev.Side, ev.P) + Vector2.up * 0.78f, "精兵犒赏 +" + (int)ev.Val, Pal.Gold, 0.28f, 0.9f);
                     break;
                 case Ev.Heal:
                 {
@@ -1138,6 +1388,18 @@ namespace Rescue
                         Ring(new Vector2(0f, MyBottom + 2.4f), 6.5f, Pal.Ink, 0.5f, 46);
                         FloatText(new Vector2(0f, MyBottom + 3.1f), "跌进陷阱", Pal.Ink, 0.42f, 1.1f);
                     }
+                    if (ev.Flag == 6 && mine)
+                    {
+                        var rivalMid = new Vector2(0f, OppBottom + Board.Rows * 0.5f);
+                        InkSwirl(rivalMid, 3.2f, Pal.Purple.A(0.8f), 0.85f);
+                        BunFly(rivalMid, (int)ev.Val);
+                        FloatText(rivalMid, $"借粮 +{ev.Val:0} · 迷雾压阵！", Pal.Gold, 0.36f, 1.3f);
+                    }
+                    if (ev.Flag == 7)
+                    {
+                        Ring(new Vector2(0f, MyBottom + 2.5f), 6.2f, Pal.GoldBright, 0.55f, 46);
+                        Ring(new Vector2(0f, OppBottom + 2.5f), 6.2f, Pal.Red.A(0.8f), 0.55f, 46);
+                    }
                     if (mine) { Sfx.Play(Snd.Ult); _shake = Mathf.Max(_shake, ev.Flag == 4 ? 1.25f : 0.6f); }
                     if (mine && ev.Flag != 1) ItemSplash(ev.Text);
                     break;
@@ -1154,7 +1416,40 @@ namespace Rescue
                 case Ev.EliteWarn:
                     Sfx.Play(Snd.Warn, 0.6f);
                     break;
+                case Ev.Pressure:
+                    PressureFx(ev);
+                    if (mine)
+                    {
+                        Sfx.Play(Snd.Hero, 0.45f, 1.25f);
+                        WallNotice($"跨墙施压！派奇兵突袭{M.Chapter.RivalName}", 2.2f);
+                    }
+                    else
+                    {
+                        Sfx.Play(Snd.Warn, 0.55f);
+                        WallNotice($"当心！{M.Chapter.RivalName}跨墙派来奇兵！", 2.4f);
+                        TryRivalSay("吃我一记奇兵！");
+                    }
+                    break;
+                case Ev.DecreePicked:
+                    if (ev.Flag == 1)
+                    {
+                        WallNotice($"宿敌颁令【{ev.Text}】！", 3.0f);
+                        TryRivalSay($"接我{ev.Text}！");
+                    }
+                    else if (mine)
+                    {
+                        Sfx.Play(Snd.Hero, 0.65f, 1.15f);
+                        WallNotice($"梁山军令【{ev.Text}】已生效！", 2.4f);
+                    }
+                    break;
             }
+        }
+
+        void TryRivalSay(string line, float dur = 2.2f)
+        {
+            if (_goals == null || _goals[1] == null || Time.time < _rivalSayT) return;
+            _rivalSayT = Time.time + 7.5f;
+            _goals[1].Say(line, dur);
         }
 
         /// <summary>道具发动：图标从按钮飞到我方棋盘中间放大，背后光芒转一圈，落地一圈冲击波。</summary>
@@ -1169,6 +1464,8 @@ namespace Rescue
                 case "陷阱": icon = "it_trap"; btn = _trapBtn; break;
                 case "天书": icon = "it_tianshu"; btn = _shuBtn; break;
                 case "萧让代笔": icon = "wp_fan"; btn = _penBtn; break;
+                case "梁山借粮": icon = "ui_hongbao"; btn = _jieLiangBtn; break;
+                case "擂鼓助威": icon = "ui_swords"; btn = _warDrumBtn; break;
                 default: return;
             }
             Vector2 from = btn.transform.localPosition;
@@ -1491,6 +1788,52 @@ namespace Rescue
             }
         }
 
+        void WallNotice(string msg, float dur)
+        {
+            _wallAlert = msg;
+            _wallAlertT = dur;
+            if (_midPaper != null) Tween.Punch(_midPaper.transform, 0.2f);
+        }
+
+        /// <summary>好汉成名瞬间：组成名讳的书法大字凌空飞起聚拢合印，强化「文字化将」的视觉仪式感。</summary>
+        void CalligraphySealFx(SimEvent ev)
+        {
+            var center = World(ev.Side, ev.P);
+            var side = M.Sides[ev.Side];
+            HeroInstance formed = null;
+            foreach (var h in side.Heroes) if (h.Id == ev.A) { formed = h; break; }
+            string name = ev.Text ?? "";
+            for (int i = 0; i < name.Length; i++)
+            {
+                Vector2 start = formed != null && i < formed.Cells.Length
+                    ? CellWorld(ev.Side, formed.Cells[i].c, formed.Cells[i].r)
+                    : center + new Vector2((i - (name.Length - 1) * 0.5f) * 0.9f, 0f);
+                string ch = name[i].ToString();
+                var fx = new Fx { Life = 0.68f, C = Pal.GoldBright, A = start, B = center + Vector2.up * 0.35f };
+                fx.Tm = Gfx.Text(_fxRoot, ch, Fonts.Brush, 0.86f, Pal.GoldBright, start, 56, TextAnchor.MiddleCenter, "sealChar");
+                fx.Go = fx.Tm.gameObject;
+                var shadow = Gfx.Text(fx.Go.transform, ch, Fonts.Brush, 0.86f, Pal.RedDeep, new Vector2(0.035f, -0.035f), 55);
+                shadow.transform.localScale = Vector3.one;
+                shadow.characterSize = fx.Tm.characterSize / fx.Go.transform.localScale.x;
+                fx.Step = (f, k) =>
+                {
+                    float gather = Mathf.Clamp01(k / 0.55f);
+                    f.Go.transform.localPosition = Vector2.Lerp(f.A, f.B, Tween.OutCubic(gather)) + Vector2.up * Mathf.Sin(gather * Mathf.PI) * 0.45f;
+                    float scale = k < 0.55f ? Mathf.Lerp(0.85f, 1.35f, gather) : Mathf.Lerp(1.35f, 1.85f, (k - 0.55f) / 0.45f);
+                    f.Go.transform.localScale = Vector3.one * scale;
+                    float a = k < 0.58f ? 1f : 1f - (k - 0.58f) / 0.42f;
+                    f.Tm.color = Pal.GoldBright.A(a);
+                    shadow.color = Pal.RedDeep.A(0.95f * a);
+                };
+                _fx.Add(fx);
+            }
+            if (formed != null && ev.Side == 0)
+            {
+                string stamp = !string.IsNullOrEmpty(formed.Def.Star) ? formed.Def.Star : formed.Def.Nick;
+                After(0.32f, () => FloatText(center + Vector2.up * 0.95f, "【" + stamp + "】", Pal.Red, 0.36f, 0.95f));
+            }
+        }
+
         public void Shake(float amount) => _shake = Mathf.Max(_shake, amount);
 
         // ─────────────────────────── 输入 ───────────────────────────
@@ -1590,7 +1933,16 @@ namespace Rescue
                     OnPauseClicked?.Invoke();
                     return;
                 }
-                if (In(w, new Vector2(0.15f, TopY), new Vector2(3.4f, 0.78f)) || In(w, new Vector2(0f, WallY), new Vector2(3.3f, 0.42f)))
+                if (_speedRoot != null && In(w, _speedRoot.localPosition, new Vector2(1.48f, 0.58f)))
+                {
+                    Sfx.Play(Snd.Tap, 0.8f, 1.15f);
+                    CycleSpeed();
+                    return;
+                }
+                if ((_intelRoot != null && In(w, _intelRoot.localPosition, new Vector2(1.48f, 0.58f)))
+                    || (_recipeRoot != null && In(w, _recipeRoot.localPosition, new Vector2(2.24f, 1.12f)))
+                    || In(w, new Vector2(-0.12f, TopY), new Vector2(2.6f, 0.78f))
+                    || In(w, new Vector2(0f, WallY), new Vector2(3.3f, 0.42f)))
                 {
                     Sfx.Play(Snd.Tap, 0.7f);
                     ShowChapterIntel();
@@ -1690,6 +2042,8 @@ namespace Rescue
                 new ActiveItem { Btn = _fuBtn, Use = p.UseFu, Cd = () => p.FuCd, Max = Tuning.CdFu, Count = () => p.Items.Fu, Name = "攻速符", Desc = "出手快四成，管十二秒，满级也算", Icon = "it_fu", Disc = Pal.Hex("C9A6EE") },
                 new ActiveItem { Btn = _trapBtn, Use = p.UseTrap, Cd = () => p.TrapCd, Max = Tuning.CdTrap, Count = () => p.Items.Trap, Name = "陷阱", Desc = "官兵被推回去，还得愣一会儿", Icon = "it_trap", Disc = Pal.Hex("C5E08A") },
                 new ActiveItem { Btn = _penBtn, UseAt = p.UsePen, CanAt = p.PenTarget, Cd = () => p.PenCd, Max = Tuning.CdPen, Count = () => p.Items.Pen, Name = "萧让代笔", Desc = "拖到单字上补缺的字，拖到兵上把兵变成字", Icon = "wp_fan", Disc = Pal.Hex("C9A6EE") },
+                new ActiveItem { Btn = _jieLiangBtn, Use = p.UseJieLiang, Cd = () => p.JieLiangCd, Max = Tuning.CdJieLiang, Count = () => p.Items.JieLiang, Name = "梁山借粮", Desc = "顺走对手炊饼归己用，再往对面压一片迷雾", Icon = "ui_hongbao", Disc = Pal.Hex("A4D8F2") },
+                new ActiveItem { Btn = _warDrumBtn, Use = p.UseWarDrum, Cd = () => p.WarDrumCd, Max = Tuning.CdWarDrum, Count = () => p.Items.WarDrum, Name = "擂鼓助威", Desc = "敌我全场攻速同涨八秒，己方好汉绝技额外加速", Icon = "ui_swords", Disc = Pal.Hex("C9A6EE") },
             };
 
             float fieldY = MyBottom + Board.Rows * 0.5f;
@@ -1765,6 +2119,11 @@ namespace Rescue
                 return;
             }
             if (_pressT >= LongPress) { HideBubble(); return; }
+            if (a.CanAt == null)
+            {
+                CastActive(a, new Vector2(0f, MyBottom + Board.Rows * 0.5f));
+                return;
+            }
             ShowActiveBubble(a, true);
         }
 
@@ -1970,7 +2329,9 @@ namespace Rescue
         {
             float cd = a.Cd();
             string state = cd > 0.05f ? $"还要 {Mathf.CeilToInt(cd)} 秒" : "可以用";
-            string tail = tapped ? "按住拖到战场上放出" : $"还剩 {Mathf.Max(0, a.Count())} 个　冷却 {Mathf.CeilToInt(a.Max)} 秒";
+            string tail = tapped
+                ? (a.CanAt == null ? "轻点直接放出 · 长按看说明" : "按住拖到棋盘目标上放出")
+                : $"还剩 {Mathf.Max(0, a.Count())} 个　冷却 {Mathf.CeilToInt(a.Max)} 秒";
             ShowBubble(a.Btn.transform.localPosition.x, a.Name, state, a.Desc + "\n" + tail, a.Icon, tapped ? 2.2f : 999f);
             _bubbleKey = "tap:" + a.Name;
         }
@@ -2101,7 +2462,9 @@ namespace Rescue
             bool ok = false;
             if (onCell)
             {
-                ok = _dragCamp >= 0 ? p.CampToCell(_dragCamp, c, r) : p.CellToCell(_dragCell.c, _dragCell.r, c, r);
+                if (_dragCamp >= 0) ok = p.CampToCell(_dragCamp, c, r);
+                else if (v.Hero != null && p.TryMoveHero(v.Hero, c - _dragCell.c, r - _dragCell.r)) ok = true;
+                else ok = p.CellToCell(_dragCell.c, _dragCell.r, c, r);
                 if (ok) { Sfx.Play(Snd.Place, 0.8f); OnPlaced?.Invoke(); }
                 else if (v.Piece.Type == PieceType.Shovel) Tip(CellWorld(0, c, r) + Vector2.up * 0.9f, "铲子只能挖草地");
                 else if (p.Board.Diggable(c, r)) Tip(CellWorld(0, c, r) + Vector2.up * 0.9f, "这块是草地，先用铲子开荒");
@@ -2140,6 +2503,11 @@ namespace Rescue
                     else if (b.Placeable(c, r))
                     {
                         if (t != null && ReferenceEquals(t, piece)) col = Color.clear;
+                        else if (p.CanInfuseHero(piece, c, r))
+                        {
+                            col = Pal.GoldBright.A(0.65f + 0.3f * blink);
+                            mark = p.HeroAt(c, r).Level >= UnitDef.MaxLevel ? "充" : "升";
+                        }
                         else if (Side.CanMerge(piece, t)) { col = Pal.GoldBright.A(0.55f + 0.25f * blink); mark = "合"; }
                         else if (t == null) { col = Pal.Valid.A(0.42f); mark = "+"; }
                         if (nameTargets != null && nameTargets.TryGetValue(new CellPos(c, r), out var nm))
@@ -2157,6 +2525,19 @@ namespace Rescue
                     _hl[c, r].color = col;
                     _hlMark[c, r].text = mark;
                 }
+            if (_drag != null && _drag.Hero != null && _dragCamp < 0 && hasHover)
+            {
+                int dc = hc - _dragCell.c, dr = hr - _dragCell.r;
+                if (p.CanMoveHero(_drag.Hero, dc, dr))
+                {
+                    foreach (var cell in _drag.Hero.Cells)
+                    {
+                        int nc = cell.c + dc, nr = cell.r + dr;
+                        _hl[nc, nr].color = Pal.GoldBright.A(0.55f + 0.25f * blink);
+                        _hlMark[nc, nr].text = "移";
+                    }
+                }
+            }
             for (int i = 0; i < _campPlus.Length; i++)
                 _campPlus[i].text = M.Player.Camp[i] == null ? "+" : "";
             if (_dragMoved && piece.Type == PieceType.Unit && hasHover && b.Placeable(hc, hr))
@@ -2291,10 +2672,10 @@ namespace Rescue
             HideRange();
             var ch = M.Chapter;
             var names = new List<string>();
-            foreach (var id in ch.Pool)
+            int guestId = M.Player.Items != null ? M.Player.Items.GuestHero : -1;
+            foreach (var hd in M.Player.Pool)
             {
-                var hd = HeroDef.Get(id);
-                if (!hd.Hidden) names.Add(hd.Name);
+                if (!hd.Hidden) names.Add((int)hd.Id == guestId ? hd.Name + "(亲兵)" : hd.Name);
             }
             var nem = HeroDef.Get(ch.Boss.Nemesis).Name;
             var tips = new List<string>();
@@ -2304,9 +2685,25 @@ namespace Rescue
                 if (!tips.Contains(tip)) tips.Add(tip);
             }
             string ruleLine = M.Chapter.Rule == BattleRule.None ? "" : $"战场规则：【{M.Chapter.RuleTitle}】{M.Chapter.RuleDesc}";
+            string myDecreeLine = "";
+            if (M.Player.Decrees.Count > 0)
+            {
+                var dNames = new List<string>();
+                foreach (var d in M.Player.Decrees) dNames.Add(DecreeDef.Get(d).Name);
+                myDecreeLine = "我军军令：" + string.Join("、", dNames);
+            }
+            string rivalDecreeLine = "";
+            if (M.RivalDecrees.Count > 0)
+            {
+                var rNames = new List<string>();
+                foreach (var rd in M.RivalDecrees) rNames.Add(RivalDecreeDef.Get(rd).Name);
+                rivalDecreeLine = "宿敌反制：" + string.Join("、", rNames);
+            }
             string body = Lines(
                 $"本回好汉：{string.Join("、", names)}",
                 ruleLine,
+                myDecreeLine,
+                rivalDecreeLine,
                 $"头目：{ch.Boss.Title}{ch.Boss.Name}",
                 $"克星：{nem}（伤×5+宿命加速）",
                 $"绝技：{ch.Boss.SkillText}",
@@ -2412,13 +2809,17 @@ namespace Rescue
                 var names = new List<string>();
                 foreach (var h in M.Player.Pool)
                     if (h.Name.IndexOf(piece.Char) >= 0) names.Add(h.Hidden ? "？？？" : h.Name);
+                string traitorHint = "";
+                foreach (var tr in Side.Traitors)
+                    if (tr.Name.IndexOf(piece.Char) >= 0) { traitorHint = $"奇遇奸贼字：拼出「{tr.Name}」可吓跑他夺取 {Tuning.TraitorBuns} 炊饼买命钱！"; break; }
                 title = "「" + piece.Char + "」";
                 level = $"Lv.{piece.Level}";
                 seal = Pal.Hex("F8E7B0");
                 string auraLine = onBoard
-                    ? "孤字助威（生效中）：周围八格友军攻速 +6%"
-                    : "孤字助威：摆上场可令周围八格友军攻速 +6%";
-                body = Lines(auraLine, "可组成：" + string.Join("、", names), "按名字顺序左→右或上→下紧挨成将", "可用「萧让代笔」补齐缺字");
+                    ? $"孤字助威（生效中）：周围八格友军攻速提升"
+                    : "孤字助威：摆上场可令周围八格友军攻速提升";
+                string composeLine = names.Count > 0 ? "可组成：" + string.Join("、", names) : "";
+                body = Lines(auraLine, composeLine, traitorHint, "同字相叠可升阶 · 拖给同名好汉可灌注升阶/充能绝技", "可用「萧让代笔」补齐缺字");
             }
 
             _cardKey = "piece";
@@ -2730,7 +3131,7 @@ namespace Rescue
                 }
                 for (int c = 0; c < Board.Cols; c++)
                     for (int r = 0; r < Board.Rows; r++)
-                        if (Side.CanMerge(q, b.Pieces[c, r])) { to = CellWorld(0, c, r); return true; }
+                        if (p.CanInfuseHero(q, c, r) || Side.CanMerge(q, b.Pieces[c, r])) { to = CellWorld(0, c, r); return true; }
             }
             for (int i = 0; i < p.Camp.Length; i++)
             {
@@ -2875,7 +3276,7 @@ namespace Rescue
             readonly Sprite[] _frames = new Sprite[3];
             readonly float _bodyH, _bodyY;
             float _face = 1f;
-            const float PlacardY = 0.186f, PlacardGlyph = 0.44f;
+            const float PlacardY = 0.186f, PlacardGlyph = 0.50f;
             Color _glyphColor = Pal.Ink;
             float _animT, _animDur = AnimDur, _animDist;
             Vector2 _lungeOff;
@@ -3108,7 +3509,7 @@ namespace Rescue
                 _tile.color = Color.Lerp(Pal.Tile, lv, hero || Piece.Level > 1 ? 0.7f : 0.35f);
                 _lvBg.color = lv;
                 _level.color = Pal.Paper;
-                _glyphColor = Pal.RedDeep;
+                _glyphColor = hero && Piece.Level >= 2 ? Pal.Hex("A81C14") : Pal.RedDeep;
                 _glyph.color = _glyphColor;
             }
 

@@ -153,6 +153,8 @@ namespace Rescue.Sim
         public string RivalName;
         /// <summary>聚义厅第几阵；0 表示剧情回。</summary>
         public int Round;
+        /// <summary>聚义厅高难「天罡试炼」模式：敌军显著强化且首波叠加朝廷反制，铜钱/战令/冲阵分大幅提升。</summary>
+        public bool TiangangTrial;
         /// <summary>限波速战回（前两回新手节奏）：撑满并肃清第 MaxWaves 波头目即胜；0 表示常规对弈直到一方宋江倒下。</summary>
         public int MaxWaves;
         /// <summary>战场词缀/军令规则。</summary>
@@ -667,16 +669,28 @@ namespace Rescue.Sim
             {
                 list[i].Index = i;
                 float k = Math.Min(1f, i / 50f);
-                list[i].RivalSkill = i == 0 ? 0.42f : i == 1 ? 0.50f : 0.55f + 0.45f * Math.Min(1f, i / 12f);
-                list[i].RivalIncome = i == 0 ? 0.78f : Math.Min(0.95f + 0.08f * k, 0.82f + 0.03f * i);
+                list[i].RivalSkill = i == 0 ? 0.36f : i == 1 ? 0.48f : 0.55f + 0.45f * Math.Min(1f, i / 12f);
+                list[i].RivalIncome = i == 0 ? 0.72f : Math.Min(0.95f + 0.08f * k, 0.82f + 0.03f * i);
                 list[i].RivalFoeHp = 1f;
                 list[i].FoeHp = 1f + 0.16f * k;
+                list[i].Rule = StoryRuleOf(list[i].Name);
             }
             // 前两回做成紧凑速战（第1回5波约80秒、第2回6波约95秒），击退头目即胜，避免新手首局被拖进三四分钟拉锯。
             list[0].MaxWaves = 5;
             list[1].MaxWaves = 6;
             return list;
         }
+
+        /// <summary>中后期标志性原著大战赋予贴合典故的天象规则，让推图一路不断迎来新考验。</summary>
+        static BattleRule StoryRuleOf(string name) => name switch
+        {
+            "风雪山神庙" or "雪天擒索超" => BattleRule.Blizzard,
+            "智取生辰纲" => BattleRule.ScorchingSun,
+            "石碣村" or "三败高俅" or "涌金门" => BattleRule.FloodedMarsh,
+            "一打祝家庄" => BattleRule.Labyrinth,
+            "连环马" or "征辽" => BattleRule.IronCavalry,
+            _ => BattleRule.None,
+        };
 
         /// <summary>旧版 57 回主线逐回对应的新 72 回序号（供线上老玩家存档无损迁移）。</summary>
         public static readonly int[] Legacy57To72 =
@@ -728,7 +742,7 @@ namespace Rescue.Sim
         /// 剧情打完后的车轮战：阵容由玩家自选（或随机）五员，名字里的字只从这五人里出，
         /// 同屏金字不至于太杂；对手和头目每阵变强。
         /// </summary>
-        public static ChapterDef Endless(int round, IList<HeroId> team, uint seed)
+        public static ChapterDef Endless(int round, IList<HeroId> team, uint seed, bool tiangang = false)
         {
             var rng = new Rng(seed * 7919u + (uint)round * 104729u + 1u);
             var pool = new List<HeroId>();
@@ -747,22 +761,32 @@ namespace Rescue.Sim
             var rivalPick = HeroDef.All[rng.Range(16, HeroDef.All.Length)];
 
             float k = Math.Min(1f, (round - 1) / 20f);
+            float midClimb = Math.Max(0, round - 4) * 0.04f;
+            float over20 = Math.Max(0, round - 20) * 0.03f;
+            float foeHp = (1.15f + 0.22f * k + midClimb + over20) * (tiangang ? 1.38f : 1f);
+            float rivalInc = 1.15f + 0.16f * k + Math.Min(0.28f, (midClimb + over20) * 0.45f) + (tiangang ? 0.14f : 0f);
+            var endlessRules = new[] { BattleRule.ScorchingSun, BattleRule.IronCavalry, BattleRule.FloodedMarsh, BattleRule.Blizzard, BattleRule.Labyrinth };
+            var rule = round >= 2 ? endlessRules[(round - 2) % endlessRules.Length] : (tiangang ? BattleRule.IronCavalry : BattleRule.None);
             return new ChapterDef
             {
                 Index = All.Length,
                 Round = round,
-                Name = "聚义厅·第" + round + "阵",
-                Hui = "替天行道",
-                Act = "聚义厅",
-                Story = $"一百单八将聚齐，各路英雄来梁山讨教。这一阵来的是{src.Title}{src.Name}，看你点的五员大将能撑几阵！",
-                Lore = "每阵结束都可以换将。阵容里有渊源的好汉同时上场，会触发「羁绊」，伤害更高。",
+                TiangangTrial = tiangang,
+                Rule = rule,
+                Name = (tiangang ? "天罡试炼·第" : "聚义厅·第") + round + "阵",
+                Hui = tiangang ? "天罡升压试炼" : "替天行道",
+                Act = tiangang ? "天罡试炼" : "聚义厅",
+                Story = tiangang
+                    ? $"天罡试炼开启！朝廷精锐叠加强化与双道反制敕令，破阵可得 1.5 倍铜钱战令与双倍冲阵积分！"
+                    : $"聚义厅开阵演武，各路强敌轮番讨教。这一阵来的是{src.Title}{src.Name}，看你点的五员大将能撑几阵！",
+                Lore = "每阵结束都可以换将。第 5/10/15 阵起朝廷必下反制敕令，也可开启「天罡试炼」冲击更高挑战与重赏。",
                 Map = Maps[EndlessMaps[rng.Range(0, EndlessMaps.Length)]],
                 Pool = pool.ToArray(),
                 Boss = new BossDef { Name = src.Name, Title = src.Title, Skills = skills, Nemesis = nemesis, SkillText = BossDef.Describe(skills, nemesis) },
                 RivalName = rivalPick.Nick + rivalPick.Name,
                 RivalSkill = 1f,
-                RivalIncome = 1.15f + 0.15f * k,
-                FoeHp = 1.15f + 0.2f * k,
+                RivalIncome = rivalInc,
+                FoeHp = foeHp,
             };
         }
 
@@ -1163,6 +1187,36 @@ namespace Rescue.Sim
             var c = (ChapterDef)MemberwiseClone();
             c.Pool = pool;
             return c;
+        }
+
+        /// <summary>主线「亲兵点将」：将 1 名已入伙好汉编入本回我方卡池，保留克星与本回入伙主角，不撑爆池子上限。</summary>
+        public HeroId[] BuildPoolWithGuest(HeroId guest)
+        {
+            var list = new List<HeroId>(Pool);
+            var gDef = HeroDef.Get(guest);
+            if (gDef == null || gDef.Hidden || list.Contains(guest)) return list.ToArray();
+            if (list.Count < 5)
+            {
+                list.Add(guest);
+                return list.ToArray();
+            }
+            int swap = -1;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var id = list[i];
+                if (Boss != null && id == Boss.Nemesis) continue;
+                if (Joins != null && Array.IndexOf(Joins, id) >= 0) continue;
+                swap = i;
+                break;
+            }
+            if (swap < 0)
+            {
+                for (int i = list.Count - 1; i >= 0; i--)
+                    if (Boss == null || list[i] != Boss.Nemesis) { swap = i; break; }
+            }
+            if (swap >= 0) list[swap] = guest;
+            else if (list.Count < 6) list.Add(guest);
+            return list.ToArray();
         }
     }
 }

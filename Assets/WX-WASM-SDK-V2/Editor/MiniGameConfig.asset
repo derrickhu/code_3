@@ -20,7 +20,7 @@ MonoBehaviour:
     compressDataPackage: 0
     VideoUrl: 
     relativeDST: wechat-minigame
-    DST: /Users/rosa/rosa_games/code_3/wechat-minigame
+    DST: /Users/huyi/dk_proj/code_3/wechat-minigame
     StreamCDN: 
     bundleHashLength: 32
     bundlePathIdentifier: StreamingAssets;

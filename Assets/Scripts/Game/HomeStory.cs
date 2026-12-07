@@ -362,7 +362,7 @@ namespace Rescue
         RectTransform ChapterRow(RectTransform layer, RectTransform content, int i, Vector2 pos, System.Action onChanged)
         {
             bool endless = i >= ChapterDef.StoryCount;
-            bool open = i <= Save.D.unlocked;
+            bool open = endless ? Save.EndlessOpen : i <= Save.D.unlocked;
             bool cleared = !endless && i < Save.D.unlocked;
             bool current = i == Mathf.Min(Save.D.unlocked, ChapterDef.StoryCount);
             bool sel = i == _selected;
@@ -379,8 +379,8 @@ namespace Rescue
             if (endless)
             {
                 Ui.Label(t, "聚义厅 · 车轮战", 46, open ? Pal.Ink : Pal.InkSoft, new Vector2(-50, 28), new Vector2(520, 64), TextAnchor.MiddleLeft, Fonts.Brush);
-                Ui.Label(t, open ? $"自选五将　当前第{BattleView.ToCn(Save.D.endlessRound)}阵　最好 {Save.D.endlessBest} 阵" : "打通蓼儿洼后开放：一百单八将任你点将",
-                    26, Pal.InkSoft, new Vector2(-40, -28), new Vector2(540, 40), TextAnchor.MiddleLeft);
+                Ui.Label(t, open ? $"自选五将（每阵轮换天象）　第{BattleView.ToCn(Save.D.endlessRound)}阵　最好 {Save.D.endlessBest} 阵" : $"打通第{Save.EndlessUnlock}回「智取生辰纲」开放：已入伙好汉任你点将",
+                    24, Pal.InkSoft, new Vector2(-40, -28), new Vector2(560, 40), TextAnchor.MiddleLeft);
             }
             else
             {
@@ -425,7 +425,7 @@ namespace Rescue
             }
             Ui.Tap(face, () =>
             {
-                if (!open) { Nope(endless ? "打完蓼儿洼，聚义厅才开张" : "先赢下上一回才能解锁"); return; }
+                if (!open) { Nope(endless ? $"打通第{Save.EndlessUnlock}回「智取生辰纲」，聚义厅即刻开张" : "先赢下上一回才能解锁"); return; }
                 _selected = i;
                 Destroy(layer.gameObject);
                 RefreshChapter();
@@ -435,13 +435,77 @@ namespace Rescue
             return rt;
         }
 
+        // ─────────────────────────── 主线亲兵点将 ───────────────────────────
+
+        public void ShowGuestPicker()
+        {
+            if (!Save.GuestOpen) { Nope("先招揽至少 5 名好汉入伙，即可点选亲兵随征主线"); return; }
+            var layer = Panel("亲兵点将 · 随征主线", out var card, new Vector2(980, 1520));
+            var body = Ui.Rect(card, "guestBody");
+            void Fill()
+            {
+                for (int i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
+                int cur = Save.D.guestHero;
+                string topLine = cur >= 0 && cur < HeroDef.All.Length
+                    ? $"当前亲兵：{HeroDef.Get((HeroId)cur).Nick} {HeroDef.Get((HeroId)cur).Name}（自动编入主线我方卡池，不占克星位）"
+                    : "选 1 位已入伙好汉作为亲兵，随你出征主线各回（可随时更换或卸下）";
+                var info = Ui.Label(body, topLine, 26, cur >= 0 ? Pal.RedDeep : Pal.InkSoft, new Vector2(0, 626), new Vector2(880, 72));
+                info.fontStyle = FontStyle.Bold;
+                if (cur >= 0)
+                    Ui.CartoonBtn(body, "不带亲兵（用本回原池）", new Vector2(460, 86), new Vector2(0, 526), Ui.BtnDark, () =>
+                    {
+                        Save.SetGuestHero(-1);
+                        Refresh();
+                        Toast("已卸下主线亲兵");
+                        Fill();
+                    }, 34);
+
+                var list = new List<HeroDef>();
+                foreach (var d in HeroDef.All) if (Save.Joined(d.Id) && !d.Hidden) list.Add(d);
+                list.Sort((a, b) => a.Rank.CompareTo(b.Rank));
+                const int cols = 5;
+                const float cw = 180f, ch = 166f;
+                float scrollH = cur >= 0 ? 1020f : 1120f;
+                float scrollY = cur >= 0 ? -70f : -20f;
+                var content = Ui.Scroll(body, new Vector2(920, scrollH), new Vector2(0, scrollY), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "guestList");
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var d = list[i];
+                    bool on = (int)d.Id == cur;
+                    var pos = Ui.Top(content, -360 + (i % cols) * cw, 10 + (i / cols) * ch + ch * 0.5f);
+                    Color tone = d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E");
+                    var face = Ui.Framed(content, new Vector2(168, 154), pos, on ? Pal.Hex("FFE58A") : Pal.Hex("F3E6C6"), on ? Pal.Hex("C0392B") : tone, on ? 6f : 3f, "guest_" + i);
+                    var t = face.transform;
+                    Ui.Label(t, d.Name, d.Name.Length > 2 ? 38 : 48, Pal.Ink, new Vector2(0, 18), new Vector2(164, 76), TextAnchor.MiddleCenter, Fonts.Brush);
+                    Ui.Label(t, d.Nick, 21, Pal.RedDeep, new Vector2(0, -34), new Vector2(164, 28));
+                    string extra = Save.HeroBioFull(d.Id) ? "金印 " + d.TypeLabel : d.TypeLabel;
+                    Ui.Label(t, extra, 18, Save.HeroBioFull(d.Id) ? Pal.Hex("B5651D") : Pal.InkSoft, new Vector2(0, -60), new Vector2(164, 26));
+                    if (on)
+                    {
+                        var dot = Ui.Box(t, new Vector2(44, 44), new Vector2(64, 56), Pal.Hex("C0392B"), Art.Circle, "on");
+                        dot.type = Image.Type.Simple;
+                        Ui.Label(dot.transform, "亲", 24, Pal.Paper, Vector2.zero, new Vector2(44, 44), TextAnchor.MiddleCenter, Fonts.Brush);
+                    }
+                    int id = (int)d.Id;
+                    Ui.Tap(face, () =>
+                    {
+                        Save.SetGuestHero(on ? -1 : id);
+                        Refresh();
+                        Toast(on ? "已卸下亲兵" : $"已点选「{d.Name}」作为主线亲兵！");
+                        Fill();
+                    });
+                }
+            }
+            Fill();
+        }
+
         // ─────────────────────────── 聚义厅点将 ───────────────────────────
 
         List<HeroId> _team;
 
         public void ShowTeam()
         {
-            if (!Save.StoryDone) { Nope("打完蓼儿洼，聚义厅才开张"); return; }
+            if (!Save.EndlessOpen) { Nope($"打通第{Save.EndlessUnlock}回「智取生辰纲」，聚义厅即刻开张"); return; }
             _team ??= Save.Team();
             Sfx.PlayEpic();
             var layer = Panel("聚义厅 · 点将", out var card, new Vector2(1000, 1700), Sfx.PlayMenu);
@@ -457,21 +521,35 @@ namespace Rescue
         void TeamBody(RectTransform layer, RectTransform body, System.Action refill)
         {
             Ui.Label(body, $"第{BattleView.ToCn(Save.D.endlessRound)}阵　最好战绩 {Save.D.endlessBest} 阵　败一阵从头再来", 30, Pal.InkSoft,
-                new Vector2(0, 720), new Vector2(900, 50)).fontStyle = FontStyle.Bold;
+                new Vector2(0, 730), new Vector2(900, 46)).fontStyle = FontStyle.Bold;
+
+            // 聚义厅自动阶梯升压预告（替代原 0 点击隐藏开关：第 1–5 阵常规，第 6–10 阵铁卫，第 11+ 阵自动双军令反制+1.5×重赏）
+            int roundNow = Save.D.endlessRound;
+            bool highTier = roundNow >= 11;
+            bool midTier = roundNow >= 6 && roundNow < 11;
+            var tierBar = Ui.Framed(body, new Vector2(886, 66), new Vector2(0, 670),
+                highTier ? Pal.Hex("5A1912") : midTier ? Pal.Hex("EFE0BE") : Pal.Hex("E9D9B8"),
+                highTier ? Pal.Hex("F2B83A") : Edge, highTier ? 4f : 3f, "endlessTierBar");
+            string tierLine = highTier
+                ? $"★ 高阶天罡段（第{roundNow}阵）：敌军强化 + 双军令反制 · 胜场铜钱自动 ×1.5！"
+                : midTier
+                    ? $"★ 铁卫升压段（第{roundNow}阵）：敌军逐阶加压，第 11 阵起开启双反制 1.5×重赏"
+                    : $"本周主题【{WeeklyThemeDef.Current(LiveConfig.Now).Name}】· 每过 5 阵自动升压反制";
+            Ui.Label(tierBar.transform, tierLine, 23, highTier ? Pal.Hex("FFE699") : Pal.RedDeep, Vector2.zero, new Vector2(860, 56)).fontStyle = FontStyle.Bold;
 
             for (int i = 0; i < ChapterDef.TeamSize; i++)
             {
-                var pos = new Vector2(-376 + i * 188, 580);
+                var pos = new Vector2(-376 + i * 188, 546);
                 bool has = i < _team.Count;
                 var d = has ? HeroDef.Get(_team[i]) : null;
                 Color tone = !has ? Pal.Hex("8C8478") : d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E");
-                var face = Ui.Framed(body, new Vector2(172, 200), pos, has ? Pal.TileHero : Pal.Hex("5E5246"), tone, has ? 6f : 4f, "framedSlot");
+                var face = Ui.Framed(body, new Vector2(172, 178), pos, has ? Pal.TileHero : Pal.Hex("5E5246"), tone, has ? 6f : 4f, "framedSlot");
                 var t = face.transform;
                 if (has)
                 {
-                    Ui.Label(t, d.Name, d.Name.Length > 2 ? 46 : 58, Pal.Ink, new Vector2(0, 22), new Vector2(166, 100), TextAnchor.MiddleCenter, Fonts.Brush);
-                    Ui.Label(t, d.Nick, 24, Pal.RedDeep, new Vector2(0, -48), new Vector2(166, 34)).fontStyle = FontStyle.Bold;
-                    Ui.Label(t, d.TypeLabel, 20, Pal.InkSoft, new Vector2(0, -78), new Vector2(166, 30));
+                    Ui.Label(t, d.Name, d.Name.Length > 2 ? 44 : 54, Pal.Ink, new Vector2(0, 20), new Vector2(166, 92), TextAnchor.MiddleCenter, Fonts.Brush);
+                    Ui.Label(t, d.Nick, 23, Pal.RedDeep, new Vector2(0, -44), new Vector2(166, 32)).fontStyle = FontStyle.Bold;
+                    Ui.Label(t, d.TypeLabel, 19, Pal.InkSoft, new Vector2(0, -72), new Vector2(166, 26));
                     var id = d.Id;
                     Ui.Tap(face, () => { _team.Remove(id); refill(); });
                 }
@@ -487,13 +565,13 @@ namespace Rescue
             }
             int letters = 0;
             foreach (var id in _team) letters += HeroDef.Get(id).Name.Length;
-            var info = Ui.Label(body, (bonds.Count > 0 ? "羁绊：" + string.Join("　", bonds) : "羁绊：无（同场凑齐有渊源的好汉可加伤害）") + $"\n池里共 {letters} 个金字，越少越好凑", 26,
-                bonds.Count > 0 ? Pal.Hex("B5651D") : Pal.InkSoft, new Vector2(0, 440), new Vector2(900, 80));
+            var info = Ui.Label(body, (bonds.Count > 0 ? "羁绊：" + string.Join("　", bonds) : "羁绊：无（同场凑齐有渊源的好汉可加伤害）") + $"\n池里共 {letters} 个金字，越少越好凑", 25,
+                bonds.Count > 0 ? Pal.Hex("B5651D") : Pal.InkSoft, new Vector2(0, 412), new Vector2(900, 74));
             info.fontStyle = FontStyle.Bold;
 
-            Ui.CartoonBtn(body, "随机五将", new Vector2(270, 90), new Vector2(-310, 345), Ui.BtnBlue, () => { _team = Save.RandomTeam(); refill(); }, 40);
-            Ui.CartoonBtn(body, "羁绊推荐", new Vector2(270, 90), new Vector2(0, 345), Ui.BtnOrange, () => { _team = BondTeam(); refill(); }, 40);
-            Ui.CartoonBtn(body, "出征", new Vector2(270, 90), new Vector2(310, 345), Ui.BtnRed, () =>
+            Ui.CartoonBtn(body, "随机五将", new Vector2(270, 86), new Vector2(-310, 324), Ui.BtnBlue, () => { _team = Save.RandomTeam(); refill(); }, 38);
+            Ui.CartoonBtn(body, "羁绊推荐", new Vector2(270, 86), new Vector2(0, 324), Ui.BtnOrange, () => { _team = BondTeam(); refill(); }, 38);
+            Ui.CartoonBtn(body, "出征", new Vector2(270, 86), new Vector2(310, 324), Ui.BtnRed, () =>
             {
                 if (_team.Count < ChapterDef.TeamSize) { Nope($"要点满{ChapterDef.TeamSize}位好汉"); return; }
                 int fighters = 0;
@@ -506,14 +584,14 @@ namespace Rescue
                 _selected = ChapterDef.StoryCount;
                 RefreshChapter();
                 Fight();
-            }, 44, "ui_bolt");
+            }, 42, "ui_bolt");
 
             var list = new List<HeroDef>();
             foreach (var d in HeroDef.All) if (Save.Joined(d.Id) && !d.Hidden) list.Add(d);
             list.Sort((a, b) => a.Rank.CompareTo(b.Rank));
             const int cols = 5;
             const float cw = 182f, ch = 168f;
-            var content = Ui.Scroll(body, new Vector2(940, 1050), new Vector2(0, -250), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "joined");
+            var content = Ui.Scroll(body, new Vector2(940, 1010), new Vector2(0, -264), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "joined");
             for (int i = 0; i < list.Count; i++)
             {
                 var d = list[i];

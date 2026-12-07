@@ -355,16 +355,21 @@ namespace Rescue
             {
                 var items = new List<ShopItem>();
                 foreach (var it in ShopItem.All) if (it.Active == (row == 0) && it.Count() > 0) items.Add(it);
-                for (int c = 0; c < BagCols; c++)
+                int slots = Mathf.Max(BagCols, items.Count);
+                float step = slots <= BagCols ? 110f : 680f / (slots - 1);
+                float start = slots <= BagCols ? -304f : -320f;
+                float cellSize = slots <= BagCols ? 102f : Mathf.Min(96f, step - 8f);
+                float itemSize = slots <= BagCols ? 96f : cellSize - 4f;
+                for (int c = 0; c < slots; c++)
                 {
-                    var pos = new Vector2(-304 + c * 110, row == 0 ? -270 : -390);
-                    Ui.Box(content, new Vector2(102, 102), pos, Pal.Hex("53392A"), null, "cell").pixelsPerUnitMultiplier = 1.4f;
+                    var pos = new Vector2(start + c * step, row == 0 ? -270 : -390);
+                    Ui.Box(content, new Vector2(cellSize, cellSize), pos, Pal.Hex("53392A"), null, "cell").pixelsPerUnitMultiplier = 1.4f;
                     if (c >= items.Count) continue;
                     var it = items[c];
                     bool fielded = it.Active ? Save.ActiveFielded(it.Id) : Save.PassiveFielded(it.Id);
-                    var cell = Ui.Box(content, new Vector2(96, 96), pos, fielded ? it.DiscColor : it.DiscColor.A(0.4f), null, "item");
+                    var cell = Ui.Box(content, new Vector2(itemSize, itemSize), pos, fielded ? it.DiscColor : it.DiscColor.A(0.4f), null, "item");
                     cell.pixelsPerUnitMultiplier = 1.4f;
-                    var icon = Ui.Icon(cell.transform, it.Icon, 80, Vector2.zero);
+                    var icon = Ui.Icon(cell.transform, it.Icon, itemSize * 0.82f, Vector2.zero);
                     if (!fielded) icon.color = new Color(1f, 1f, 1f, 0.45f);
                     int n = it.Count();
                     if (n > 1) Ui.Stroke(Ui.Label(cell.transform, "×" + n, 26, Pal.Paper, new Vector2(22, -30), new Vector2(60, 34)), Edge, 2f);
@@ -406,11 +411,23 @@ namespace Rescue
                         rebuild("下回再来哟");
                     });
                 }
+                if (row == 0 && items.Count < slots)
+                    NailEmptyActiveSlots(content, start + items.Count * step, start + (slots - 1) * step, cellSize);
             }
-            var plank = Ui.Icon(content, "ui_plank", 360, new Vector2(-304 + 5 * 110, -270), "plank");
-            plank.rectTransform.sizeDelta = new Vector2(350, 120);
+        }
+
+        /// <summary>主动行右边没有货的空格才钉木板。有道具的格子不盖，避免挡住图标点不到。</summary>
+        void NailEmptyActiveSlots(RectTransform content, float firstCenter, float lastCenter, float cellSize)
+        {
+            const float gap = 6f;
+            float left = firstCenter - cellSize * 0.5f + gap;
+            float right = lastCenter + cellSize * 0.5f - gap;
+            if (right - left < 40f) return;
+            float width = right - left;
+            var plank = Ui.Icon(content, "ui_plank", width, new Vector2((left + right) * 0.5f, -270f), "plank");
+            plank.rectTransform.sizeDelta = new Vector2(width, Mathf.Min(110f, cellSize + 8f));
             plank.preserveAspect = false;
-            plank.rectTransform.localRotation = Quaternion.Euler(0, 0, -2);
+            if (width > cellSize * 1.6f) plank.rectTransform.localRotation = Quaternion.Euler(0, 0, -1.5f);
             Ui.Tap(plank, () => Toast("点道具图标看功能。主动一场带两个，被动一场带四个"));
         }
 

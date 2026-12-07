@@ -1,455 +1,398 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Text;
+using Gp.PublishSdk;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Rescue
 {
     /// <summary>
-    /// 经分上报。信封对齐 @gp/analytics-sdk，POST 到共用云函数 analytics-ingest。
-    /// gameKey 是 songjiang。编辑器和截图模式不打点。登录后 user_id 用云存档身份。
+    /// 经分业务薄适配层：全量委托统一包 com.gp.publish-sdk 的 PublishSdk.Analytics（PublishAnalyticsClient v0.4），
+    /// 不再重复维护域名、队列、信封与 HTTP 上报。编辑器与批量截图模式保持静默。
     /// </summary>
     public static class Analytics
     {
-        const string GameKey = "songjiang";
-        const string Endpoint = "https://rosa-env-d7grf78r5dbd37323.service.tcloudbase.com/analytics-ingest/track";
-        const string AnonKey = "songjiang_ga_anon";
-        const string QueueKey = "songjiang_ga_queue";
-        const string SdkVersion = "0.1.0-cs";
-        const int Bulk = 20;
-        const int MaxQueue = 200;
-
         static bool _ready;
         static bool _sessionStarted;
         static string _userId = "";
-        static bool _sending;
-        static int _inflight;
-        static bool _flushPending;
-        static string _anonId;
-        static string _sessionId;
-        static int _seq;
         static int _levelId;
         static string _levelName = "";
         static float _levelAt;
         static bool _levelOpen;
         static float _lastEndAt = -10f;
-        static readonly List<string> Queue = new List<string>();
+        static float _hideAt = -1f;
+        static bool _attributionSent;
         static Pump _pump;
+
+        static bool Silent => Application.isEditor || Application.isBatchMode || Save.Volatile;
 
         public static void Begin() => BindUser("");
 
-        /// <summary>云登录结束后调用。有 userId 先打 login，再打 session_start。</summary>
+        /// <summary>云登录结束后调用：严格遵守 SetUserId → TrackSessionStart 时序。</summary>
         public static void BindUser(string userId)
         {
             Ensure();
+            if (Silent)
+            {
+                _sessionStarted = true;
+                return;
+            }
+
             if (!string.IsNullOrEmpty(userId) && string.IsNullOrEmpty(_userId))
             {
                 _userId = userId;
-                Track("login", Param.Of("from_anonymous", true));
-                Flush();
+                PublishSdk.Analytics.SetUserId(_userId, trackLogin: true, flushImmediately: false);
             }
-            if (_sessionStarted) return;
+            if (_sessionStarted)
+            {
+                Flush();
+                return;
+            }
             _sessionStarted = true;
-            Track("session_start", Param.Of("entry", "main").Bool("with_user_id", !string.IsNullOrEmpty(_userId)));
+            PublishSdk.Analytics.TrackSessionStart("main_boot", string.IsNullOrEmpty(_userId) ? "anon" : "ok");
             Flush();
+        }
+
+        /// <summary>归因触点埋点：委托统一包 CaptureLaunchAttribution，消除 missing_attribution 盲区。</summary>
+        public static void Attribution(string source, int wxScene, string inviter, string shareScene)
+        {
+            Ensure();
+            if (Silent || !_sessionStarted) return;
+            if (_attributionSent && (string.IsNullOrEmpty(source) || source == "organic")) return;
+            bool isReengage = _attributionSent;
+            _attributionSent = true;
+
+            var opts = new PublishLaunchOptions
+            {
+                Scene = wxScene > 0 ? wxScene.ToString() : "",
+                Query = new Dictionary<string, string>(),
+            };
+            if (!string.IsNullOrEmpty(source) && source != "organic") opts.Query["source"] = source;
+            if (!string.IsNullOrEmpty(inviter)) opts.Query["inviter"] = inviter;
+            if (!string.IsNullOrEmpty(shareScene)) opts.Query["share_scene"] = shareScene;
+            PublishSdk.Analytics.CaptureLaunchAttribution(opts, isReengage);
+            Flush();
+        }
+
+        public static void OnResume()
+        {
+            if (!_ready || Silent) return;
+            long bgMs = _hideAt > 0f ? Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _hideAt) * 1000f)) : 0L;
+            _hideAt = -1f;
+            if (bgMs > 0L) PublishSdk.Analytics.TrackAppShow(bgMs);
+        }
+
+        public static void ShareTrigger(string scene)
+        {
+            if (Silent || !_sessionStarted) return;
+            string sc = string.IsNullOrEmpty(scene) ? "menu" : scene;
+            PublishSdk.Analytics.TrackShare(sc, new Dictionary<string, object> { ["stage"] = "trigger" });
+            Flush();
+        }
+
+        public static void ShareReturn(string scene, bool ok)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("share", new Dictionary<string, object>
+            {
+                ["scene"] = string.IsNullOrEmpty(scene) ? "menu" : scene,
+                ["success"] = ok,
+            }, true);
+        }
+
+        public static void ClubOpen()
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("club_open", new Dictionary<string, object>
+            {
+                ["joined"] = Save.D != null && Save.D.club != null && Save.D.club.joined != 0,
+            });
+        }
+
+        public static void ClubClaim(int taskIdx)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("club_claim", new Dictionary<string, object> { ["task_idx"] = taskIdx }, true);
+        }
+
+        public static void DecreePick(string name, bool both)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("decree_pick", new Dictionary<string, object>
+            {
+                ["decree"] = name ?? "",
+                ["both"] = both,
+                ["level_id"] = _levelId,
+            });
+        }
+
+        public static void BattleSpeed(float speed)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("battle_speed", new Dictionary<string, object>
+            {
+                ["speed_x10"] = Mathf.RoundToInt(speed * 10f),
+                ["level_id"] = _levelId,
+            });
+        }
+
+        public static void LiveOpsClaim(string module, string rewardId, bool isAd)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("liveops_claim", new Dictionary<string, object>
+            {
+                ["module"] = module ?? "",
+                ["reward_id"] = rewardId ?? "",
+                ["is_ad"] = isAd,
+            }, true);
+        }
+
+        public static void TiangangToggle(bool on)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("tiangang_toggle", new Dictionary<string, object> { ["enabled"] = on });
         }
 
         public static void IntroShow(int levelId, string name)
         {
-            if (!_sessionStarted) return;
-            Track("level_intro", Param.Of("level_id", levelId).Str("level_name", name ?? ""), true);
+            if (Silent || !_sessionStarted) return;
+            Track("level_intro", new Dictionary<string, object>
+            {
+                ["level_id"] = levelId,
+                ["level_name"] = name ?? "",
+            }, true);
         }
 
         public static void TutorialStep(string step)
         {
-            if (!_sessionStarted || string.IsNullOrEmpty(step)) return;
-            Track("tutorial_step", Param.Of("step", step).Num("level_id", _levelId), true);
+            if (Silent || !_sessionStarted || string.IsNullOrEmpty(step)) return;
+            PublishSdk.Analytics.TrackTutorialStep(step, new Dictionary<string, object>
+            {
+                ["step"] = step,
+                ["level_id"] = _levelId,
+            }, dedupeOnce: false);
+            Flush();
         }
 
         public static void LoreEvent(int chapterId, string action, bool solved)
         {
-            if (!_sessionStarted) return;
-            Track("shuihu_lore", Param.Of("chapter_id", chapterId).Str("action", action ?? "").Bool("solved", solved), true);
+            if (Silent || !_sessionStarted) return;
+            Track("shuihu_lore", new Dictionary<string, object>
+            {
+                ["chapter_id"] = chapterId,
+                ["action"] = action ?? "",
+                ["solved"] = solved,
+            }, true);
         }
 
         public static void LevelStart(int levelId, string name)
         {
-            if (!_sessionStarted) return;
+            if (Silent || !_sessionStarted) return;
             if (_levelOpen) LevelFail("quit", 0, 0);
             _levelOpen = true;
             _levelId = levelId;
             _levelName = name ?? "";
             _levelAt = Time.realtimeSinceStartup;
-            Track("level_start", LevelParams(null, 0, 0), true);
+            PublishSdk.Analytics.TrackLevelStart(levelId.ToString(), new Dictionary<string, object>
+            {
+                ["level_id"] = levelId,
+                ["level_name"] = _levelName,
+                ["mode"] = "chapter",
+            });
+            Flush();
         }
 
         public static void LevelClear(int wave, int kills)
         {
-            if (!_sessionStarted || !_levelOpen) return;
+            if (Silent || !_sessionStarted || !_levelOpen) return;
             _levelOpen = false;
-            Track("level_clear", LevelParams(null, wave, kills), true);
+            long durMs = Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _levelAt) * 1000f));
+            PublishSdk.Analytics.TrackLevelClear(_levelId.ToString(), durMs, new Dictionary<string, object>
+            {
+                ["level_id"] = _levelId,
+                ["level_name"] = _levelName,
+                ["mode"] = "chapter",
+                ["wave"] = wave,
+                ["kills"] = kills,
+            });
+            Flush();
         }
 
         public static void LevelFail(string reason, int wave, int kills)
         {
-            if (!_sessionStarted || !_levelOpen) return;
+            if (Silent || !_sessionStarted || !_levelOpen) return;
             _levelOpen = false;
-            Track("level_fail", LevelParams(string.IsNullOrEmpty(reason) ? "lose" : reason, wave, kills), true);
+            long durMs = Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _levelAt) * 1000f));
+            PublishSdk.Analytics.TrackLevelFail(_levelId.ToString(), string.IsNullOrEmpty(reason) ? "lose" : reason, durMs, new Dictionary<string, object>
+            {
+                ["level_id"] = _levelId,
+                ["level_name"] = _levelName,
+                ["mode"] = "chapter",
+                ["wave"] = wave,
+                ["kills"] = kills,
+            });
+            Flush();
         }
 
         /// <summary>商店买、看广告白拿、抽奖抽中。how 是 coin / ad / lotto / refund。</summary>
         public static void ShopBuy(string item, string how, int price)
         {
-            if (!_sessionStarted) return;
-            Track("shop_buy", Param.Of("item", item ?? "").Str("how", how ?? "").Num("price", price));
+            if (Silent || !_sessionStarted) return;
+            Track("shop_buy", new Dictionary<string, object>
+            {
+                ["item"] = item ?? "",
+                ["how"] = how ?? "",
+                ["price"] = price,
+            });
         }
 
         /// <summary>开局带了什么：被动、主动、兵器。</summary>
         public static void Loadout(string passives, string actives, int armed)
         {
-            if (!_sessionStarted) return;
-            Track("battle_loadout", Param.Of("passives", passives ?? "").Str("actives", actives ?? "").Num("armed", armed).Num("level_id", _levelId));
+            if (Silent || !_sessionStarted) return;
+            Track("battle_loadout", new Dictionary<string, object>
+            {
+                ["passives"] = passives ?? "",
+                ["actives"] = actives ?? "",
+                ["armed"] = armed,
+                ["level_id"] = _levelId,
+            });
         }
 
         public static void WeaponDrop(string weapon, int grade, bool recycled)
         {
-            if (!_sessionStarted) return;
-            Track("weapon_drop", Param.Of("weapon", weapon ?? "").Num("grade", grade).Bool("recycled", recycled));
+            if (Silent || !_sessionStarted) return;
+            Track("weapon_drop", new Dictionary<string, object>
+            {
+                ["weapon"] = weapon ?? "",
+                ["grade"] = grade,
+                ["recycled"] = recycled,
+            });
         }
 
         public static void RankChange(int oldTier, int oldStars, int tier, int stars, bool win)
         {
-            if (!_sessionStarted) return;
-            Track("rank_change", Param.Of("old_tier", oldTier).Num("old_stars", oldStars).Num("tier", tier).Num("stars", stars).Bool("win", win));
+            if (Silent || !_sessionStarted) return;
+            Track("rank_change", new Dictionary<string, object>
+            {
+                ["old_tier"] = oldTier,
+                ["old_stars"] = oldStars,
+                ["tier"] = tier,
+                ["stars"] = stars,
+                ["win"] = win,
+            });
         }
 
         public static void DailyBattle(bool win, bool first)
         {
-            if (!_sessionStarted) return;
-            Track("daily_battle", Param.Of("win", win).Bool("first_win", first));
+            if (Silent || !_sessionStarted) return;
+            Track("daily_battle", new Dictionary<string, object>
+            {
+                ["win"] = win,
+                ["first_win"] = first,
+            });
         }
 
-        public static void AdRequest(string scene, string unit = null) => Ad("ad_request", scene, null, unit);
-        public static void AdShow(string scene, string unit = null) => Ad("ad_show", scene, null, unit);
+        public static void AdRequest(string scene, string unit = null)
+        {
+            if (Silent || !_sessionStarted) return;
+            PublishSdk.Analytics.TrackAdRequest(
+                string.IsNullOrEmpty(scene) ? "unknown" : scene,
+                "reward",
+                string.IsNullOrEmpty(unit) ? "reward" : unit,
+                AdExtra());
+            Flush();
+        }
 
-        public static void AdClose(string scene, bool ended, string unit = null) => Ad("ad_close", scene, ended, unit);
+        public static void AdShow(string scene, string unit = null)
+        {
+            if (Silent || !_sessionStarted) return;
+            PublishSdk.Analytics.TrackAdShow(
+                string.IsNullOrEmpty(scene) ? "unknown" : scene,
+                "reward",
+                string.IsNullOrEmpty(unit) ? "reward" : unit,
+                AdExtra());
+            Flush();
+        }
+
+        public static void AdClose(string scene, bool ended, string unit = null)
+        {
+            if (Silent || !_sessionStarted) return;
+            var extra = AdExtra() ?? new Dictionary<string, object>();
+            extra["is_ended"] = ended;
+            PublishSdk.Analytics.TrackAdClose(
+                string.IsNullOrEmpty(scene) ? "unknown" : scene,
+                ended,
+                "reward",
+                string.IsNullOrEmpty(unit) ? "reward" : unit,
+                extra);
+            Flush();
+        }
 
         public static string Scene(string reason)
         {
             if (string.IsNullOrEmpty(reason)) return "unknown";
             if (reason == "补充体力") return "stamina";
-            if (reason == "双倍铜钱") return "double_coin";
-            if (reason == "保星") return "keep_star";
+            if (reason == "双倍铜钱" || reason == "三倍铜钱") return "double_coin";
+            if (reason == "保星" || reason == "保星借兵") return "keep_star";
             if (reason == "双倍俸禄") return "double_salary";
+            if (reason == "离线粮饷") return "offline_double";
             if (reason == "抽奖") return "lottery";
             if (reason == "鲁智深送铲子") return "shovel";
             if (reason == "公孙胜作法") return "rescue";
+            if (reason == "重摇军令") return "decree_reroll";
+            if (reason == "双令齐发") return "decree_both";
+            if (reason == "萧让救急") return "pen_rescue";
+            if (reason == "七日双倍") return "seven_day_bonus";
+            if (reason == "天罡战令") return "battle_pass";
+            if (reason == "重铸兵器铺") return "forge_reroll";
             if (reason.StartsWith("免费领取")) return "free_item";
             return "unknown";
         }
 
-        static void Ad(string name, string scene, bool? ended, string unit)
+        static Dictionary<string, object> AdExtra()
         {
-            if (!_sessionStarted) return;
-            Param p = Param.Of("ad_unit_id", string.IsNullOrEmpty(unit) ? "reward" : unit)
-                .Str("ad_type", "reward")
-                .Str("scene", string.IsNullOrEmpty(scene) ? "unknown" : scene);
-            if (_levelOpen) p.Num("level_id", _levelId);
-            if (ended.HasValue) p.Bool("is_ended", ended.Value);
-            Track(name, p, true);
-        }
-
-        static Param LevelParams(string reason, int wave, int kills)
-        {
-            int duration = Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _levelAt) * 1000f));
-            Param p = Param.Of("level_id", _levelId).Str("level_name", _levelName).Str("mode", "chapter");
-            if (reason != null) p.Num("duration_ms", duration).Str("reason", reason).Num("wave", wave).Num("kills", kills);
-            else if (!_levelOpen) p.Num("duration_ms", duration).Num("wave", wave).Num("kills", kills);
-            return p;
+            if (!_levelOpen) return null;
+            return new Dictionary<string, object> { ["level_id"] = _levelId };
         }
 
         static void Ensure()
         {
+            PublishBridge.Init();
             if (_ready) return;
-            _anonId = PlayerPrefs.GetString(AnonKey, "");
-            if (string.IsNullOrEmpty(_anonId))
-            {
-                _anonId = NewId();
-                PlayerPrefs.SetString(AnonKey, _anonId);
-                PlayerPrefs.Save();
-            }
-            _sessionId = NewId();
-            Restore();
+            _ready = true;
+            if (!Application.isPlaying) return;
             var go = new GameObject("Analytics");
             UnityEngine.Object.DontDestroyOnLoad(go);
             _pump = go.AddComponent<Pump>();
-            _ready = true;
         }
 
         public static void OnHide(string reason)
         {
-            if (!_ready || !_sessionStarted) return;
+            if (Silent || !_ready || !_sessionStarted) return;
+            _hideAt = Time.realtimeSinceStartup;
             if (Time.realtimeSinceStartup - _lastEndAt >= 1f)
             {
                 _lastEndAt = Time.realtimeSinceStartup;
-                Track("session_end", Param.Of("reason", reason));
+                PublishSdk.Analytics.TrackSessionEnd(string.IsNullOrEmpty(reason) ? "app-hide" : reason);
             }
-            Persist();
-            FlushOnHide();
+            else
+            {
+                PublishSdk.Analytics.PersistQueue();
+                Flush();
+            }
         }
 
-        static void Track(string name, Param param, bool urgent = false)
+        static void Track(string name, Dictionary<string, object> param, bool urgent = false)
         {
-            if (Application.isEditor || !_ready || string.IsNullOrEmpty(name)) return;
-            _seq++;
-            Queue.Add(Envelope(name, param));
-            while (Queue.Count > MaxQueue) Queue.RemoveAt(0);
-            if (urgent || Queue.Count >= Bulk) Flush();
+            if (Silent || !_ready || string.IsNullOrEmpty(name)) return;
+            PublishSdk.Analytics.Track(name, param);
+            if (urgent) Flush();
         }
 
         public static void Flush()
         {
-            if (!_ready || _pump == null || Queue.Count == 0) return;
-            Persist();
-            if (_sending)
-            {
-                _flushPending = true;
-                return;
-            }
-            _flushPending = false;
-            _pump.StartCoroutine(Send());
-        }
-
-        /// <summary>切后台瞬间同步把尚未发出的尾部事件推给底层 wx.request，不等上一批回调。</summary>
-        static void FlushOnHide()
-        {
-            if (Application.isEditor || !_ready || _pump == null) return;
-            if (!_sending)
-            {
-                Flush();
-                return;
-            }
-            int start = Mathf.Clamp(_inflight, 0, Queue.Count);
-            int rem = Queue.Count - start;
-            if (rem <= 0) return;
-            int n = Mathf.Min(Bulk, rem);
-            var body = new StringBuilder(256 * n);
-            body.Append("{\"batch\":[");
-            for (int i = 0; i < n; i++)
-            {
-                if (i > 0) body.Append(',');
-                body.Append(Queue[start + i]);
-            }
-            body.Append("]}");
-            Queue.RemoveRange(start, n);
-            Persist();
-            _pump.StartCoroutine(SendRaw(body.ToString()));
-        }
-
-        static IEnumerator SendRaw(string payload)
-        {
-            using (var req = new UnityWebRequest(Endpoint, "POST"))
-            {
-                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload));
-                req.downloadHandler = new DownloadHandlerBuffer();
-                req.SetRequestHeader("Content-Type", "application/json");
-                req.timeout = 6;
-                yield return req.SendWebRequest();
-            }
-        }
-
-        static IEnumerator Send()
-        {
-            _sending = true;
-            int n = Mathf.Min(Bulk, Queue.Count);
-            _inflight = n;
-            var batch = new string[n];
-            for (int i = 0; i < n; i++) batch[i] = Queue[i];
-            var body = new StringBuilder(256 * n);
-            body.Append("{\"batch\":[");
-            for (int i = 0; i < n; i++)
-            {
-                if (i > 0) body.Append(',');
-                body.Append(batch[i]);
-            }
-            body.Append("]}");
-
-            long status = 0;
-            using (var req = new UnityWebRequest(Endpoint, "POST"))
-            {
-                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body.ToString()));
-                req.downloadHandler = new DownloadHandlerBuffer();
-                req.SetRequestHeader("Content-Type", "application/json");
-                req.timeout = 8;
-                yield return req.SendWebRequest();
-                status = req.responseCode;
-            }
-
-            bool clientErr = status >= 400 && status < 500;
-            bool ok = status >= 200 && status < 300;
-            if (ok || clientErr)
-            {
-                int drop = Mathf.Min(n, Queue.Count);
-                if (drop > 0) Queue.RemoveRange(0, drop);
-                if (clientErr) Debug.LogWarning("[Analytics] drop batch status=" + status);
-            }
-            _inflight = 0;
-            Persist();
-            _sending = false;
-            if (ok && (Queue.Count >= Bulk || (_flushPending && Queue.Count > 0))) Flush();
-        }
-
-        static string Envelope(string name, Param param)
-        {
-            string ver = Application.version;
-            if (string.IsNullOrEmpty(ver)) ver = "1.0.0";
-            var sb = new StringBuilder(512);
-            sb.Append("{\"event_id\":").Append(Json(NewId()));
-            sb.Append(",\"event_name\":").Append(Json(name));
-            sb.Append(",\"event_ts\":").Append(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture));
-            sb.Append(",\"game_key\":").Append(Json(GameKey));
-            sb.Append(",\"app_version\":").Append(Json(ver));
-            sb.Append(",\"sdk_version\":").Append(Json(SdkVersion));
-            sb.Append(",\"platform\":").Append(Json(PlatformName()));
-            sb.Append(",\"user_id\":").Append(Json(_userId ?? ""));
-            sb.Append(",\"anonymous_id\":").Append(Json(_anonId));
-            sb.Append(",\"session_id\":").Append(Json(_sessionId));
-            sb.Append(",\"session_seq\":").Append(_seq.ToString(CultureInfo.InvariantCulture));
-            sb.Append(",\"device\":{");
-            sb.Append("\"brand\":\"\",\"model\":").Append(Json(SystemInfo.deviceModel));
-            sb.Append(",\"system\":").Append(Json(SystemInfo.operatingSystem));
-            sb.Append(",\"sdk_version\":\"\"");
-            sb.Append(",\"screen_w\":").Append(Screen.width.ToString(CultureInfo.InvariantCulture));
-            sb.Append(",\"screen_h\":").Append(Screen.height.ToString(CultureInfo.InvariantCulture));
-            sb.Append(",\"network\":\"unknown\"}");
-            sb.Append(",\"params\":").Append(param.Json());
-            sb.Append('}');
-            return sb.ToString();
-        }
-
-        static string PlatformName()
-        {
-#if UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN
-            return "wechat";
-#elif MINIGAME_SUBPLATFORM_DOUYIN
-            return "douyin";
-#else
-            return "h5";
-#endif
-        }
-
-        static void Restore()
-        {
-            string raw = PlayerPrefs.GetString(QueueKey, "");
-            if (string.IsNullOrEmpty(raw) || raw.Length < 2 || raw[0] != '[') return;
-            int i = 1;
-            while (i < raw.Length)
-            {
-                while (i < raw.Length && (raw[i] == ',' || raw[i] == ' ' || raw[i] == '\n')) i++;
-                if (i >= raw.Length || raw[i] == ']') break;
-                if (raw[i] != '{') break;
-                int depth = 0;
-                int start = i;
-                bool str = false;
-                bool esc = false;
-                for (; i < raw.Length; i++)
-                {
-                    char c = raw[i];
-                    if (str)
-                    {
-                        if (esc) esc = false;
-                        else if (c == '\\') esc = true;
-                        else if (c == '"') str = false;
-                        continue;
-                    }
-                    if (c == '"') str = true;
-                    else if (c == '{') depth++;
-                    else if (c == '}')
-                    {
-                        depth--;
-                        if (depth == 0)
-                        {
-                            i++;
-                            Queue.Add(raw.Substring(start, i - start));
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        static void Persist()
-        {
-            int from = Mathf.Max(0, Queue.Count - 40);
-            var sb = new StringBuilder();
-            sb.Append('[');
-            for (int i = from; i < Queue.Count; i++)
-            {
-                if (i > from) sb.Append(',');
-                sb.Append(Queue[i]);
-            }
-            sb.Append(']');
-            string raw = sb.ToString();
-            if (raw.Length > 48000) raw = "[]";
-            PlayerPrefs.SetString(QueueKey, raw);
-            PlayerPrefs.Save();
-        }
-
-        static string NewId()
-        {
-            const string chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            var bytes = Guid.NewGuid().ToByteArray();
-            var sb = new StringBuilder(22);
-            for (int i = 0; i < 22; i++) sb.Append(chars[bytes[i % bytes.Length] % chars.Length]);
-            return sb.ToString();
-        }
-
-        static string Json(string v)
-        {
-            if (string.IsNullOrEmpty(v)) return "\"\"";
-            var sb = new StringBuilder(v.Length + 2);
-            sb.Append('"');
-            for (int i = 0; i < v.Length && sb.Length < 500; i++)
-            {
-                char c = v[i];
-                if (c == '\\' || c == '"') sb.Append('\\').Append(c);
-                else if (c == '\n') sb.Append("\\n");
-                else if (c == '\r') sb.Append("\\r");
-                else if (c < 32) continue;
-                else sb.Append(c);
-            }
-            sb.Append('"');
-            return sb.ToString();
-        }
-
-        sealed class Param
-        {
-            readonly StringBuilder _sb = new StringBuilder("{");
-            bool _first = true;
-
-            public static Param Of(string k, string v) => new Param().Str(k, v);
-            public static Param Of(string k, bool v) => new Param().Bool(k, v);
-            public static Param Of(string k, int v) => new Param().Num(k, v);
-
-            public Param Str(string key, string v) { Add(key); _sb.Append(Analytics.Json(v)); return this; }
-            public Param Num(string key, int v) { Add(key); _sb.Append(v.ToString(CultureInfo.InvariantCulture)); return this; }
-            public Param Bool(string key, bool v) { Add(key); _sb.Append(v ? "true" : "false"); return this; }
-
-            void Add(string key)
-            {
-                if (!_first) _sb.Append(',');
-                _first = false;
-                _sb.Append(Analytics.Json(key)).Append(':');
-            }
-
-            public string Json()
-            {
-                _sb.Append('}');
-                return _sb.ToString();
-            }
+            if (Silent || !_ready || !Application.isPlaying) return;
+            _ = PublishSdk.Analytics.FlushAsync("manual");
         }
 
         sealed class Pump : MonoBehaviour

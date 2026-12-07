@@ -20,6 +20,23 @@ const DEFAULT_CAPS = [
 
 const MAX_SCORE = 100000;
 const LIST_LIMIT = 50;
+const TOP_TIER = 33;
+const MAX_TOP_STARS = 9000;
+
+// 和客户端 RankRules.Score + 胜场（封顶 30）同一口径。天魁星星数不在 99 颗处掐平。
+function boardScore(tier, stars, wins) {
+  let t = Math.floor(Number(tier) || 0);
+  if (t < 0) t = 0;
+  if (t > TOP_TIER) t = TOP_TIER;
+  let s = Math.floor(Number(stars) || 0);
+  if (s < 0) s = 0;
+  const starCap = t >= TOP_TIER ? MAX_TOP_STARS : 99;
+  if (s > starCap) s = starCap;
+  let w = Math.floor(Number(wins) || 0);
+  if (w < 0) w = 0;
+  if (w > 30) w = 30;
+  return t * 100 + s * 10 + w;
+}
 
 function db() {
   return getApp().database();
@@ -87,7 +104,7 @@ function regionFor(req, row) {
 async function handleRankSubmit(req) {
   const { userId } = requireUser(req);
   const body = req.body || {};
-  const score = Math.floor(Number(body.score));
+  const score = boardScore(body.tier, body.stars, body.wins);
   if (!Number.isFinite(score) || score < 0 || score > MAX_SCORE) {
     throw httpError(400, 'BAD_SCORE', 'score 非法');
   }

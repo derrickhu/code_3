@@ -3,6 +3,7 @@
 #endif
 using System;
 using System.Collections;
+using Gp.PublishSdk;
 using UnityEngine;
 using UnityEngine.UI;
 #if RESCUE_WX
@@ -31,10 +32,20 @@ namespace Rescue
 
         static readonly string[] ShareTitles =
         {
-            "摆字聚义，救宋江哥哥",
-            "这一关，宋江有点危险",
-            "我在梁山排到座次了",
+            "差一字凑出武松！快来帮我写一笔救宋江",
+            "摆字聚义，三秒合将清屏救宋江哥哥！",
+            "这一关官兵压境，宋江有点危险，帮我顶住！",
+            "我在梁山排到新座次了，你敢来接招吗？",
         };
+
+        /// <summary>微信冷启动/切前台拿到的场景值与分享归因信息。</summary>
+        public static int LaunchScene { get; private set; }
+        public static string LaunchSource { get; private set; } = "organic";
+        public static string LaunchInviter { get; private set; } = "";
+        public static string LaunchShareScene { get; private set; } = "";
+        /// <summary>是否经「我的小程序(1104) / 桌面图标(1023) / 下拉最近(1089) / PC 面板(1131/1223)」快捷入口启动。</summary>
+        public static bool LaunchedFromShortcut =>
+            LaunchScene == 1023 || LaunchScene == 1104 || LaunchScene == 1089 || LaunchScene == 1131 || LaunchScene == 1223;
 
         // 发给朋友是 5:4，朋友圈是 1:1。相对代码包根目录，导出时从 tools/share 拷进 images/。
         const string ShareImage = "images/share.jpg";
@@ -65,9 +76,9 @@ namespace Rescue
             }
         }
 
-        public static bool PrivacyAgreed => PlayerPrefs.GetString(PrivacyKey, "") == "1";
+        public static bool PrivacyAgreed => WxPrivacyGate.PrivacyAgreed || PlayerPrefs.GetString(PrivacyKey, "") == "1";
 
-        public static bool PrivacyChosen => PlayerPrefs.GetString(PrivacyKey, "").Length > 0;
+        public static bool PrivacyChosen => WxPrivacyGate.PrivacyAgreed || PlayerPrefs.GetString(PrivacyKey, "").Length > 0;
 
         public static bool PrivacyShowing => _privacyOpen;
 
@@ -103,17 +114,7 @@ namespace Rescue
 #endif
         }
 
-        public static bool ProfileButtonVisible
-        {
-            get
-            {
-#if RESCUE_WX
-                return _infoBtn != null;
-#else
-                return false;
-#endif
-            }
-        }
+        public static bool ProfileButtonVisible => _infoHandle != null && _infoVisible;
 
         static bool _booted;
         static bool _timeline;
@@ -147,13 +148,10 @@ namespace Rescue
         static bool _sysFontDone;
         static Action<Font> _sysFontWait;
 
-        /// <summary>启动封面盖住加载。主界面画出来之后再揭，避免封面关掉后又闪一张启动图。</summary>
+        /// <summary>启动封面盖住加载。主界面画出来之后再揭，统一经由 com.gp.publish-sdk 的 WxLoadingPage.Hide 收口。</summary>
         public static void HideLoadingCover()
         {
-#if RESCUE_WX
-            try { WX.HideLoadingPage(); }
-            catch (Exception e) { Debug.LogWarning("[Wx] hide loading " + e.Message); }
-#endif
+            WxLoadingPage.Hide();
         }
 
         /// <summary>开机：常亮、转发菜单、系统字体。朋友圈回调等启动页淡出后再挂。</summary>
@@ -167,9 +165,13 @@ namespace Rescue
 #if RESCUE_WX
             try
             {
-                WX.OnShow(_ =>
+                CaptureLaunchOptions();
+                WX.OnShow(res =>
                 {
                     KeepAwake();
+                    CaptureShowOptions(res);
+                    Analytics.OnResume();
+                    PublishSdk.Manage.OnForeground();
                     FinishShareReturn();
                     Shown?.Invoke();
                 });
@@ -178,8 +180,84 @@ namespace Rescue
             {
                 Debug.LogWarning("[Wx] " + e.Message);
             }
+#else
+            Analytics.Attribution("organic", 0, "", "");
 #endif
         }
+
+        static string ShareQuery(string scene)
+        {
+            string uid = Backend.UserId ?? "";
+            if (uid.Length > 32) uid = uid.Substring(0, 32);
+            string sc = string.IsNullOrEmpty(scene) ? "menu" : scene;
+            return $"from=share&share_scene={sc}&inviter={uid}";
+        }
+
+        static void ApplyAttribution(int scene, string from, string shareScene, string inviter)
+        {
+            if (scene > 0) LaunchScene = scene;
+            string src = "organic";
+            if (!string.IsNullOrEmpty(from)) src = from;
+            else if (scene == 1023) src = "desktop_shortcut";
+            else if (scene == 1104 || scene == 1089) src = "my_miniprogram";
+            else if (scene == 1131 || scene == 1223) src = "pc_shortcut";
+            else if (scene == 1007 || scene == 1008 || scene == 1044) src = "share";
+            else if (scene == 1036 || scene == 1103) src = "game_club";
+            LaunchSource = src;
+            if (!string.IsNullOrEmpty(shareScene)) LaunchShareScene = shareScene;
+            if (!string.IsNullOrEmpty(inviter) && inviter != Backend.UserId) LaunchInviter = inviter;
+            Analytics.Attribution(src, LaunchScene, LaunchInviter, LaunchShareScene);
+        }
+
+#if RESCUE_WX
+        static int ParseScene(object raw)
+        {
+            if (raw == null) return 0;
+            try { return Convert.ToInt32(raw); }
+            catch (Exception) { return 0; }
+        }
+
+        static void CaptureLaunchOptions()
+        {
+            try
+            {
+                var opt = WX.GetLaunchOptionsSync();
+                int sc = opt != null ? ParseScene(opt.scene) : 0;
+                string from = "", sScene = "", inv = "";
+                if (opt?.query != null)
+                {
+                    opt.query.TryGetValue("from", out from);
+                    opt.query.TryGetValue("share_scene", out sScene);
+                    opt.query.TryGetValue("inviter", out inv);
+                }
+                ApplyAttribution(sc, from, sScene, inv);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Wx] launchOpt " + e.Message);
+                Analytics.Attribution("organic", 0, "", "");
+            }
+        }
+
+        static void CaptureShowOptions(OnShowListenerResult res)
+        {
+            if (res == null) return;
+            try
+            {
+                int sc = ParseScene(res.scene);
+                string from = "", sScene = "", inv = "";
+                if (res.query != null)
+                {
+                    res.query.TryGetValue("from", out from);
+                    res.query.TryGetValue("share_scene", out sScene);
+                    res.query.TryGetValue("inviter", out inv);
+                }
+                if (sc > 0 || !string.IsNullOrEmpty(from) || !string.IsNullOrEmpty(inv))
+                    ApplyAttribution(sc, from, sScene, inv);
+            }
+            catch (Exception e) { Debug.LogWarning("[Wx] onShowOpt " + e.Message); }
+        }
+#endif
 
         public static void KeepAwake()
         {
@@ -230,12 +308,15 @@ namespace Rescue
                 {
                     title = PickTitle(),
                     imageUrl = ShareImage,
+                    query = ShareQuery("menu"),
                 }, done =>
                 {
+                    Analytics.ShareTrigger("menu");
                     done(new WXShareAppMessageParam
                     {
                         title = PickTitle(),
                         imageUrl = ShareImage,
+                        query = ShareQuery("menu"),
                     });
                 });
             }
@@ -374,26 +455,26 @@ namespace Rescue
             _contractLayer = null;
         }
 
+        /// <summary>对外公开隐私指引弹层入口（供设置页等调用）。</summary>
+        public static void OpenPrivacyContract() => OpenContract();
+
         /// <summary>上次官方隐私弹窗被拒绝后，允许再问一次。头像和「同意并继续」会调。</summary>
         public static void AllowPrivacyRetry() => _wxPrivacyFailed = false;
 
-        /// <summary>微信官方隐私授权已经通过。本会话内不再弹。</summary>
-        public static bool WxPrivacyOk => _wxPrivacyOk;
+        /// <summary>微信官方隐私授权已经通过（统一共享 WxPrivacyGate.PrivacyAgreed 真相源）。</summary>
+        public static bool WxPrivacyOk => WxPrivacyGate.PrivacyAgreed;
 
-        static bool _wxPrivacyOk;
-        static bool _wxPrivacyBusy;
         static bool _wxPrivacyFailed;
-        static Action<bool> _wxPrivacyWait;
 
         /// <summary>
-        /// 调 wx.requirePrivacyAuthorize。没注册自定义监听时，微信会弹出自己的隐私保护指引。
-        /// 用户同意过则立刻成功。编辑器没有这个接口，直接当已同意。
+        /// 统一经由 com.gp.publish-sdk 的 WxPrivacyGate.EnsurePrivacy 唤起微信官方隐私保护指引。
+        /// 具备并发合并、timeScale 暂停保护与 25 秒看门狗；非微信运行时自动放行。
         /// </summary>
-        public static void EnsurePrivacy(Action<bool> done)
+        public static void EnsurePrivacy(Action<bool> done, MonoBehaviour host = null)
         {
-#if RESCUE_WX
-            if (_wxPrivacyOk)
+            if (WxPrivacyGate.PrivacyAgreed)
             {
+                AcceptPrivacy();
                 done?.Invoke(true);
                 return;
             }
@@ -402,39 +483,19 @@ namespace Rescue
                 done?.Invoke(false);
                 return;
             }
-            _wxPrivacyWait += done;
-            if (_wxPrivacyBusy) return;
-            _wxPrivacyBusy = true;
-            try
+            WxPrivacyGate.EnsurePrivacy(host, true, ok =>
             {
-                WX.RequirePrivacyAuthorize(new RequirePrivacyAuthorizeOption
+                if (ok)
                 {
-                    success = _ => FinishWxPrivacy(true),
-                    fail = e =>
-                    {
-                        Debug.LogWarning("[Privacy] " + (e != null ? e.errMsg : "fail"));
-                        FinishWxPrivacy(false);
-                    },
-                });
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[Privacy] " + e.Message);
-                FinishWxPrivacy(false);
-            }
-#else
-            done?.Invoke(true);
-#endif
-        }
-
-        static void FinishWxPrivacy(bool ok)
-        {
-            _wxPrivacyBusy = false;
-            if (ok) _wxPrivacyOk = true;
-            else _wxPrivacyFailed = true;
-            Action<bool> wait = _wxPrivacyWait;
-            _wxPrivacyWait = null;
-            wait?.Invoke(ok);
+                    _wxPrivacyFailed = false;
+                    AcceptPrivacy();
+                }
+                else
+                {
+                    _wxPrivacyFailed = true;
+                }
+                done?.Invoke(ok);
+            });
         }
 
         /// <summary>官方隐私弹窗已同意。记下本机，启动时不再叠一层自己的说明。</summary>
@@ -506,14 +567,21 @@ namespace Rescue
             ShowProfileButton(last, got);
         }
 
+        public static void SetProfileButtonVisible(bool visible)
+        {
+            if (_infoHandle == null) return;
+            _infoVisible = visible;
+            _infoHandle.SetVisible(visible);
+        }
+
         public static void HideProfileButton()
         {
             _coverGen++;
-#if RESCUE_WX
-            if (_infoBtn == null) return;
-            _infoBtn.Destroy();
-            _infoBtn = null;
-#endif
+            _infoVisible = false;
+            if (_infoHandle == null) return;
+            _infoHandle.SetVisible(false);
+            _infoHandle.Dispose();
+            _infoHandle = null;
         }
 
         /// <summary>游戏圈按钮盖在「去游戏圈」上，并且正在显示。微信这个按钮点下去才会进圈，不能靠自己的点击回调跳转。</summary>
@@ -644,9 +712,10 @@ namespace Rescue
 #if RESCUE_WX
             try
             {
+                // WeChatWASM 的 formatJsonStr 只删顶层 null，不删数组元素里的 null；显式给 subKey = "" 避免参数校验报 Null。
                 var list = new DataType[dataTypes != null ? dataTypes.Length : 0];
                 for (int i = 0; i < list.Length; i++)
-                    list[i] = new DataType { type = dataTypes[i] };
+                    list[i] = new DataType { type = dataTypes[i], subKey = "" };
                 WX.GetGameClubData(new GetGameClubDataOption
                 {
                     dataTypeList = list,
@@ -698,13 +767,18 @@ namespace Rescue
         static Action _shareOk;
         static Action _shareNo;
         static float _shareAt;
+        static string _shareScene = "menu";
 
         /// <summary>
-        /// 拉起一次带回调用的转发。微信不告诉有没有真发出去，回来时按离开时长判断。
+        /// 拉起一次带归因参数与回调用的转发。微信不告诉有没有真发出去，回来时按离开时长判断。
         /// 编辑器没有转发界面，直接当成功。
         /// </summary>
-        public static void ShareForReward(Action onOk, Action onNo)
+        public static void ShareForReward(Action onOk, Action onNo) => ShareForReward("assist", null, onOk, onNo);
+
+        public static void ShareForReward(string scene, string customTitle, Action onOk, Action onNo)
         {
+            _shareScene = string.IsNullOrEmpty(scene) ? "assist" : scene;
+            Analytics.ShareTrigger(_shareScene);
 #if RESCUE_WX
             _shareOk = onOk;
             _shareNo = onNo;
@@ -713,8 +787,9 @@ namespace Rescue
             {
                 WX.ShareAppMessage(new ShareAppMessageOption
                 {
-                    title = PickTitle(),
+                    title = string.IsNullOrEmpty(customTitle) ? PickTitle() : customTitle,
                     imageUrl = ShareImage,
+                    query = ShareQuery(_shareScene),
                 });
             }
             catch (Exception e)
@@ -723,9 +798,11 @@ namespace Rescue
                 Action no = _shareNo;
                 _shareOk = null;
                 _shareNo = null;
+                Analytics.ShareReturn(_shareScene, false);
                 no?.Invoke();
             }
 #else
+            Analytics.ShareReturn(_shareScene, true);
             onOk?.Invoke();
 #endif
         }
@@ -736,92 +813,77 @@ namespace Rescue
             if (_shareOk == null && _shareNo == null) return;
             Action ok = _shareOk;
             Action no = _shareNo;
+            string sc = _shareScene;
             float leftFor = Time.realtimeSinceStartup - _shareAt;
             _shareOk = null;
             _shareNo = null;
-            if (leftFor >= 0.8f) ok?.Invoke();
+            bool good = leftFor >= 0.8f;
+            Analytics.ShareReturn(sc, good);
+            if (good) ok?.Invoke();
             else no?.Invoke();
         }
 
+        /// <summary>微信一次性订阅消息（体力满/每日一战/周末冲阵提醒），依赖后台配置模板 ID，未配时温柔提示。</summary>
+        public static void RequestSubscribe(string[] tmplIds, Action<bool> done)
+        {
+            if (tmplIds == null || tmplIds.Length == 0)
+            {
+                done?.Invoke(false);
+                return;
+            }
 #if RESCUE_WX
-        static WXUserInfoButton _infoBtn;
-        static WXGameClubButton _clubBtn;
-        static Rect _clubRect;
-        static bool? _devtools;
+            try
+            {
+                WX.RequestSubscribeMessage(new RequestSubscribeMessageOption
+                {
+                    tmplIds = tmplIds,
+                    success = _ => done?.Invoke(true),
+                    fail = _ => done?.Invoke(false),
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Subscribe] " + e.Message);
+                done?.Invoke(false);
+            }
+#else
+            done?.Invoke(true);
+#endif
+        }
+
+        static INativeOverlayHandle _infoHandle;
+        static bool _infoVisible;
 
         static void ShowProfileButton(Rect screenRect, Action<string, string, string> got)
         {
-            RectInt r = ToPhysical(screenRect);
-            if (r.width < 4 || r.height < 4) return;
-            _infoBtn = WX.CreateUserInfoButton(r.x, r.y, r.width, r.height, "zh_CN", false);
-            if (_infoBtn == null) return;
-            _infoBtn.OnTap(res =>
-            {
-                string nick = "";
-                string avatar = "";
-                string err = res == null ? "no response" : (res.errCode + " " + res.errMsg);
-                if (res != null)
+            var driver = WxPlatformBridge.Driver;
+            if (driver == null || !driver.IsWeChatRuntime) return;
+            if (screenRect.width < 4f || screenRect.height < 4f) return;
+            _infoHandle?.Dispose();
+            _infoHandle = driver.CreateUserInfoButton(
+                screenRect,
+                (nick, avatar) =>
                 {
-                    try
+                    string safeNick = WxProfileNameFilter.Sanitize(nick);
+                    string safeAvatar = Https(avatar);
+                    if (!string.IsNullOrEmpty(safeNick))
                     {
-                        nick = res.userInfo.nickName;
-                        avatar = res.userInfo.avatarUrl ?? "";
+                        got?.Invoke(safeNick, safeAvatar, null);
                     }
-                    catch (Exception e)
-                    {
-                        Debug.LogWarning("[Profile] " + e.Message);
-                    }
-                    if (string.IsNullOrEmpty(nick) || string.IsNullOrEmpty(avatar))
-                    {
-                        string fromRaw = NickFromRaw(res.userInfoRaw, ref avatar);
-                        if (string.IsNullOrEmpty(nick)) nick = fromRaw;
-                    }
-                }
-                avatar = Https(avatar);
-                if (!string.IsNullOrEmpty(nick))
-                {
-                    if (string.IsNullOrEmpty(avatar))
-                        AskAvatar(a => got?.Invoke(nick, a ?? "", null));
                     else
-                        got?.Invoke(nick, avatar, null);
-                    return;
-                }
-                Debug.LogWarning("[Profile] " + err);
-                if (Denied(err))
-                {
-                    got?.Invoke(null, null, err);
-                    return;
-                }
-                // 按钮这次没带昵称。已经授权过时，直接问一次还能拿到。
-                WX.GetUserInfo(new GetUserInfoOption
-                {
-                    lang = "zh_CN",
-                    withCredentials = false,
-                    success = info =>
                     {
-                        string n = "";
-                        string a = "";
-                        if (info != null)
-                        {
-                            try
-                            {
-                                n = info.userInfo.nickName;
-                                a = info.userInfo.avatarUrl ?? "";
-                            }
-                            catch (Exception e)
-                            {
-                                Debug.LogWarning("[Profile] " + e.Message);
-                            }
-                            if (string.IsNullOrEmpty(n))
-                                n = NickFromRaw(info.rawData, ref a);
-                        }
-                        got?.Invoke(string.IsNullOrEmpty(n) ? null : n, a ?? "", string.IsNullOrEmpty(n) ? err : null);
-                    },
-                    fail = _ => got?.Invoke(null, null, err),
-                });
-            });
-            _infoBtn.Show();
+                        got?.Invoke(null, safeAvatar, "empty nick");
+                    }
+                },
+                () => got?.Invoke(null, null, "auth deny"));
+            _infoVisible = _infoHandle != null;
+            _infoHandle?.SetVisible(true);
         }
+
+#if RESCUE_WX
+        static WXGameClubButton _clubBtn;
+        static Rect _clubRect;
+        static bool? _devtools;
 
         static RectInt ToPhysical(Rect screenRect)
         {
@@ -878,8 +940,6 @@ namespace Rescue
                 done?.Invoke("");
             }
         }
-#else
-        static void ShowProfileButton(Rect screenRect, Action<string, string, string> got) { }
 #endif
 
         /// <summary>拒绝过一次之后，微信不会再弹授权框，只能去设置里打开用户信息。</summary>

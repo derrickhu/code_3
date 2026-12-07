@@ -9,8 +9,10 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_loading_art import BAR_BOTTOM, BAR_H, BAR_W, DH, DW, TEXT_BOTTOM, TEXT_H  # noqa: E402
+# 和 tools/build_loading_art.py 的 720x1280 设计坐标一致。这里不引用那个脚本，导出机器不必装 Pillow。
+DW, DH = 720, 1280
+BAR_W, BAR_H, BAR_BOTTOM = 400, 10, 214
+TEXT_BOTTOM, TEXT_H = 232, 20
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "Assets/Resources/Art/loading.jpg"

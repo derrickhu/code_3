@@ -1,16 +1,25 @@
 using System.Collections;
+using Gp.PublishSdk;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Rescue
 {
     /// <summary>
-    /// 启动页：和微信封面同一张图（tools/build_loading_art.py 合成，标题、进度槽、健康忠告、适龄标都在图上），
-    /// 这里只往图上的槽里画金色进度和一行状态字。云存档回来并且最短展示时间到了才进主界面。
+    /// 合规启动页：和微信封面同一张图（tools/build_loading_art.py 合成，含主视觉、书法标题、进度槽、48字健康忠告、12+ CADPA适龄标），
+    /// 统一引用 com.gp.publish-sdk 的 ComplianceConstants 与 AppVersionInfo 动态版本号，揭封面统一走 WxLoadingPage.Hide()。
     /// </summary>
     public sealed class LoadingScreen : MonoBehaviour
     {
         public const float MinSeconds = 2.6f;
+
+        /// <summary>合规启动页单一元数据真相源（著作权人 + 12+ CADPA 适龄标 + 48 字健康游戏忠告 + 动态版本号）。</summary>
+        public const string CopyrightOwner = "深圳幸运呱科技有限公司";
+        public const string AgeRatingLabel = ComplianceConstants.CadpaAge12;
+        public const string HealthAdviceText = ComplianceConstants.HealthGameNotice;
+        public static string CopyrightNoticeText => $"著作权人：{CopyrightOwner}  |  适龄提示：{AgeRatingLabel}  |  {AppVersionInfo.Display}";
+
+        public static void HideWeChatCover() => WxLoadingPage.Hide();
 
         /// <summary>图是 1080x1920，槽的位置和 build_loading_art.py 一致（720 设计尺寸 ×1.5）。</summary>
         const float ArtW = 1080f, ArtH = 1920f;
@@ -61,8 +70,30 @@ namespace Rescue
             if (img.sprite == null) img.color = Pal.Hex("140D09");
 
             BuildBar();
+            BuildVersionCorner();
+            if (img.sprite == null) BuildFallbackCompliance();
             Fit();
             _root.SetAsLastSibling();
+        }
+
+        /// <summary>底部安全区低侵入动态版本号水印（使用统一包 AppVersionInfo.Display，杜绝硬编码）。</summary>
+        void BuildVersionCorner()
+        {
+            var ver = Ui.Label(_root, AppVersionInfo.Display, 22, Pal.Hex("EBDDBE").A(0.72f),
+                Vector2.zero, new Vector2(360f, 34f), TextAnchor.LowerRight, null, "versionCorner");
+            var rt = ver.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-24f, 18f);
+        }
+
+        /// <summary>兜底合规层：仅当启动底图缺失时实时绘制健康游戏忠告、适龄提示与著作权人声明。</summary>
+        void BuildFallbackCompliance()
+        {
+            var advice = Ui.Label(_stage, HealthAdviceText, 24, Pal.Hex("ECE1CA"), Vector2.zero, new Vector2(860f, 110f), TextAnchor.MiddleCenter, null, "healthAdvice");
+            DockBottom(advice.rectTransform, 90f, 110f);
+            var copy = Ui.Label(_stage, CopyrightNoticeText, 20, Pal.Hex("DEBA70"), Vector2.zero, new Vector2(900f, 36f), TextAnchor.MiddleCenter, null, "copyrightNotice");
+            DockBottom(copy.rectTransform, 44f, 36f);
         }
 
         /// <summary>金色进度落在图上画好的黑漆槽里，前端一颗亮点；上面一行状态字。</summary>

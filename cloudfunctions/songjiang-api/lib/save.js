@@ -40,6 +40,7 @@ async function handlePush(req) {
   const schemaVersion = Number(body.schemaVersion);
   const updatedAt = Number(body.updatedAt);
   const baseRemoteUpdatedAt = Number(body.baseRemoteUpdatedAt || 0);
+  const forceOverwrite = body.force === true;
   const payload = body.payload;
   const clientFingerprint = String(body.clientFingerprint || '').slice(0, 200);
 
@@ -74,9 +75,12 @@ async function handlePush(req) {
   const existingRes = await col.where({ userId }).limit(1).get();
   const existing = (existingRes && Array.isArray(existingRes.data) && existingRes.data[0]) || null;
 
+  let effectiveUpdatedAt = updatedAt;
   if (existing) {
     const prevUpdatedAt = Number(existing.updatedAt) || 0;
-    if (updatedAt < prevUpdatedAt || baseRemoteUpdatedAt < prevUpdatedAt) {
+    if (forceOverwrite) {
+      effectiveUpdatedAt = Math.max(updatedAt, prevUpdatedAt + 1);
+    } else if (updatedAt < prevUpdatedAt || baseRemoteUpdatedAt < prevUpdatedAt) {
       throw Object.assign(
         httpError(409, 'STALE_UPDATE', `服务端已有更新版本 remote=${prevUpdatedAt} > local=${updatedAt}, base=${baseRemoteUpdatedAt}`),
         {
@@ -95,7 +99,7 @@ async function handlePush(req) {
     }
   }
 
-  const mergedPayload = { ...(existing && existing.payload ? existing.payload : {}) };
+  const mergedPayload = forceOverwrite ? {} : { ...(existing && existing.payload ? existing.payload : {}) };
   for (const k of Object.keys(payload)) mergedPayload[k] = payload[k];
   const mergedPayloadKeys = Object.keys(mergedPayload);
   const mergedSize = Buffer.byteLength(JSON.stringify(mergedPayload), 'utf8');
@@ -108,8 +112,8 @@ async function handlePush(req) {
     userId,
     platform,
     schemaVersion,
-    updatedAt,
-    baseRemoteUpdatedAt,
+    updatedAt: effectiveUpdatedAt,
+    baseRemoteUpdatedAt: forceOverwrite ? effectiveUpdatedAt : baseRemoteUpdatedAt,
     clientFingerprint,
     payload: mergedPayload,
     payloadKeys: mergedPayloadKeys,
@@ -118,13 +122,13 @@ async function handlePush(req) {
 
   if (existing && existing._id) {
     await col.doc(existing._id).update(docData);
-    return { userId, updatedAt, savedAt: now, mode: 'update', sizeBytes: mergedSize };
+    return { userId, updatedAt: effectiveUpdatedAt, savedAt: now, mode: forceOverwrite ? 'force_overwrite' : 'update', sizeBytes: mergedSize };
   }
 
   const addRes = await col.add(docData);
   return {
     userId,
-    updatedAt,
+    updatedAt: effectiveUpdatedAt,
     savedAt: now,
     mode: 'insert',
     sizeBytes: size,
