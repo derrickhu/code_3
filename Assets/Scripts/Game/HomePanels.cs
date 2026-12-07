@@ -774,12 +774,12 @@ namespace Rescue
 
         public void ShowCodex()
         {
-            var layer = Panel("好汉谱", out var card, new Vector2(1000, 1700), () => ArtPack.Keep(Art.BattlePacks()));
+            var layer = Panel("好汉谱", out var card, new Vector2(960, 1700), () => ArtPack.Keep(Art.BattlePacks()));
             int got = Save.JoinedCount;
-            // 有赏钱没领时进度条让出右边，摆「领赏」按钮。
-            bool owed = Save.CodexPending > 0;
-            float barW = owed ? 540f : 620f;
-            var bar = Ui.Framed(card, new Vector2(barW, 44), new Vector2(owed ? -110 : 0, 720), Pal.Hex("5E4532"), Edge, 4f, "progress");
+            // 有赏钱或已解锁亲兵时进度条让出右边，摆「领赏」或「亲兵点将」按钮。
+            bool hasRightBtn = Save.CodexPending > 0 || Save.GuestOpen;
+            float barW = hasRightBtn ? 540f : 620f;
+            var bar = Ui.Framed(card, new Vector2(barW, 44), new Vector2(hasRightBtn ? -110 : 0, 720), Pal.Hex("5E4532"), Edge, 4f, "progress");
             float ratio = got / 108f;
             var fill = Ui.Box(bar.transform, new Vector2(Mathf.Max(30, barW * ratio), 44), new Vector2(-barW / 2 + Mathf.Max(30, barW * ratio) / 2, 0), Pal.Hex("E9B53A"), null, "fill");
             fill.pixelsPerUnitMultiplier = 1f;
@@ -795,7 +795,7 @@ namespace Rescue
                 {
                     int sum = 0;
                     foreach (var id in Save.D.joined) if (Save.CodexClaimable(id)) sum += Save.CodexCoins(HeroDef.Get((HeroId)id));
-                    claimAll = Ui.CartoonBtn(card, $"领赏 {sum}", new Vector2(240, 76), new Vector2(330, 720), Ui.BtnYellow, () =>
+                    claimAll = Ui.CartoonBtn(card, $"领赏 {sum}", new Vector2(240, 76), new Vector2(315, 720), Ui.BtnYellow, () =>
                     {
                         int got2 = Save.ClaimAllCodex();
                         if (got2 <= 0) return;
@@ -805,6 +805,16 @@ namespace Rescue
                         Fill();
                     }, 34, "coin", Edge);
                     Tween.Pop(claimAll, 0.25f);
+                }
+                else if (Save.GuestOpen)
+                {
+                    string gLabel = Save.D.guestHero >= 0 && Save.D.guestHero < HeroDef.All.Length
+                        ? $"亲兵·{HeroDef.Get((HeroId)Save.D.guestHero).Name}" : "点选亲兵";
+                    claimAll = Ui.CartoonBtn(card, gLabel, new Vector2(240, 72), new Vector2(315, 720), Ui.BtnOrange, () =>
+                    {
+                        Destroy(layer.gameObject);
+                        ShowGuestPicker();
+                    }, gLabel.Length > 5 ? 28 : 32);
                 }
                 for (int i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
                 for (int i = 0; i < CodexTabs.Length; i++)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Rescue.Sim;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,31 +7,47 @@ using UnityEngine.UI;
 namespace Rescue
 {
     /// <summary>
-    /// 精简版「聚义豪礼」（v1.2.0 减法重构：原 5 页签套娃 → 单屏直达！）：
-    /// 1. 首屏顶部常驻「今日聚义宝箱（3 / 6 / 10 次视频进度条）」——直接撬动 63% 零广告用户首曝；
-    /// 2. 中部极简条：「桌面/我的小程序复访礼」+「好友助力领代笔」；
-    /// 3. 下部滚动区：「七日聚义豪礼（D1–D7 登录即领）」。
-    /// 同时保留高转化的「山寨离线粮饷（合并昨日俸禄 · 2.5× 激励）」独立浮层。
+    /// 精简版「聚义豪礼」（v1.2.2 数据驱动 2 页签：砍掉 0 转化的战令与周末小榜，完整保留玩家真实高频领取的模块）：
+    /// - Tab 0「聚义宝箱」：顶部置顶 3/6/10 次视频进度宝箱 + 我的小程序复访礼/好友助力 + 七日聚义签到礼；
+    /// - Tab 1「七日目标」：5 档七日积分里程碑（20/45/75/110/150 分）+ 10 项七日成长任务（可领自动置顶）。
+    /// 同时保留全活服第一转化的「山寨离线粮饷（合并昨日俸禄 · 2.5× 激励）」独立浮层。
     /// </summary>
     public sealed partial class HomeScreen
     {
         public void ShowLiveOps(int initialTab = -1)
         {
-            _ = initialTab;
             var old = _root.Find("liveops");
             if (old != null) Destroy(old.gameObject);
+
+            int tab = initialTab;
+            if (tab < 0)
+            {
+                bool tab0Ready = Save.AdMilestonePendingCount > 0 || Save.SevenLoginPendingCount > 0 || Save.ShortcutCanClaim;
+                bool tab1Ready = Save.SevenMissionAndMilePendingCount > 0;
+                tab = (!tab0Ready && tab1Ready) ? 1 : 0;
+            }
+            tab = Mathf.Clamp(tab, 0, 1);
 
             var layer = Ui.Fill(_root, new Color(0, 0, 0, 0.75f), true, "liveops");
             var card = Ui.WoodPanel(Ui.Fit(layer, 1740), new Vector2(940, 1560), new Vector2(0, -16));
             Ui.Title(card, "聚义豪礼", new Vector2(0, 770), 88);
             Ui.CloseX(card, new Vector2(-464, 770), () => { Destroy(layer.gameObject); Refresh(); });
 
+            var tabBar = Ui.Rect(card, "tabs");
             var body = Ui.Rect(card, "body");
 
             void Rebuild()
             {
+                for (int i = tabBar.childCount - 1; i >= 0; i--) Destroy(tabBar.GetChild(i).gameObject);
                 for (int i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
-                BuildUnifiedLiveOpsBody(body, layer, Rebuild);
+
+                bool dot0 = Save.AdMilestonePendingCount > 0 || Save.SevenLoginPendingCount > 0 || Save.ShortcutCanClaim;
+                bool dot1 = Save.SevenMissionAndMilePendingCount > 0;
+                LiveOpsTabBtn(tabBar, "聚义宝箱 · 签到", -216f, tab == 0, dot0, () => { tab = 0; Rebuild(); });
+                LiveOpsTabBtn(tabBar, "七日目标 · 赏银", 216f, tab == 1, dot1, () => { tab = 1; Rebuild(); });
+
+                if (tab == 0) BuildChestAndLoginTab(body, Rebuild);
+                else BuildSevenMissionTab(body, Rebuild);
                 Refresh();
             }
 
@@ -38,15 +55,29 @@ namespace Rescue
             Tween.Pop(card, 0.24f);
         }
 
-        void BuildUnifiedLiveOpsBody(RectTransform body, RectTransform layer, Action rebuild)
+        static void LiveOpsTabBtn(RectTransform parent, string label, float x, bool active, bool redDot, Action onClick)
+        {
+            var face = Ui.Framed(parent, new Vector2(414, 76), new Vector2(x, 652),
+                active ? Pal.Hex("E9C46A") : Pal.Hex("3B2A1E"),
+                active ? Pal.Hex("B83227") : Pal.Hex("9B7A4A"), active ? 4.5f : 3f, "liveTab");
+            Ui.Label(face.transform, label, 34, active ? Edge : Pal.Paper, new Vector2(0, 2), new Vector2(390, 68), TextAnchor.MiddleCenter, Fonts.Brush);
+            if (redDot)
+            {
+                var dot = Ui.Box(face.transform, new Vector2(24, 24), new Vector2(182, 22), Pal.Hex("E8392B"), Art.Circle, "dot");
+                dot.type = Image.Type.Simple;
+            }
+            if (!active) Ui.Tap(face, onClick);
+        }
+
+        void BuildChestAndLoginTab(RectTransform body, Action rebuild)
         {
             // ── 1. 顶部核心：今日视频进度宝箱（3 / 6 / 10 次，零翻页直达！） ──
             int adsToday = Save.TodayAdTotal;
-            var adBox = Ui.Framed(body, new Vector2(860, 314), new Vector2(0, 514), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "adChestBox");
+            var adBox = Ui.Framed(body, new Vector2(860, 306), new Vector2(0, 444), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "adChestBox");
             Ui.Label(adBox.transform, $"今日聚义宝箱 · 已看视频 {adsToday}/10 次", 34, Pal.RedDeep,
-                new Vector2(0, 120), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
+                new Vector2(0, 118), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
             Ui.Label(adBox.transform, "局内铲子、双令齐发、萧让补字、三倍铜钱、离线双倍都自动计次！", 22, Pal.InkSoft,
-                new Vector2(0, 82), new Vector2(810, 32));
+                new Vector2(0, 80), new Vector2(810, 32));
 
             for (int i = 0; i < AdMilestoneRules.Tiers.Length; i++)
             {
@@ -57,15 +88,15 @@ namespace Rescue
                 float x = -270f + i * 270f;
                 Color bg = taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFE285") : Pal.Hex("F6EEDA");
                 Color bd = can ? Pal.Hex("D63B2F") : Edge;
-                var cell = Ui.Framed(adBox.transform, new Vector2(250, 174), new Vector2(x, -46), bg, bd, can ? 5f : 3f, "adTier_" + i);
-                Ui.Icon(cell.transform, i == 2 ? "ui_crown1" : "ui_chest", 46, new Vector2(-64, 52));
-                Ui.Label(cell.transform, $"满 {tier.NeedAds} 次", 28, Pal.Ink, new Vector2(28, 52), new Vector2(130, 38), TextAnchor.MiddleLeft, Fonts.Brush);
+                var cell = Ui.Framed(adBox.transform, new Vector2(250, 168), new Vector2(x, -44), bg, bd, can ? 5f : 3f, "adTier_" + i);
+                Ui.Icon(cell.transform, i == 2 ? "ui_crown1" : "ui_chest", 46, new Vector2(-64, 50));
+                Ui.Label(cell.transform, $"满 {tier.NeedAds} 次", 28, Pal.Ink, new Vector2(28, 50), new Vector2(130, 38), TextAnchor.MiddleLeft, Fonts.Brush);
                 string shortPrize = i == 0 ? "萧让代笔×1\n+150铜钱" : i == 1 ? "好汉兵器匣\n+10体力" : "神兵秘匣\n+代笔+300钱";
                 var sub = Ui.Label(cell.transform, shortPrize, 21, Pal.InkSoft, new Vector2(0, -6), new Vector2(226, 56));
                 sub.lineSpacing = 1.05f;
                 string btnLbl = taken ? "✓ 已领" : can ? "点我领取！" : $"还差 {Mathf.Max(0, tier.NeedAds - adsToday)} 次";
                 var st = Ui.Label(cell.transform, btnLbl, 24, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
-                    new Vector2(0, -60), new Vector2(220, 34));
+                    new Vector2(0, -58), new Vector2(220, 34));
                 st.fontStyle = FontStyle.Bold;
                 if (can)
                 {
@@ -83,9 +114,9 @@ namespace Rescue
             // ── 2. 中部极简行：快捷复访礼 + 好友助力领代笔 ──
             bool scDone = Save.ShortcutClaimedToday;
             bool scCan = Save.ShortcutCanClaim;
-            var scBtn = Ui.CartoonBtn(body,
+            Ui.CartoonBtn(body,
                 scDone ? "✓ 今日复访礼已领" : scCan ? "领复访礼(+100钱+5体)" : "我的小程序复访礼",
-                new Vector2(416, 86), new Vector2(-222, 294),
+                new Vector2(416, 84), new Vector2(-222, 234),
                 scDone ? Ui.BtnDark : scCan ? Ui.BtnYellow : Ui.BtnBlue, () =>
                 {
                     if (scDone) { Toast("明日从「我的小程序/桌面」进入再领！"); return; }
@@ -96,12 +127,11 @@ namespace Rescue
                     Toast("复访厚礼：" + got);
                     rebuild();
                 }, 28, null, scCan ? Edge : Pal.Paper);
-            _ = scBtn;
 
             bool shareAvail = Save.ShareAssistAvailableToday;
             Ui.CartoonBtn(body,
                 shareAvail ? "叫好友助阵(领代笔+60钱)" : "邀好友一起救宋江",
-                new Vector2(416, 86), new Vector2(222, 294),
+                new Vector2(416, 84), new Vector2(222, 234),
                 shareAvail ? Ui.BtnOrange : Ui.BtnGreen, () =>
                 {
                     WxSession.ShareForReward("home_invite",
@@ -115,14 +145,14 @@ namespace Rescue
                         () => Nope("发给好友后再回来即可领礼"));
                 }, 28, null, shareAvail ? Pal.Paper : Pal.Ink);
 
-            // ── 3. 下部核心：七日聚义签到礼（单列直白、零套娃） ──
+            // ── 3. 下部核心：七日聚义签到礼 ──
             int curDay = Save.SevenDayCurrent;
-            Ui.Label(body, $"【七日聚义豪礼】第 {curDay}/7 天 · 天天上线领神兵、代笔与大把铜钱", 27, Pal.Ink,
-                new Vector2(0, 214), new Vector2(860, 42)).fontStyle = FontStyle.Bold;
+            Ui.Label(body, $"【七日聚义签到】第 {curDay}/7 天 · 天天上线领神兵、代笔与大把铜钱", 27, Pal.Ink,
+                new Vector2(0, 158), new Vector2(860, 42)).fontStyle = FontStyle.Bold;
 
             const float rowH = 128f;
             float totalH = SevenDayRules.Logins.Length * rowH + 24f;
-            var content = Ui.Scroll(body, new Vector2(868, 900), new Vector2(0, -274), totalH, "sevenScroll");
+            var content = Ui.Scroll(body, new Vector2(868, 844), new Vector2(0, -300), totalH, "sevenScroll");
 
             for (int i = 0; i < SevenDayRules.Logins.Length; i++)
             {
@@ -169,8 +199,121 @@ namespace Rescue
                         }), 28, "ui_video");
                 }
             }
-            _ = layer;
         }
+
+        void BuildSevenMissionTab(RectTransform body, Action rebuild)
+        {
+            int curDay = Save.SevenDayCurrent;
+            int pts = Save.SevenPoints;
+
+            // ── 1. 顶部：七日积分总里程碑（20 / 45 / 75 / 110 / 150 分） ──
+            var mileBox = Ui.Framed(body, new Vector2(860, 306), new Vector2(0, 444), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "mileBox");
+            Ui.Label(mileBox.transform, $"七日积分里程碑 · 当前 {pts}/150 分", 34, Pal.RedDeep,
+                new Vector2(0, 118), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.Label(mileBox.transform, "完成下方七日成长任务攒积分，连领好汉兵器匣与终极神兵！", 22, Pal.InkSoft,
+                new Vector2(0, 80), new Vector2(810, 32));
+
+            string[] mileShorts = { "代笔×1\n120钱", "兵器匣\n10体力", "天书×1\n240钱", "神兵匣\n代笔×2", "终极神兵\n500钱" };
+            for (int i = 0; i < SevenDayRules.Milestones.Length; i++)
+            {
+                int idx = i;
+                var ms = SevenDayRules.Milestones[i];
+                bool taken = Save.SevenMilestoneClaimed(i);
+                bool can = Save.SevenMilestoneCanClaim(i);
+                float x = -332f + i * 166f;
+                Color bg = taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFE285") : Pal.Hex("F6EEDA");
+                Color bd = can ? Pal.Hex("D63B2F") : Edge;
+                var cell = Ui.Framed(mileBox.transform, new Vector2(154, 168), new Vector2(x, -44), bg, bd, can ? 5f : 3f, "mile_" + i);
+                Ui.Label(cell.transform, $"{ms.NeedPoints}分", 28, Pal.RedDeep, new Vector2(0, 56), new Vector2(140, 36), TextAnchor.MiddleCenter, Fonts.Brush);
+                var sub = Ui.Label(cell.transform, i < mileShorts.Length ? mileShorts[i] : ms.Label, 20, Pal.Ink, new Vector2(0, 2), new Vector2(140, 58));
+                sub.lineSpacing = 1.05f;
+                string stTxt = taken ? "✓ 已领" : can ? "点我领！" : $"差{Mathf.Max(0, ms.NeedPoints - pts)}分";
+                var st = Ui.Label(cell.transform, stTxt, 22, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
+                    new Vector2(0, -56), new Vector2(140, 32));
+                st.fontStyle = FontStyle.Bold;
+                if (can)
+                {
+                    Ui.Tap(cell, () =>
+                    {
+                        string got = Save.ClaimSevenMilestone(idx);
+                        if (string.IsNullOrEmpty(got)) return;
+                        Sfx.Play(Snd.Hero, 0.85f, 1.1f);
+                        Toast("积分里程碑：" + got);
+                        rebuild();
+                    });
+                }
+            }
+
+            // ── 2. 下部：七日成长目标列表（可领项自动置顶） ──
+            Ui.Label(body, $"【七日成长任务】已解锁至第 {curDay} 天 · 完成即领赏银与积分", 27, Pal.Ink,
+                new Vector2(0, 244), new Vector2(860, 42)).fontStyle = FontStyle.Bold;
+
+            var order = new List<int>(SevenDayRules.Missions.Length);
+            for (int i = 0; i < SevenDayRules.Missions.Length; i++) order.Add(i);
+            order.Sort((a, b) =>
+            {
+                int ra = Save.SevenMissionCanClaim(a) ? 0 : Save.SevenMissionClaimed(a) ? 3 : (SevenDayRules.Missions[a].UnlockDay <= curDay ? 1 : 2);
+                int rb = Save.SevenMissionCanClaim(b) ? 0 : Save.SevenMissionClaimed(b) ? 3 : (SevenDayRules.Missions[b].UnlockDay <= curDay ? 1 : 2);
+                return ra != rb ? ra.CompareTo(rb) : a.CompareTo(b);
+            });
+
+            const float rowH = 122f;
+            float totalH = order.Count * rowH + 24f;
+            var content = Ui.Scroll(body, new Vector2(868, 932), new Vector2(0, -256), totalH, "missionScroll");
+
+            for (int rowIdx = 0; rowIdx < order.Count; rowIdx++)
+            {
+                int idx = order[rowIdx];
+                var m = SevenDayRules.Missions[idx];
+                bool taken = Save.SevenMissionClaimed(idx);
+                bool can = Save.SevenMissionCanClaim(idx);
+                bool locked = m.UnlockDay > curDay;
+                int val = Mathf.Min(m.Need, Save.SevenMissionValue(idx));
+                var row = Ui.Framed(content, new Vector2(844, 110), Ui.Top(content, 0, 12f + rowIdx * rowH + 55f),
+                    taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFF3CE") : Pal.Hex("EFE4CC"),
+                    can ? Pal.Hex("D9822B") : Edge, can ? 5f : 3f, "mission_" + idx);
+                var t = row.transform;
+                var ptTag = Ui.Framed(t, new Vector2(102, 74), new Vector2(-346, 0), locked ? Pal.Hex("8A7E70") : Pal.Hex("B83227"), Edge, 3f, "pTag");
+                Ui.Label(ptTag.transform, $"+{m.Points}分", 26, Pal.Paper, Vector2.zero, new Vector2(96, 68), TextAnchor.MiddleCenter, Fonts.Brush);
+                Ui.Label(t, m.Title, 29, Pal.Ink, new Vector2(-56, 20), new Vector2(440, 40), TextAnchor.MiddleLeft, Fonts.Brush);
+                string giftDesc = DescribeGift(m.Gift);
+                Ui.Label(t, $"进度 {val}/{m.Need} · 赏 {giftDesc}", 23, Pal.InkSoft, new Vector2(-56, -24), new Vector2(440, 34), TextAnchor.MiddleLeft);
+
+                if (taken)
+                {
+                    Ui.Label(t, "✓ 已完成", 26, Pal.InkSoft, new Vector2(292, 0), new Vector2(180, 48)).fontStyle = FontStyle.Bold;
+                }
+                else if (locked)
+                {
+                    Ui.Label(t, $"第{m.UnlockDay}天解锁", 24, Pal.InkSoft, new Vector2(292, 0), new Vector2(180, 48));
+                }
+                else if (can)
+                {
+                    Ui.CartoonBtn(t, "领取", new Vector2(168, 76), new Vector2(296, 0), Ui.BtnYellow, () =>
+                    {
+                        string got = Save.ClaimSevenMission(idx);
+                        if (string.IsNullOrEmpty(got)) return;
+                        Sfx.Play(Snd.Rain);
+                        Toast($"任务达成(+{m.Points}分)：{got}");
+                        rebuild();
+                    }, 34, null, Edge);
+                }
+                else
+                {
+                    Ui.Label(t, "进行中", 24, Pal.Hex("8C6B4E"), new Vector2(292, 0), new Vector2(180, 48)).fontStyle = FontStyle.Bold;
+                }
+            }
+        }
+
+        static string DescribeGift(LiveGift g) => g.Kind switch
+        {
+            LiveGiftKind.Coins => $"铜钱×{g.Count}",
+            LiveGiftKind.Stamina => $"体力×{g.Count}",
+            LiveGiftKind.ShopItem => (g.Id >= 0 && g.Id < ShopItem.All.Length ? ShopItem.All[g.Id].Name : "军资") + $"×{g.Count}",
+            LiveGiftKind.WeaponBox => $"好汉兵器匣×{g.Count}",
+            LiveGiftKind.LegendWeaponBox => $"神兵秘匣×{g.Count}",
+            _ => "聚义厚礼",
+        };
 
         // ───────────── 山寨离线粮饷（合并昨日俸禄 · 2.5× 激励翻倍） ─────────────
 

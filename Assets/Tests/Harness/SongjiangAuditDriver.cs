@@ -10,10 +10,10 @@ using UnityEngine;
 namespace Songjiang.TestHarness
 {
     /// <summary>
-    /// 《营救宋江》四层 TDD 视觉与交互体验自动体检驱动（com.studio.test-harness v2.5）：
+    /// 《营救宋江》四层 TDD 视觉与交互体验自动体检驱动（v1.2.2 数据驱动布局 + 原位原序契约）：
     /// - 仅在传入 `-studio-audit <outDir>` 且启用 `STUDIO_TEST_HARNESS` 宏时生效，正式/微信包 0 字节侵入；
     /// - 双分辨率覆盖 std_9x16 (720x1280) + tall_195_wx (585x1266 微信胶囊与底栏安全区)；
-    /// - 内置 L3 契约断言：验证关卡全开后「排行榜 / 好汉兵库 / 演武挑战 / 聚义豪礼 / 回目讲堂」100% 可见可点。
+    /// - L3 契约断言：验证底栏严格为「榜(左) — 传(中) — 兵(右)」原位原序，左列严格为「设→谱→回→战→圈」且无公告，游戏圈一级显眼可见。
     /// </summary>
     public sealed class SongjiangAuditDriver : IAestheticAuditDriver
     {
@@ -46,7 +46,6 @@ namespace Songjiang.TestHarness
         {
             for (int i = 0; i < 60 && GameFlow.AuditInstance == null; i++)
                 yield return null;
-            // 等待基础兵种图包加载完成，确保战斗与界面无缺图
             var packs = Art.BattlePacks();
             ArtPack.Ensure(packs);
             float deadline = Time.unscaledTime + 8f;
@@ -71,7 +70,7 @@ namespace Songjiang.TestHarness
 
         static void SeedState(int unlockedChapters, bool offlineReady)
         {
-            Gm.Force = false; // 体检正式玩家态，确保无 GM 泄露
+            Gm.Force = false;
             Save.Volatile = true;
             Save.Wipe();
             Save.D.coins = 368;
@@ -109,9 +108,10 @@ namespace Songjiang.TestHarness
                 Save.D.endlessRound = 12;
                 Save.D.endlessBest = 11;
             }
-            // 今日已看 2 次视频，便于验收「2/3 再看 1 次开宝箱」的转化呈现
             Save.D.adDay = Save.Today;
             Save.D.adCount = new List<int> { 2 };
+            Save.D.totalAdsWatched = 5;
+            Save.D.dailyWinsTotal = 1;
             PlayerPrefs.SetInt("rescue_l2_shortcut_tip", 1);
         }
 
@@ -126,59 +126,71 @@ namespace Songjiang.TestHarness
             new AuditScenario
             {
                 Id = "home_newbie",
-                Label = "主界面（首关后新手渐进态）",
+                Label = "主界面（首关后渐进态 · 含游戏圈与原序入口）",
                 IsFtueStart = true,
                 EnterRoutine = () => Enter(() => OpenHomeWith(1, false)),
                 SettleFrames = 12,
                 ExtraWaitSec = 0.55f,
-                VerifyFlowContract = () => AssertHomeEntries(expectRank: true, expectHeroHub: true, expectLiveOps: false, expectChallenge: false),
+                VerifyFlowContract = () => AssertHomeLayout(fullUnlocked: false),
             },
             new AuditScenario
             {
                 Id = "home_full",
-                Label = "主界面（关卡全开 · 8入口+排行榜回归）",
+                Label = "主界面（关卡全开 · 原位原序+游戏圈+极简右列）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, true)),
                 SettleFrames = 12,
                 ExtraWaitSec = 0.55f,
-                VerifyFlowContract = () => AssertHomeEntries(expectRank: true, expectHeroHub: true, expectLiveOps: true, expectChallenge: true),
+                VerifyFlowContract = () => AssertHomeLayout(fullUnlocked: true),
             },
             new AuditScenario
             {
                 Id = "board",
-                Label = "排行榜（省榜与总榜）",
+                Label = "排行榜（底栏左原位直达）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowBoard()),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.45f,
             },
             new AuditScenario
             {
-                Id = "hero_hub",
-                Label = "好汉兵库（兵器+好汉谱+亲兵）",
-                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowHeroHub()),
+                Id = "codex",
+                Label = "好汉谱（含亲兵点将快捷入口）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    var h = OpenHomeWith(ChapterDef.StoryCount, false);
+                    Save.ClaimAllCodex();
+                    h.ShowCodex();
+                }),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
             },
             new AuditScenario
             {
-                Id = "challenge_hub",
-                Label = "演武挑战（每日+聚义厅+列传+回目讲堂）",
-                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowChallengeHub()),
+                Id = "club",
+                Label = "微信游戏圈福利（主界面左列显眼直达）",
+                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowGameClub()),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
-                VerifyFlowContract = AssertChallengeHubHasAllFour,
             },
             new AuditScenario
             {
-                Id = "liveops",
-                Label = "聚义豪礼（单屏置顶聚义宝箱+七日礼）",
-                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowLiveOps()),
+                Id = "liveops_chest",
+                Label = "聚义豪礼 Tab1（置顶聚义宝箱+复访/助力+七日签到）",
+                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowLiveOps(0)),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.40f,
+            },
+            new AuditScenario
+            {
+                Id = "liveops_7day",
+                Label = "聚义豪礼 Tab2（七日积分里程碑+成长任务）",
+                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowLiveOps(1)),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
             },
             new AuditScenario
             {
                 Id = "offline",
-                Label = "山寨离线粮饷（2.5倍暴击）",
+                Label = "山寨离线粮饷（2.5倍暴击 · 按需浮现）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, true).ShowOfflineBox()),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
@@ -186,7 +198,7 @@ namespace Songjiang.TestHarness
             new AuditScenario
             {
                 Id = "settings",
-                Label = "设置中心（公告+游戏圈+隐私+版本号）",
+                Label = "设置中心（收口公告+隐私指引+v1.2.2）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowSettings()),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
@@ -201,24 +213,8 @@ namespace Songjiang.TestHarness
             },
             new AuditScenario
             {
-                Id = "result_win",
-                Label = "胜利结算（实时聚义宝箱条+三倍铜钱）",
-                EnterRoutine = () => Enter(() =>
-                {
-                    SeedState(4, false);
-                    GameFlow.AuditInstance.AuditClearAll();
-                    var win = new BattleResult { Chapter = 1, Win = true, Wave = 12, Kills = 230, Rains = 2 };
-                    win.Formed.Add(HeroId.WuSong);
-                    win.Formed.Add(HeroId.LinChong);
-                    ResultPanel.Show(win, null);
-                }),
-                SettleFrames = 12,
-                ExtraWaitSec = 1.4f,
-            },
-            new AuditScenario
-            {
                 Id = "result_lose",
-                Label = "失败结算（保星借兵+聚义宝箱条）",
+                Label = "失败结算（实时宝箱条+保星借兵+零裁切求助钮）",
                 EnterRoutine = () => Enter(() =>
                 {
                     SeedState(4, false);
@@ -252,7 +248,7 @@ namespace Songjiang.TestHarness
             yield return null;
         }
 
-        static List<AuditIssue> AssertHomeEntries(bool expectRank, bool expectHeroHub, bool expectLiveOps, bool expectChallenge)
+        static List<AuditIssue> AssertHomeLayout(bool fullUnlocked)
         {
             var issues = new List<AuditIssue>();
             var home = Ui.Root != null ? Ui.Root.Find("Home") : null;
@@ -261,66 +257,42 @@ namespace Songjiang.TestHarness
                 issues.Add(ContractFail("HOME_MISSING", "未找到 Home 根节点", "UiCanvas/Phone/Home"));
                 return issues;
             }
-            CheckActive(home, "rankEntry/medal", expectRank, "排行榜按钮", issues);
-            CheckActive(home, "heroHubEntry/medal", expectHeroHub, "好汉兵库按钮", issues);
-            CheckActive(home, "challengeHubEntry/medal", expectChallenge, "演武挑战按钮", issues);
-            // topRight 下查找聚义豪礼
-            var tr = home.Find("topRight");
-            if (tr != null)
+
+            // 1. 验证底栏原位原序：左「排行榜」 < 中「列传名役」 < 右「武器背包」
+            var rank = home.Find("rankEntry/medal") as RectTransform;
+            var chron = home.Find("chronicleEntry/medal") as RectTransform;
+            var bag = home.Find("bagEntry/medal") as RectTransform;
+            if (rank == null || !rank.gameObject.activeInHierarchy)
+                issues.Add(ContractFail("RANK_MISSING", "底栏左侧「排行榜」不可见", "Home/rankEntry/medal"));
+            if (bag == null || !bag.gameObject.activeInHierarchy)
+                issues.Add(ContractFail("BAG_MISSING", "底栏右侧「武器背包」不可见", "Home/bagEntry/medal"));
+            if (fullUnlocked && (chron == null || !chron.gameObject.activeInHierarchy))
+                issues.Add(ContractFail("CHRON_MISSING", "关卡全开后底栏中间「列传名役」不可见", "Home/chronicleEntry/medal"));
+            if (rank != null && chron != null && bag != null && fullUnlocked)
             {
-                bool foundLive = false;
-                for (int i = 0; i < tr.childCount; i++)
+                if (!(rank.position.x < chron.position.x && chron.position.x < bag.position.x))
+                    issues.Add(ContractFail("BOTTOM_ORDER_MISMATCH", "底栏三锚顺序不是原序「榜—传—兵」", "Home/bottom"));
+            }
+
+            // 2. 验证左列原序「设 → 谱 → 回 → (战) → 圈」且「圈 / 游戏圈」必显眼可见、无「告」
+            var tl = home.Find("topLeft");
+            if (tl != null)
+            {
+                var activeLeft = new List<(string glyph, float y)>();
+                for (int i = 0; i < tl.childCount; i++)
                 {
-                    var ch = tr.GetChild(i);
-                    var txt = ch.GetComponentInChildren<UnityEngine.UI.Text>(true);
-                    if (txt != null && txt.text == "礼")
-                    {
-                        foundLive = ch.gameObject.activeInHierarchy;
-                        break;
-                    }
+                    var ch = tl.GetChild(i);
+                    if (!ch.gameObject.activeInHierarchy || ch.name != "medal") continue;
+                    var g = ch.Find("glyph")?.GetComponent<UnityEngine.UI.Text>();
+                    if (g != null) activeLeft.Add((g.text, ((RectTransform)ch).anchoredPosition.y));
                 }
-                if (foundLive != expectLiveOps)
-                    issues.Add(ContractFail("LIVEOPS_VISIBILITY_MISMATCH", $"聚义豪礼按钮可见状态异常: actual={foundLive} expected={expectLiveOps}", "Home/topRight/礼"));
+                activeLeft.Sort((a, b) => b.y.CompareTo(a.y)); // 由上到下
+                string seq = string.Join("", activeLeft.ConvertAll(x => x.glyph));
+                string expectSeq = fullUnlocked ? "设谱回战圈" : "设谱回圈";
+                if (seq != expectSeq)
+                    issues.Add(ContractFail("LEFT_COLUMN_ORDER", $"左列入口序列异常: actual='{seq}' expected='{expectSeq}'", "Home/topLeft"));
             }
             return issues;
-        }
-
-        static List<AuditIssue> AssertChallengeHubHasAllFour()
-        {
-            var issues = new List<AuditIssue>();
-            var hub = Ui.Root != null ? Ui.Root.Find("Home/hub") : null;
-            if (hub == null)
-            {
-                issues.Add(ContractFail("CHALLENGE_HUB_MISSING", "演武挑战面板未打开", "Home/hub"));
-                return issues;
-            }
-            string[] expected = { "hubCard_战", "hubCard_义", "hubCard_传", "hubCard_回" };
-            foreach (var name in expected)
-            {
-                var found = FindDeep(hub, name);
-                if (found == null || !found.gameObject.activeInHierarchy)
-                    issues.Add(ContractFail("CHALLENGE_CARD_MISSING", $"演武挑战缺少卡片 {name}", $"Home/hub/{name}"));
-            }
-            return issues;
-        }
-
-        static void CheckActive(Transform root, string rel, bool expected, string label, List<AuditIssue> issues)
-        {
-            var t = root.Find(rel);
-            bool active = t != null && t.gameObject.activeInHierarchy;
-            if (active != expected)
-                issues.Add(ContractFail("HOME_ENTRY_VISIBILITY", $"{label}({rel}) 可见态不符: actual={active} expected={expected}", $"Home/{rel}"));
-        }
-
-        static Transform FindDeep(Transform root, string name)
-        {
-            if (root.name == name) return root;
-            for (int i = 0; i < root.childCount; i++)
-            {
-                var r = FindDeep(root.GetChild(i), name);
-                if (r != null) return r;
-            }
-            return null;
         }
 
         static AuditIssue ContractFail(string code, string msg, string path) => new AuditIssue

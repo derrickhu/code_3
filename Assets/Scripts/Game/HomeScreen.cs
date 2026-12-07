@@ -136,8 +136,16 @@ namespace Rescue
             var tl = Corner(0f, 1f, "topLeft");
             BuildHud(tl, out _coins, out _stamina, true);
 
-            // v1.2.0 大厅减法（17 → 7 入口）：左列仅留极简「设」，公告/游戏圈收敛进设置，其余合并入底栏双翼
+            // v1.2.2 数据驱动精简：左列保留老玩家原序高频与战略推广入口（只将极低频「公告」收进设置）
             MedalBtn(tl, "设", "设置", new Vector2(80, -228), 88, ShowSettings);
+            _codexDot = MedalBtn(tl, "谱", "好汉谱", new Vector2(80, -384), 108, ShowCodex);
+            _codexEntry = (RectTransform)_codexDot.transform.parent;
+            _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -546), 108, ShowChapters);
+            _chaptersEntry = (RectTransform)_chaptersDot.transform.parent;
+            _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -708), 108, ShowDailyBattle);
+            _dailyEntry = (RectTransform)_dailyDot.transform.parent;
+            _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -870), 108, ShowGameClub);
+            _clubEntry = (RectTransform)_clubDot.transform.parent;
             GameClubService.EnsureBackgroundHook();
             GameClubService.Synced -= Refresh;
             GameClubService.Synced += Refresh;
@@ -172,16 +180,16 @@ namespace Rescue
             var bottom = Corner(0.5f, 0f, "bottom");
             _loadout = Ui.Label(bottom, "", 30, Ui.GoldText, new Vector2(0, 556), new Vector2(940, 60));
             Ui.Stroke(_loadout, Pal.Hex("120B07"), 2f);
-            Ui.Tap(_loadout, () => { if (Save.GuestOpen) ShowGuestPicker(); else if (Save.D.unlocked >= 1) ShowHeroHub(); });
+            Ui.Tap(_loadout, () => { if (Save.GuestOpen) ShowGuestPicker(); else if (Save.D.unlocked >= 1) ShowArmory(); });
             BuildStart(bottom);
 
-            // 底栏黄金三锚：左「好汉兵库」（兵器+好汉谱+亲兵），中「排行榜」（省榜/总榜），右「演武挑战」（每日一战+聚义厅+列传名役+回目讲堂）
-            _heroHubDot = SideBigIcon(Corner(0f, 0f, "heroHubEntry"), "兵", "好汉兵库", new Vector2(160, 200), ShowHeroHub);
-            _heroHubEntry = (RectTransform)_heroHubDot.transform.parent;
-            var rankDot = SideBigIcon(Corner(0.5f, 0f, "rankEntry"), "榜", "排行榜", new Vector2(0, 200), ShowBoard);
+            // 底栏三锚 100% 保留老玩家原位原序：左「排行榜」、中「列传名役」、右「武器背包」
+            var rankDot = SideBigIcon(Corner(0f, 0f, "rankEntry"), "榜", "排行榜", new Vector2(130, 200), ShowBoard);
             _rankEntry = (RectTransform)rankDot.transform.parent;
-            _challengeHubDot = SideBigIcon(Corner(1f, 0f, "challengeHubEntry"), "战", "演武挑战", new Vector2(-160, 200), ShowChallengeHub);
-            _challengeHubEntry = (RectTransform)_challengeHubDot.transform.parent;
+            _chronicleDot = SideBigIcon(Corner(0.5f, 0f, "chronicleEntry"), "传", "列传名役", new Vector2(0, 200), () => ShowChronicles());
+            _chronicleEntry = (RectTransform)_chronicleDot.transform.parent;
+            var bagDot = SideBigIcon(Corner(1f, 0f, "bagEntry"), "兵", "武器背包", new Vector2(-130, 200), ShowArmory);
+            _bagEntry = (RectTransform)bagDot.transform.parent;
 
             Refresh();
             LiveConfig.Refresh();
@@ -334,8 +342,8 @@ namespace Rescue
             Ui.Label(parent, text, font, Ui.GoldText, pos + new Vector2(0, 1), new Vector2(w, font + 16), TextAnchor.MiddleCenter, Fonts.Brush, "labelText");
         }
 
-        Image _liveOpsDot, _offlineDot, _heroHubDot, _challengeHubDot;
-        RectTransform _shopEntry, _liveOpsEntry, _offlineEntry, _heroHubEntry, _rankEntry, _challengeHubEntry, _rankPlateRoot;
+        Image _codexDot, _chaptersDot, _dailyDot, _clubDot, _liveOpsDot, _offlineDot, _chronicleDot;
+        RectTransform _codexEntry, _chaptersEntry, _dailyEntry, _clubEntry, _shopEntry, _liveOpsEntry, _offlineEntry, _rankEntry, _chronicleEntry, _bagEntry, _rankPlateRoot;
 
         Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick)
         {
@@ -607,9 +615,9 @@ namespace Rescue
                 && !Save.BioCleared(slot - ChapterDef.BioSlotBase);
             if (!freeDaily && !freeBio && !Stamina.Spend())
             {
-                string freeWay = Save.DailyFreeToday ? "\n（提示：右下「演武挑战」内每日一战今日首局免体力！）"
-                    : Save.FirstOpenUnreadBio() >= 0 ? "\n（提示：右下「演武挑战」内好汉列传免体力可赏玩！）"
-                    : Save.LoreQuizPending > 0 ? $"\n（提示：点击中央回目名进「回目讲堂」还有 {Save.LoreQuizPending} 卷免费考校赏钱可领）" : "";
+                string freeWay = Save.DailyFreeToday ? "\n（提示：左侧「每日一战」今日首局免体力！）"
+                    : Save.FirstOpenUnreadBio() >= 0 ? "\n（提示：下方「列传名役」有免体力的水浒折子戏可赏玩！）"
+                    : Save.LoreQuizPending > 0 ? $"\n（提示：左侧「回目讲堂」还有 {Save.LoreQuizPending} 卷免费考校赏钱可领）" : "";
                 int left = AdStub.Left("补充体力");
                 if (left == 0)
                 {
@@ -647,26 +655,43 @@ namespace Rescue
 
         void Refresh()
         {
-            // 按关渐进解锁，避免 D0 新手被过多按钮分散注意力
-            bool showShop = Save.D.unlocked >= 1 || Save.D.battles >= 1;
-            bool showHeroHub = Save.D.unlocked >= 1 || Save.JoinedCount > 0;
+            // 按关温和渐进（首关后即显高频原序核心入口；游戏圈作为微信核心推广阵地常驻显眼位置）
+            bool showBasic = Save.D.unlocked >= 1 || Save.D.battles >= 1;
+            bool showCodex = showBasic || Save.JoinedCount > 0;
             bool showLiveOps = Save.D.unlocked >= 2 || Save.D.battles >= 2;
-            bool showChallengeHub = Save.D.unlocked >= 3 || Save.DailyOpen;
+            bool showDaily = Save.D.unlocked >= 2 || Save.DailyOpen;
+            bool anyBioOpenNew = Save.FirstOpenUnreadBio() >= 0;
+            bool anyCamOpenNew = Save.FirstOpenUnreadCampaign() >= 0;
+            bool showChronicle = Save.D.unlocked >= 2 || anyBioOpenNew || anyCamOpenNew;
             bool hasSal = !Save.D.claimTaken && Save.D.claimDay == Save.Today;
             bool showOffline = showLiveOps && (Save.OfflineReady || hasSal);
 
-            if (_shopEntry) _shopEntry.gameObject.SetActive(showShop);
-            if (_rankPlateRoot) _rankPlateRoot.gameObject.SetActive(showShop);
-            if (_rankEntry) _rankEntry.gameObject.SetActive(showShop);
-            if (_heroHubEntry) _heroHubEntry.gameObject.SetActive(showHeroHub);
+            if (_shopEntry) _shopEntry.gameObject.SetActive(showBasic);
+            if (_rankPlateRoot) _rankPlateRoot.gameObject.SetActive(showBasic);
+            if (_rankEntry) _rankEntry.gameObject.SetActive(showBasic);
+            if (_bagEntry) _bagEntry.gameObject.SetActive(showBasic);
+            if (_codexEntry) _codexEntry.gameObject.SetActive(showCodex);
+            if (_chaptersEntry) _chaptersEntry.gameObject.SetActive(showBasic);
+            if (_dailyEntry)
+            {
+                _dailyEntry.gameObject.SetActive(showDaily);
+                var dailyImg = _dailyEntry.GetComponent<Image>();
+                if (dailyImg) dailyImg.color = Save.DailyOpen ? Color.white : new Color(0.62f, 0.6f, 0.58f);
+            }
+            if (_clubEntry)
+            {
+                _clubEntry.gameObject.SetActive(true);
+                _clubEntry.anchoredPosition = new Vector2(80, showDaily ? -870 : -708);
+            }
             if (_liveOpsEntry) _liveOpsEntry.gameObject.SetActive(showLiveOps);
-            if (_challengeHubEntry) _challengeHubEntry.gameObject.SetActive(showChallengeHub);
+            if (_chronicleEntry) _chronicleEntry.gameObject.SetActive(showChronicle);
             if (_offlineEntry) _offlineEntry.gameObject.SetActive(showOffline);
 
-            bool anyBioOpenNew = Save.FirstOpenUnreadBio() >= 0;
-            bool anyCamOpenNew = Save.FirstOpenUnreadCampaign() >= 0;
-            if (_heroHubDot) _heroHubDot.gameObject.SetActive(Save.CodexPending > 0 || (Save.GuestOpen && Save.D.guestHero < 0));
-            if (_challengeHubDot) _challengeHubDot.gameObject.SetActive((Save.DailyOpen && !Save.DailyWonToday) || anyBioOpenNew || anyCamOpenNew || (Save.EndlessOpen && Save.D.endlessBest == 0) || Save.LoreQuizPending > 0);
+            if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0);
+            if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);
+            if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
+            if (_clubDot) _clubDot.gameObject.SetActive(Save.ClubBadge);
+            if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);
             if (_liveOpsDot) _liveOpsDot.gameObject.SetActive(Save.LiveOpsBadgeTotal > 0);
             if (_offlineDot) _offlineDot.gameObject.SetActive(showOffline);
             _coins.text = Save.D.coins.ToString();

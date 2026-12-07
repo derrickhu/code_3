@@ -418,7 +418,18 @@ namespace Rescue
             }
         }
 
+        public static int SevenMissionAndMilePendingCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < SevenDayRules.Missions.Length; i++) if (SevenMissionCanClaim(i)) n++;
+                for (int i = 0; i < SevenDayRules.Milestones.Length; i++) if (SevenMilestoneCanClaim(i)) n++;
+                return n;
+            }
+        }
+
         public static int LiveOpsBadgeTotal =>
-            SevenLoginPendingCount + AdMilestonePendingCount + (ShortcutCanClaim ? 1 : 0);
+            SevenDayPendingCount + AdMilestonePendingCount + (ShortcutCanClaim ? 1 : 0);
     }
 }

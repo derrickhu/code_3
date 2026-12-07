@@ -84,10 +84,9 @@ namespace Rescue
                 WxClipboard.Copy(id, () => Toast("已复制玩家 ID：" + id), () => Nope("复制失败，请稍后重试"));
             }, 32, null, Edge);
 
-            // 4. 隐私保护指引 + 收纳进设置页的公告与游戏圈（大厅瘦身，零丢失）
-            Ui.CartoonBtn(card, "游戏公告", new Vector2(240, 82), new Vector2(-260, -280), Ui.BtnOrange, () => ShowNotice(), 32);
-            Ui.CartoonBtn(card, "游戏圈福利", new Vector2(240, 82), new Vector2(0, -280), Ui.BtnGreen, () => ShowGameClub(), 32, null, Pal.Ink);
-            Ui.CartoonBtn(card, "隐私指引", new Vector2(240, 82), new Vector2(260, -280), Ui.BtnDark, () => WxSession.OpenPrivacyContract(), 32);
+            // 4. 游戏公告（由主界面左列收口至此）+ 隐私保护指引
+            Ui.CartoonBtn(card, "游戏公告", new Vector2(356, 84), new Vector2(-192, -280), Ui.BtnOrange, () => ShowNotice(), 34);
+            Ui.CartoonBtn(card, "隐私保护指引", new Vector2(356, 84), new Vector2(192, -280), Ui.BtnDark, () => WxSession.OpenPrivacyContract(), 34);
 
             // 5. 底部统一动态真实版本号行（绑定 FiveTapTrigger 3 秒 5 连点唤起中性账号诊断窗）
             var verHit = Ui.Box(card, new Vector2(740, 80), new Vector2(0, -430), new Color(0f, 0f, 0f, 0f), null, "versionFooter");
