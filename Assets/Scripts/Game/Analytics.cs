@@ -99,6 +99,33 @@ namespace Rescue
             }, true);
         }
 
+        /// <summary>工作室跨游矩阵互推曝光。</summary>
+        public static void CrossPromoExpose(string targetGame, string slotId, string creativeId)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("cross_promo_expose", new Dictionary<string, object>
+            {
+                ["target_game"] = targetGame ?? "",
+                ["slot_id"] = slotId ?? "",
+                ["creative_id"] = creativeId ?? "",
+                ["from_game"] = CloudConfig.GameKey,
+            });
+        }
+
+        /// <summary>工作室跨游矩阵互推点击（立即 Flush，防切出小程序丢埋点）。</summary>
+        public static void CrossPromoClick(string targetGame, string slotId, string creativeId, string action)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("cross_promo_click", new Dictionary<string, object>
+            {
+                ["target_game"] = targetGame ?? "",
+                ["slot_id"] = slotId ?? "",
+                ["creative_id"] = creativeId ?? "",
+                ["action"] = action ?? "jump",
+                ["from_game"] = CloudConfig.GameKey,
+            }, true);
+        }
+
         public static void ClubOpen()
         {
             if (Silent || !_sessionStarted) return;

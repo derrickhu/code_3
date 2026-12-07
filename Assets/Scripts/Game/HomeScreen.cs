@@ -102,6 +102,7 @@ namespace Rescue
             GameClubService.Synced -= Refresh;
             PublishSdk.Manage.GmChanged -= OnRemoteGmChanged;
             PublishSdk.Manage.IdentityChanged -= RefreshSettingsIdentity;
+            CleanupCrossPromo();
             WxSession.HideProfileButton();
             WxSession.CloseGameClub();
             if (_root) Destroy(_root.gameObject);
@@ -166,6 +167,7 @@ namespace Rescue
             // 离线粮饷按需浮现：仅当可领时亮出气泡，领完隐身减少视觉噪音
             _offlineDot = MedalBtn(tr, "饷", "离线粮饷", new Vector2(-88, -696), 108, ShowOfflineBox);
             _offlineEntry = (RectTransform)_offlineDot.transform.parent;
+            BuildCrossPromo(tr);
             BuildGm(tr);
 
             var top = Corner(0.5f, 1f, "title");
@@ -686,6 +688,7 @@ namespace Rescue
             if (_liveOpsEntry) _liveOpsEntry.gameObject.SetActive(showLiveOps);
             if (_chronicleEntry) _chronicleEntry.gameObject.SetActive(showChronicle);
             if (_offlineEntry) _offlineEntry.gameObject.SetActive(showOffline);
+            RefreshCrossPromo(showBasic, showLiveOps, showOffline);
 
             if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0);
             if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);

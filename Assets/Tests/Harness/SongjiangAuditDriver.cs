@@ -205,6 +205,14 @@ namespace Songjiang.TestHarness
             },
             new AuditScenario
             {
+                Id = "cross_promo",
+                Label = "梁山新作跨游互推卡（远程可配+MAT01+直跳宋江别慌张）",
+                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowCrossPromo()),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.40f,
+            },
+            new AuditScenario
+            {
                 Id = "team",
                 Label = "聚义厅备战（自动阶梯升压横幅）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowTeam()),

@@ -31,6 +31,7 @@ namespace Rescue
             public AdCapRow[] adCaps;
             public string region;
             public string[] subscribeTmplIds;
+            public CrossPromoSlot crossPromo;
         }
 
         [Serializable]
@@ -100,6 +101,7 @@ namespace Rescue
         static int _lastScore = -1;
 
         public static bool Synced { get; private set; }
+        public static event Action Refreshed;
 
         /// <summary>校正过的现在。没拉到服务器时间时就是本机时间。</summary>
         public static DateTimeOffset Now => DateTimeOffset.UtcNow.AddMilliseconds(_offsetMs);
@@ -108,6 +110,7 @@ namespace Rescue
         public static string NoticeTitle => string.IsNullOrEmpty(Data.noticeTitle) ? "公告" : Data.noticeTitle;
         public static string Notice => Data.notice ?? "";
         public static string[] SubscribeTmplIds => Data.subscribeTmplIds;
+        public static CrossPromoSlot CrossPromo => CrossPromoRules.Resolve(Data.crossPromo);
 
         static LiveData Data
         {
@@ -183,6 +186,7 @@ namespace Rescue
                     }
                     PlayerPrefs.SetString(CloudConfig.LiveCacheKey, JsonUtility.ToJson(reply.data));
                     PlayerPrefs.Save();
+                    Refreshed?.Invoke();
                 }
             }
             else _fetchedAt = -999f;

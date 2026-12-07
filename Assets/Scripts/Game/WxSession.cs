@@ -823,6 +823,78 @@ namespace Rescue
             else no?.Invoke();
         }
 
+        /// <summary>复制文本到系统剪贴板（微信使用 WX.SetClipboardData，桌面/编辑器走 GUIUtility）。</summary>
+        public static void CopyText(string text, Action<bool> done = null)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                done?.Invoke(false);
+                return;
+            }
+#if RESCUE_WX
+            try
+            {
+                WX.SetClipboardData(new SetClipboardDataOption
+                {
+                    data = text,
+                    success = _ => done?.Invoke(true),
+                    fail = _ => done?.Invoke(false),
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Clipboard] " + e.Message);
+                done?.Invoke(false);
+            }
+#else
+            try
+            {
+                GUIUtility.systemCopyBuffer = text;
+                done?.Invoke(true);
+            }
+            catch (Exception)
+            {
+                done?.Invoke(false);
+            }
+#endif
+        }
+
+        /// <summary>工作室矩阵跨游直跳：携带标准 studio_matrix 追踪 query 跳往同厂姊妹小游戏。</summary>
+        public static void NavigateToMiniProgram(string appId, string path, Action<bool, string> done = null)
+        {
+            if (string.IsNullOrEmpty(appId))
+            {
+                done?.Invoke(false, "empty_appid");
+                return;
+            }
+#if RESCUE_WX
+            try
+            {
+                WX.NavigateToMiniProgram(new NavigateToMiniProgramOption
+                {
+                    appId = appId,
+                    path = path ?? "",
+                    envVersion = "release",
+                    success = _ => done?.Invoke(true, "ok"),
+                    fail = err =>
+                    {
+                        string msg = err != null ? (err.errMsg ?? "fail") : "fail";
+                        Debug.LogWarning("[MatrixJump] fail: " + msg);
+                        done?.Invoke(false, msg);
+                    },
+                });
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[MatrixJump] exception: " + e.Message);
+                done?.Invoke(false, e.Message);
+            }
+#else
+            Debug.Log($"[MatrixJump] preview jump -> appId={appId} path={path}");
+            done?.Invoke(true, "preview");
+#endif
+        }
+
         /// <summary>微信一次性订阅消息（体力满/每日一战/周末冲阵提醒），依赖后台配置模板 ID，未配时温柔提示。</summary>
         public static void RequestSubscribe(string[] tmplIds, Action<bool> done)
         {

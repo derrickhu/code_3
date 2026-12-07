@@ -60,6 +60,43 @@ async function readLive() {
   }
 }
 
+const DEFAULT_CROSS_PROMO = {
+  enabled: true,
+  slotId: 'lobby_float',
+  targetGameKey: 'biehuang',
+  appId: 'wxde332003e4d0ef23',
+  creativeId: 'bh_mat_songjiang_01',
+  badge: '新',
+  label: '梁山新作',
+  title: '《宋江别慌张》姊妹新作上线',
+  subtitle: 'Q萌水浒二合升星 · 满屏神兵爽快割草\n32位梁山好汉齐聚，免下载单手即玩',
+  giftCode: 'MAT01',
+  giftDesc: '进游戏左上角头像→口令兑换\n立领 招募令×2 + 元宝×150 + 铜钱×2000',
+  path: '?utm_source=studio_matrix&utm_medium=lobby_float&utm_campaign=bh_p1_matrix&utm_content=bh_mat_songjiang_01&from_game=songjiang',
+};
+
+function sanitizeCrossPromo(raw) {
+  if (raw && typeof raw === 'object' && raw.enabled === false) {
+    return { ...DEFAULT_CROSS_PROMO, enabled: false };
+  }
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const str = (k) => (typeof src[k] === 'string' && src[k].trim() ? src[k].trim() : DEFAULT_CROSS_PROMO[k]);
+  return {
+    enabled: true,
+    slotId: str('slotId'),
+    targetGameKey: str('targetGameKey'),
+    appId: str('appId'),
+    creativeId: str('creativeId'),
+    badge: str('badge'),
+    label: str('label'),
+    title: str('title'),
+    subtitle: str('subtitle'),
+    giftCode: str('giftCode'),
+    giftDesc: str('giftDesc'),
+    path: str('path'),
+  };
+}
+
 async function handleConfig(req) {
   const now = Date.now();
   const live = await readLive();
@@ -75,6 +112,7 @@ async function handleConfig(req) {
       .filter((c) => c && typeof c.scene === 'string')
       .map((c) => ({ scene: c.scene, cap: Math.max(0, Math.floor(Number(c.cap) || 0)) })),
     region: regionOf(req),
+    crossPromo: sanitizeCrossPromo(live.crossPromo),
   };
 }
 
