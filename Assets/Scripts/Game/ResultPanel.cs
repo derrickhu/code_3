@@ -187,21 +187,21 @@ namespace Rescue
             }
 
             Text adProgLbl = null;
+            bool showKeep = !r.Win && !r.Quit && (rank.DroppedStar || rank.Demoted);
             if (!r.Quit)
             {
-                var progPill = Ui.Framed(c, new Vector2(740, 42), new Vector2(0, -412), Pal.Hex("FFF3CE"), Pal.Hex("D9822B"), 2.5f, "adChestProg");
-                adProgLbl = Ui.Label(progPill.transform, FormatAdChestBar(), 23, Pal.RedDeep, Vector2.zero, new Vector2(716, 38));
+                var progPill = Ui.Framed(c, new Vector2(760, 48), new Vector2(0, showKeep ? -406 : -414), Pal.Hex("FFF3CE"), Pal.Hex("D9822B"), 2.5f, "adChestProg");
+                adProgLbl = Ui.Label(progPill.transform, FormatAdChestBar(), 23, Pal.RedDeep, Vector2.zero, new Vector2(744, 44));
                 adProgLbl.fontStyle = FontStyle.Bold;
-                adProgLbl.resizeTextForBestFit = true;
-                adProgLbl.resizeTextMinSize = 18;
-                adProgLbl.resizeTextMaxSize = 23;
+                adProgLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
 
-            float y = -504;
+            float y = showKeep ? -492 : -506;
             if (coins > 0)
             {
                 RectTransform dbl = null;
-                dbl = Ui.CartoonBtn(c, "三倍铜钱", new Vector2(560, 128), new Vector2(0, y), Ui.BtnRed, () =>
+                float dblH = showKeep ? 110f : 128f;
+                dbl = Ui.CartoonBtn(c, "三倍铜钱", new Vector2(560, dblH), new Vector2(0, y), Ui.BtnRed, () =>
                     AdStub.Show("三倍铜钱", () =>
                     {
                         Save.D.coins += coins * 2;
@@ -214,15 +214,15 @@ namespace Rescue
                         Ui.Toast($"三倍暴击！共得铜钱 ×{coins * 3}（已计入聚义宝箱）");
                         if (dbl) dbl.gameObject.SetActive(false);
                         Tween.Run(coinText, 1.0f, k => { }, Close);
-                    }), 54, "ui_video");
-                AdStub.Badge(dbl, new Vector2(250, 56), "三倍铜钱");
+                    }), showKeep ? 48 : 54, "ui_video");
+                AdStub.Badge(dbl, new Vector2(250, showKeep ? 48 : 56), "三倍铜钱");
                 Breathe(dbl);
-                y -= 152;
+                y -= showKeep ? 128 : 152;
             }
-            if (!r.Win && !r.Quit && (rank.DroppedStar || rank.Demoted))
+            if (showKeep)
             {
                 RectTransform keep = null;
-                keep = Ui.CartoonBtn(c, "保星+复仇借兵", new Vector2(560, 124), new Vector2(0, y), Ui.BtnOrange, () =>
+                keep = Ui.CartoonBtn(c, "保星+复仇借兵", new Vector2(560, 108), new Vector2(0, y), Ui.BtnOrange, () =>
                     AdStub.Show("保星借兵", () =>
                     {
                         Save.D.tier = rank.OldTier;
@@ -235,10 +235,10 @@ namespace Rescue
                         Sfx.Play(Snd.Merge);
                         Ui.Toast("星星保住！下局开局自带 +30炊饼 + 萧让代笔×1！");
                         if (keep) keep.gameObject.SetActive(false);
-                    }), 48, "ui_video");
-                AdStub.Badge(keep, new Vector2(250, 54), "保星借兵");
+                    }), 44, "ui_video");
+                AdStub.Badge(keep, new Vector2(250, 48), "保星借兵");
                 Breathe(keep);
-                y -= 148;
+                y -= 126;
             }
             int defeatOpenCam = (!r.Win && !r.Quit && !specialMode) ? Save.FirstOpenUnreadCampaign() : -1;
             int defeatOpenBio = (!r.Win && !r.Quit && !specialMode && defeatOpenCam < 0) ? Save.FirstOpenUnreadBio() : -1;
@@ -273,7 +273,7 @@ namespace Rescue
                         JoinPanel.WantChronicleFocus = targetCam;
                         Close();
                     }, canRetry ? 40 : (camWp.Weapon.Length > 4 ? 36 : 40));
-                    Ui.Label(c, $"打不过？水泊名役「{camCh.Name}」首通必得{grade}「{camWp.Weapon}」助阵！", 26, Pal.RedDeep, new Vector2(0, y - 92), new Vector2(880, 44)).fontStyle = FontStyle.Bold;
+                    Ui.Label(c, $"打不过？水泊名役「{camCh.Name}」首通必得{grade}「{camWp.Weapon}」助阵！", 25, Pal.RedDeep, new Vector2(0, y - (showKeep ? 78 : 90)), new Vector2(880, 42)).fontStyle = FontStyle.Bold;
                 }
                 else
                 {
@@ -285,7 +285,7 @@ namespace Rescue
                         JoinPanel.WantChronicleFocus = bioGrp;
                         Close();
                     }, 38);
-                    Ui.Label(c, $"休整一下？「{bioHero.Name}列传」未通折免体力，通晓立得赏银购军资！", 26, Pal.RedDeep, new Vector2(0, y - 92), new Vector2(880, 44)).fontStyle = FontStyle.Bold;
+                    Ui.Label(c, $"休整一下？「{bioHero.Name}列传」未通折免体力，通晓立得赏银购军资！", 25, Pal.RedDeep, new Vector2(0, y - (showKeep ? 78 : 90)), new Vector2(880, 42)).fontStyle = FontStyle.Bold;
                 }
             }
             else if (canDirectWinNext)
@@ -331,7 +331,8 @@ namespace Rescue
                 string shareBtnText = r.Win
                     ? (Save.ShareAssistAvailableToday ? "炫耀战绩（首享领代笔+铜钱）" : "炫耀战绩给好友")
                     : (Save.ShareAssistAvailableToday ? "发给好友求助（免费领代笔×1）" : "求助好友一起救宋江");
-                Ui.CartoonBtn(c, shareBtnText, new Vector2(560, 78), new Vector2(0, y - 166), Ui.BtnBlue, () =>
+                float shareY = Mathf.Max(y - (showKeep ? 142f : 164f), -890f);
+                Ui.CartoonBtn(c, shareBtnText, new Vector2(560, 74), new Vector2(0, shareY), Ui.BtnBlue, () =>
                 {
                     WxSession.ShareForReward(r.Win ? "result_win" : "result_lose", shareTitle,
                         () =>
@@ -528,7 +529,7 @@ namespace Rescue
                 }
                 else
                 {
-                    var arrow = Ui.Label(holder, "↓", 90, Pal.Hex("E8392B"), new Vector2(sx + 50, 50), new Vector2(80, 110));
+                    var arrow = Ui.Label(holder, "↓", 60, Pal.Hex("E8392B"), new Vector2(sx + 54, 72), new Vector2(72, 68));
                     Ui.Stroke(arrow, Pal.Paper, 2f);
                     arrow.color = Color.clear;
                     var a0 = arrow.rectTransform.anchoredPosition;
@@ -536,7 +537,7 @@ namespace Rescue
                     {
                         if (!arrow) return;
                         arrow.color = Pal.Hex("E8392B");
-                        arrow.rectTransform.anchoredPosition = a0 + new Vector2(0, -Mathf.Repeat(k * 2f, 1f) * 26f);
+                        arrow.rectTransform.anchoredPosition = a0 + new Vector2(0, -Mathf.Repeat(k * 2f, 1f) * 18f);
                     }, null, 0.9f);
                 }
             }
@@ -653,18 +654,18 @@ namespace Rescue
         {
             int cur = Save.TodayAdTotal;
             int pending = Save.AdMilestonePendingCount;
-            if (pending > 0) return $"★ 今日聚义宝箱已达标（{cur}次）· 回山寨「聚义豪礼」直接开箱！";
+            if (pending > 0) return $"★ 今日聚义宝箱已达标({cur}次) · 回山寨直接开箱！";
             for (int i = 0; i < AdMilestoneRules.Tiers.Length; i++)
             {
                 if (!Save.AdMilestoneClaimed(i))
                 {
                     var t = AdMilestoneRules.Tiers[i];
                     int need = Mathf.Max(0, t.NeedAds - cur);
-                    string prize = i == 0 ? "萧让代笔+150铜钱" : i == 1 ? "好汉兵器匣+10体力" : "神兵秘匣+代笔+300钱";
-                    return $"今日聚义宝箱 {cur}/{t.NeedAds} · 再看 {need} 次视频立领【{prize}】";
+                    string prize = i == 0 ? "代笔+150钱" : i == 1 ? "兵器匣+10体力" : "神兵匣+300钱";
+                    return $"今日宝箱 {cur}/{t.NeedAds} · 再看{need}次领【{prize}】";
                 }
             }
-            return $"★ 今日聚义宝箱 10/10 全部圆满（已看 {cur} 次）";
+            return $"★ 今日聚义宝箱 10/10 圆满（已看{cur}次）";
         }
     }
 }

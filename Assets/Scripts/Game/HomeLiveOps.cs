@@ -42,11 +42,11 @@ namespace Rescue
         {
             // ── 1. 顶部核心：今日视频进度宝箱（3 / 6 / 10 次，零翻页直达！） ──
             int adsToday = Save.TodayAdTotal;
-            var adBox = Ui.Framed(body, new Vector2(860, 290), new Vector2(0, 520), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "adChestBox");
+            var adBox = Ui.Framed(body, new Vector2(860, 314), new Vector2(0, 514), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "adChestBox");
             Ui.Label(adBox.transform, $"今日聚义宝箱 · 已看视频 {adsToday}/10 次", 34, Pal.RedDeep,
-                new Vector2(0, 108), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
+                new Vector2(0, 120), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
             Ui.Label(adBox.transform, "局内铲子、双令齐发、萧让补字、三倍铜钱、离线双倍都自动计次！", 22, Pal.InkSoft,
-                new Vector2(0, 68), new Vector2(810, 32));
+                new Vector2(0, 82), new Vector2(810, 32));
 
             for (int i = 0; i < AdMilestoneRules.Tiers.Length; i++)
             {
@@ -57,17 +57,15 @@ namespace Rescue
                 float x = -270f + i * 270f;
                 Color bg = taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFE285") : Pal.Hex("F6EEDA");
                 Color bd = can ? Pal.Hex("D63B2F") : Edge;
-                var cell = Ui.Framed(adBox.transform, new Vector2(246, 152), new Vector2(x, -38), bg, bd, can ? 5f : 3f, "adTier_" + i);
-                Ui.Icon(cell.transform, i == 2 ? "ui_crown1" : "ui_chest", 58, new Vector2(-78, 22));
-                Ui.Label(cell.transform, $"满 {tier.NeedAds} 次", 30, Pal.Ink, new Vector2(36, 36), new Vector2(146, 40), TextAnchor.MiddleLeft, Fonts.Brush);
-                string shortPrize = i == 0 ? "萧让代笔×1 + 150铜钱" : i == 1 ? "好汉兵器匣 + 10体力" : "神兵秘匣 + 代笔 + 300钱";
-                var sub = Ui.Label(cell.transform, shortPrize, 20, Pal.InkSoft, new Vector2(0, -14), new Vector2(226, 44));
-                sub.resizeTextForBestFit = true;
-                sub.resizeTextMinSize = 15;
-                sub.resizeTextMaxSize = 20;
+                var cell = Ui.Framed(adBox.transform, new Vector2(250, 174), new Vector2(x, -46), bg, bd, can ? 5f : 3f, "adTier_" + i);
+                Ui.Icon(cell.transform, i == 2 ? "ui_crown1" : "ui_chest", 46, new Vector2(-64, 52));
+                Ui.Label(cell.transform, $"满 {tier.NeedAds} 次", 28, Pal.Ink, new Vector2(28, 52), new Vector2(130, 38), TextAnchor.MiddleLeft, Fonts.Brush);
+                string shortPrize = i == 0 ? "萧让代笔×1\n+150铜钱" : i == 1 ? "好汉兵器匣\n+10体力" : "神兵秘匣\n+代笔+300钱";
+                var sub = Ui.Label(cell.transform, shortPrize, 21, Pal.InkSoft, new Vector2(0, -6), new Vector2(226, 56));
+                sub.lineSpacing = 1.05f;
                 string btnLbl = taken ? "✓ 已领" : can ? "点我领取！" : $"还差 {Mathf.Max(0, tier.NeedAds - adsToday)} 次";
                 var st = Ui.Label(cell.transform, btnLbl, 24, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
-                    new Vector2(0, -54), new Vector2(220, 34));
+                    new Vector2(0, -60), new Vector2(220, 34));
                 st.fontStyle = FontStyle.Bold;
                 if (can)
                 {
@@ -87,7 +85,7 @@ namespace Rescue
             bool scCan = Save.ShortcutCanClaim;
             var scBtn = Ui.CartoonBtn(body,
                 scDone ? "✓ 今日复访礼已领" : scCan ? "领复访礼(+100钱+5体)" : "我的小程序复访礼",
-                new Vector2(416, 92), new Vector2(-222, 306),
+                new Vector2(416, 86), new Vector2(-222, 294),
                 scDone ? Ui.BtnDark : scCan ? Ui.BtnYellow : Ui.BtnBlue, () =>
                 {
                     if (scDone) { Toast("明日从「我的小程序/桌面」进入再领！"); return; }
@@ -103,7 +101,7 @@ namespace Rescue
             bool shareAvail = Save.ShareAssistAvailableToday;
             Ui.CartoonBtn(body,
                 shareAvail ? "叫好友助阵(领代笔+60钱)" : "邀好友一起救宋江",
-                new Vector2(416, 92), new Vector2(222, 306),
+                new Vector2(416, 86), new Vector2(222, 294),
                 shareAvail ? Ui.BtnOrange : Ui.BtnGreen, () =>
                 {
                     WxSession.ShareForReward("home_invite",
@@ -120,11 +118,11 @@ namespace Rescue
             // ── 3. 下部核心：七日聚义签到礼（单列直白、零套娃） ──
             int curDay = Save.SevenDayCurrent;
             Ui.Label(body, $"【七日聚义豪礼】第 {curDay}/7 天 · 天天上线领神兵、代笔与大把铜钱", 27, Pal.Ink,
-                new Vector2(0, 224), new Vector2(860, 42)).fontStyle = FontStyle.Bold;
+                new Vector2(0, 214), new Vector2(860, 42)).fontStyle = FontStyle.Bold;
 
             const float rowH = 128f;
             float totalH = SevenDayRules.Logins.Length * rowH + 24f;
-            var content = Ui.Scroll(body, new Vector2(868, 920), new Vector2(0, -264), totalH, "sevenScroll");
+            var content = Ui.Scroll(body, new Vector2(868, 900), new Vector2(0, -274), totalH, "sevenScroll");
 
             for (int i = 0; i < SevenDayRules.Logins.Length; i++)
             {

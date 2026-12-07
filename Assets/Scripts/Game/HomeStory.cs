@@ -508,7 +508,7 @@ namespace Rescue
             if (!Save.EndlessOpen) { Nope($"打通第{Save.EndlessUnlock}回「智取生辰纲」，聚义厅即刻开张"); return; }
             _team ??= Save.Team();
             Sfx.PlayEpic();
-            var layer = Panel("聚义厅 · 点将", out var card, new Vector2(1000, 1700), Sfx.PlayMenu);
+            var layer = Panel("聚义厅 · 点将", out var card, new Vector2(960, 1700), Sfx.PlayMenu);
             var body = Ui.Rect(card, "body");
             void Fill()
             {

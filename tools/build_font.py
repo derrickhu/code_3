@@ -109,6 +109,29 @@ def synthesize(font: TTFont, table: dict) -> str:
             if t.isUnicode():
                 t.cmap[ord(ch)] = name
         made.append(ch)
+    # 若字库缺中点「·」(U+00B7)（如马善政毛笔体），用标准墨点轮廓补齐，杜绝微信 WebGL 真机缺字方框
+    if 0x00B7 not in cmap and 0x3002 in cmap:
+        pen = TTGlyphPen(glyphs)
+        cx, cy, r = 210, 360, 58
+        k = int(r * 0.55)
+        pen.moveTo((cx, cy + r))
+        pen.qCurveTo((cx + k, cy + r), (cx + r, cy + k), (cx + r, cy))
+        pen.qCurveTo((cx + r, cy - k), (cx + k, cy - r), (cx, cy - r))
+        pen.qCurveTo((cx - k, cy - r), (cx - r, cy - k), (cx - r, cy))
+        pen.qCurveTo((cx - r, cy + k), (cx - k, cy + r), (cx, cy + r))
+        pen.closePath()
+        name = "uni00B7"
+        glyf = font["glyf"]
+        glyf[name] = pen.glyph()
+        font["hmtx"][name] = (420, cx - r)
+        order = font.getGlyphOrder()
+        if name not in order:
+            font.setGlyphOrder(order + [name])
+        glyf.glyphOrder = font.getGlyphOrder()
+        for t in font["cmap"].tables:
+            if t.isUnicode():
+                t.cmap[0x00B7] = name
+        made.append("·")
     return "".join(made)
 
 

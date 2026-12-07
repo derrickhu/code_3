@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 namespace Rescue.EditorTools
@@ -66,6 +68,13 @@ namespace Rescue.EditorTools
             AssetDatabase.Refresh();
             Debug.Log($"[图包] {target}：{groups.Count} 个包，共 {total / 1048576f:0.0} MB → {Out}");
             return total;
+        }
+
+        /// <summary>先增量构建 StandaloneOSX 图包，再调用通用 Test Harness 构建 Mac Audit Player。</summary>
+        public static void BuildMacAuditWithPacks()
+        {
+            Build(BuildTarget.StandaloneOSX);
+            Studio.TestHarness.Editor.AuditBuildAndRunEditor.BuildMacAuditPlayer();
         }
     }
 }

@@ -18,6 +18,36 @@ namespace Rescue
         string _shots;
         int _shotIndex;
         float _aspect;
+#if STUDIO_TEST_HARNESS
+        internal static GameFlow AuditInstance { get; private set; }
+        internal HomeScreen AuditHome => _home;
+        internal BattleScreen AuditBattle => _battle;
+
+        internal void AuditClearAll()
+        {
+            if (_battle != null) { Destroy(_battle.gameObject); _battle = null; }
+            if (_home != null) { Destroy(_home.gameObject); _home = null; }
+            if (Ui.Root != null)
+            {
+                for (int i = Ui.Root.childCount - 1; i >= 0; i--)
+                    Destroy(Ui.Root.GetChild(i).gameObject);
+            }
+        }
+
+        internal HomeScreen AuditOpenHome()
+        {
+            AuditClearAll();
+            ShowHome();
+            return _home;
+        }
+
+        internal BattleScreen AuditOpenBattle(int chapter)
+        {
+            AuditClearAll();
+            OpenBattle(chapter, false);
+            return _battle;
+        }
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -72,6 +102,17 @@ namespace Rescue
             FitCamera();
 
             Ui.Init(transform);
+#if STUDIO_TEST_HARNESS
+            AuditInstance = this;
+            if (Studio.TestHarness.DualResAuditRunner.HasCliAuditFlag(out _, out _, out _))
+            {
+                Sfx.Music = false;
+                Save.Volatile = true;
+                Save.D.tutorial = 0;
+                Gm.Force = true;
+                return;
+            }
+#endif
             if (_shots != null)
             {
                 if (Arg("-gm") != null) Gm.Force = true;

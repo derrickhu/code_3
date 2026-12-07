@@ -22,6 +22,16 @@ namespace Rescue
         static int _safeKey = int.MinValue;
         static float _safeL, _safeB, _safeR, _safeT;
         static float _barT, _menuT, _menuB, _menuL;
+#if STUDIO_TEST_HARNESS
+        static float _auditSafeTopPx, _auditSafeBottomPx;
+        public static void SetAuditSafeInsets(float topPx, float bottomPx)
+        {
+            _auditSafeTopPx = Mathf.Max(0f, topPx);
+            _auditSafeBottomPx = Mathf.Max(0f, bottomPx);
+            _safeKey = int.MinValue;
+            FitPhone();
+        }
+#endif
 
         /// <summary>当前屏幕比 9:16 更高（真机）。宽窗口仍按手机框留桌面边。</summary>
         public static bool TallScreen =>
@@ -188,6 +198,10 @@ namespace Rescue
                     _safeB = sa.y;
                     _safeR = Mathf.Max(0f, Screen.width - sa.xMax);
                     _safeT = Mathf.Max(0f, Screen.height - sa.yMax);
+#if STUDIO_TEST_HARNESS
+                    if (_auditSafeTopPx > _safeT) _safeT = _auditSafeTopPx;
+                    if (_auditSafeBottomPx > _safeB) _safeB = _auditSafeBottomPx;
+#endif
                     _barT = _safeT;
                 }
             }
@@ -314,19 +328,20 @@ namespace Rescue
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
             rt.offsetMin = rt.offsetMax = Vector2.zero;
+            // 全屏层（含半透模态遮罩与不透明整页底）用独立 modalScrim 拉出安全区，彻底消除全面屏顶部未压暗白带
+            if (CoversPhone(parent))
+            {
+                var scrim = Rect(rt, "modalScrim");
+                scrim.SetAsFirstSibling();
+                PinBleed(scrim);
+                var s = scrim.gameObject.AddComponent<Image>();
+                s.color = c;
+                s.raycastTarget = block;
+                return rt;
+            }
             var img = rt.gameObject.AddComponent<Image>();
             img.color = c;
             img.raycastTarget = block;
-            // 不透明的全屏层再垫一块拉出安全区的底，避免刘海处露出底下的画面。半透明不垫，否则会叠深。
-            if (c.a >= 0.99f && CoversPhone(parent))
-            {
-                var under = Rect(rt, "bleed");
-                under.SetAsFirstSibling();
-                PinBleed(under);
-                var u = under.gameObject.AddComponent<Image>();
-                u.color = c;
-                u.raycastTarget = false;
-            }
             return rt;
         }
 

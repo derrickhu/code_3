@@ -42,8 +42,8 @@ namespace Rescue
             int codexPend = Save.CodexPending;
             HubCard(card, new Vector2(0, -32), "谱", "梁山好汉谱",
                 codexPend > 0
-                    ? $"有 {codexPend} 位新入伙好汉的入伙赏钱可领！点此一键领银并查 108 将绝技"
-                    : $"已结识 {Save.JoinedCount} 位梁山好汉 · 查阅星宿、绝技、宿命克星与羁绊",
+                    ? $"现有{codexPend}位好汉的入伙赏钱可领！点此一键领银并查108将绝技"
+                    : $"已结识{Save.JoinedCount}位梁山好汉 · 查阅星宿、绝技、宿命克星与羁绊",
                 codexPend > 0 ? Pal.Hex("FFF0C6") : Pal.Hex("F2E6CC"), codexPend > 0 ? Pal.Hex("D63B2F") : Edge, codexPend > 0, () =>
                 {
                     Destroy(layer.gameObject);
@@ -75,17 +75,17 @@ namespace Rescue
             if (old != null) Destroy(old.gameObject);
 
             var layer = Ui.Fill(_root, new Color(0, 0, 0, 0.74f), true, "hub");
-            var card = Ui.WoodPanel(Ui.Fit(layer, 1340), new Vector2(900, 1180), new Vector2(0, -16));
-            Ui.Title(card, "演武挑战", new Vector2(0, 578), 86);
-            Ui.CloseX(card, new Vector2(-444, 578), () => { Destroy(layer.gameObject); Refresh(); });
+            var card = Ui.WoodPanel(Ui.Fit(layer, 1460), new Vector2(900, 1280), new Vector2(0, -16));
+            Ui.Title(card, "演武挑战", new Vector2(0, 628), 86);
+            Ui.CloseX(card, new Vector2(-444, 628), () => { Destroy(layer.gameObject); Refresh(); });
 
             var theme = WeeklyThemeDef.Current(LiveConfig.Now);
-            var banner = Ui.Framed(card, new Vector2(800, 82), new Vector2(0, 456), Pal.Hex("EFE0BE"), Pal.Hex("B5823A"), 3f, "themeBar");
-            Ui.Label(banner.transform, $"本周主题【{theme.Name}】· {theme.Desc}", 24, Pal.RedDeep, Vector2.zero, new Vector2(770, 68)).fontStyle = FontStyle.Bold;
+            var banner = Ui.Framed(card, new Vector2(800, 76), new Vector2(0, 504), Pal.Hex("EFE0BE"), Pal.Hex("B5823A"), 3f, "themeBar");
+            Ui.Label(banner.transform, $"本周主题【{theme.Name}】· {theme.Desc}", 24, Pal.RedDeep, Vector2.zero, new Vector2(770, 64)).fontStyle = FontStyle.Bold;
 
             // 卡片 1：每日一战
             bool dailyDot = Save.DailyOpen && !Save.DailyWonToday;
-            HubCard(card, new Vector2(0, 240), "战", "每日一战",
+            HubCard(card, new Vector2(0, 336), "战", "每日一战",
                 Save.DailyOpen
                     ? (Save.DailyWonToday
                         ? "今日首胜厚礼已领 · 全服同一阵型，可随时重刷磨练手速"
@@ -96,49 +96,62 @@ namespace Rescue
                 {
                     Destroy(layer.gameObject);
                     ShowDailyBattle();
-                });
+                }, 200f);
 
             // 卡片 2：聚义厅无尽车轮战（自动每 5 阵叠词缀升压，无多余开关）
             bool endlessDot = Save.EndlessOpen && Save.D.endlessBest == 0;
-            HubCard(card, new Vector2(0, -32), "义", "聚义厅 · 无尽车轮战",
+            HubCard(card, new Vector2(0, 114), "义", "聚义厅 · 无尽车轮战",
                 Save.EndlessOpen
-                    ? $"当前第 {Save.D.endlessRound} 阵 · 最好战绩 {Save.D.endlessBest} 阵 · 自选五将出战，第 6 阵起逐阶升压反制"
+                    ? $"当前第 {Save.D.endlessRound} 阵 · 最好战绩 {Save.D.endlessBest} 阵 · 自选五将出战，第 6 阵起逐阶升压"
                     : $"打通第 {Save.EndlessUnlock} 回「智取生辰纲」开启 · 自选五将冲阵，验证最强羁绊",
                 Save.EndlessOpen ? (endlessDot ? Pal.Hex("FFF0C6") : Pal.Hex("F2E6CC")) : Pal.Hex("DDD4C2"),
                 endlessDot ? Pal.Hex("D63B2F") : Edge, endlessDot, () =>
                 {
                     Destroy(layer.gameObject);
                     ShowTeam();
-                });
+                }, 200f);
 
             // 卡片 3：好汉列传 & 水泊名役
             bool chronDot = Save.FirstOpenUnreadBio() >= 0 || Save.FirstOpenUnreadCampaign() >= 0;
-            HubCard(card, new Vector2(0, -304), "传", "好汉列传 · 水泊名役",
-                $"列传已通 {Save.BioClearedCount}/{ChapterDef.Bios.Length} 折（免体力领星宿金印） · 名役破阵 {Save.CampaignClearedCount}/{ChapterDef.Campaigns.Length} 幕（必夺镇场神兵）",
+            HubCard(card, new Vector2(0, -108), "传", "好汉列传 · 水泊名役",
+                $"列传已通 {Save.BioClearedCount}/{ChapterDef.Bios.Length} 折（免体力领金印） · 名役破阵 {Save.CampaignClearedCount}/{ChapterDef.Campaigns.Length} 幕（必夺神兵）",
                 chronDot ? Pal.Hex("FFF0C6") : Pal.Hex("F2E6CC"), chronDot ? Pal.Hex("D63B2F") : Edge, chronDot, () =>
                 {
                     Destroy(layer.gameObject);
                     ShowChronicles();
-                });
+                }, 200f);
 
-            Ui.Label(card, "提示：主界面点击顶部「座次牌」可查看本省与全国排行榜", 24, Pal.InkSoft.A(0.85f), new Vector2(0, -504), new Vector2(800, 40));
+            // 卡片 4：回目讲堂 & 水浒小课堂（关卡全开后依然一键直达）
+            int lorePend = Save.LoreQuizPending;
+            HubCard(card, new Vector2(0, -330), "回", "回目讲堂 · 水浒小课堂",
+                lorePend > 0
+                    ? $"有{lorePend}卷水浒小课堂免费考校赏钱可领！可总览全部{ChapterDef.StoryCount}回并随时重温"
+                    : $"已通{Mathf.Min(Save.D.unlocked, ChapterDef.StoryCount)}/{ChapterDef.StoryCount}回 · 查看全卷回目进度、克星提示与水浒讲古",
+                lorePend > 0 ? Pal.Hex("FFF0C6") : Pal.Hex("F2E6CC"), lorePend > 0 ? Pal.Hex("D63B2F") : Edge, lorePend > 0, () =>
+                {
+                    Destroy(layer.gameObject);
+                    ShowChapters();
+                }, 200f);
+
+            Ui.Label(card, "提示：主界面底部「排行榜」与顶部「座次牌」均可随时查看省榜与总榜", 24, Pal.InkSoft.A(0.85f), new Vector2(0, -522), new Vector2(820, 40));
             Tween.Pop(card, 0.24f);
         }
 
-        void HubCard(RectTransform parent, Vector2 pos, string glyph, string title, string desc, Color bg, Color border, bool redDot, Action onClick)
+        void HubCard(RectTransform parent, Vector2 pos, string glyph, string title, string desc, Color bg, Color border, bool redDot, Action onClick, float cardH = 236f)
         {
-            var face = Ui.Framed(parent, new Vector2(800, 236), pos, bg, border, redDot ? 5f : 4f, "hubCard_" + glyph);
+            var face = Ui.Framed(parent, new Vector2(800, cardH), pos, bg, border, redDot ? 5f : 4f, "hubCard_" + glyph);
             var t = face.transform;
-            var medal = Ui.Medal(t, 134, new Vector2(-300, 0), "icon");
-            Ui.Label(medal.transform, glyph, 68, Ui.GoldText, new Vector2(0, 2), new Vector2(134, 134), TextAnchor.MiddleCenter, Fonts.Brush);
+            float iconSize = cardH < 210f ? 116f : 134f;
+            var medal = Ui.Medal(t, iconSize, new Vector2(-300, 0), "icon");
+            Ui.Label(medal.transform, glyph, Mathf.RoundToInt(iconSize * 0.5f), Ui.GoldText, new Vector2(0, 2), Vector2.one * iconSize, TextAnchor.MiddleCenter, Fonts.Brush);
             if (redDot)
             {
-                var dot = Ui.Box(medal.transform, new Vector2(32, 32), new Vector2(46, 46), Pal.Hex("E8392B"), Art.Circle, "dot");
+                var dot = Ui.Box(medal.transform, new Vector2(30, 30), new Vector2(iconSize * 0.35f, iconSize * 0.35f), Pal.Hex("E8392B"), Art.Circle, "dot");
                 dot.type = Image.Type.Simple;
             }
-            Ui.Label(t, title, 42, Pal.Ink, new Vector2(68, 52), new Vector2(540, 56), TextAnchor.MiddleLeft, Fonts.Brush);
-            var dLbl = Ui.Label(t, desc, 25, Pal.InkSoft, new Vector2(68, -28), new Vector2(540, 108), TextAnchor.UpperLeft);
-            dLbl.lineSpacing = 1.15f;
+            Ui.Label(t, title, cardH < 210f ? 38 : 42, Pal.Ink, new Vector2(68, cardH < 210f ? 42 : 52), new Vector2(540, 52), TextAnchor.MiddleLeft, Fonts.Brush);
+            var dLbl = Ui.Label(t, desc, cardH < 210f ? 24 : 25, Pal.InkSoft, new Vector2(68, cardH < 210f ? -26 : -28), new Vector2(540, cardH < 210f ? 88 : 108), TextAnchor.UpperLeft);
+            dLbl.lineSpacing = 1.12f;
             Ui.Label(t, "›", 56, Pal.Hex("8C6B4E"), new Vector2(362, 0), new Vector2(48, 80));
             Ui.Tap(face, onClick);
         }

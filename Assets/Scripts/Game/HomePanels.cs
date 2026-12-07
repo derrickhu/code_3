@@ -131,8 +131,8 @@ namespace Rescue
                 Portrait(t, r.avatar, new Vector2(-236, 0));
                 NickLabel(t, r.name, 30, Pal.Ink, new Vector2(-60, 26), new Vector2(240, 40), TextAnchor.MiddleLeft);
                 Ui.Label(t, r.region, 40, Pal.Ink, new Vector2(-60, -20), new Vector2(220, 56), TextAnchor.MiddleLeft, Fonts.Brush);
-                Ui.Stroke(Ui.Label(t, RankRules.Name(RankRules.Clamp(r.tier)), 38, Pal.Hex("FFE36A"), new Vector2(270, 26), new Vector2(300, 50), TextAnchor.MiddleRight, Fonts.Brush), Edge, 2.5f);
-                var st = Ui.Label(t, Ui.RankStars(RankRules.Clamp(r.tier), r.stars, "FFD84A", "6B5D4A"), 34, Pal.Paper, new Vector2(290, -24), new Vector2(260, 50), TextAnchor.MiddleRight);
+                Ui.Stroke(Ui.Label(t, RankRules.Name(RankRules.Clamp(r.tier)), 36, Pal.Hex("FFE36A"), new Vector2(246, 26), new Vector2(290, 50), TextAnchor.MiddleRight, Fonts.Brush), Edge, 2.5f);
+                var st = Ui.Label(t, Ui.RankStars(RankRules.Clamp(r.tier), r.stars, "FFD84A", "6B5D4A"), 34, Pal.Paper, new Vector2(266, -24), new Vector2(250, 50), TextAnchor.MiddleRight);
                 st.supportRichText = true;
                 Ui.Stroke(st, Edge, 1.5f);
             }
@@ -171,8 +171,8 @@ namespace Rescue
             Portrait(t, WxSession.Avatar, new Vector2(-236, 0));
             NickLabel(t, "我 · " + LiveConfig.MyName, 30, Pal.Paper, new Vector2(-50, 26), new Vector2(250, 40), TextAnchor.MiddleLeft);
             Ui.Stroke(Ui.Label(t, LiveConfig.MyRegion, 40, Pal.Paper, new Vector2(-60, -20), new Vector2(220, 56), TextAnchor.MiddleLeft, Fonts.Brush), Edge, 2f);
-            Ui.Stroke(Ui.Label(t, Save.RankName, 38, Pal.Hex("FFE36A"), new Vector2(270, 26), new Vector2(300, 50), TextAnchor.MiddleRight, Fonts.Brush), Edge, 2.5f);
-            var st = Ui.Label(t, Ui.RankStars(Save.D.tier, Save.D.stars, "FFD84A", "6B2A20"), 38, Pal.Paper, new Vector2(290, -24), new Vector2(260, 50), TextAnchor.MiddleRight);
+            Ui.Stroke(Ui.Label(t, Save.RankName, 36, Pal.Hex("FFE36A"), new Vector2(246, 26), new Vector2(290, 50), TextAnchor.MiddleRight, Fonts.Brush), Edge, 2.5f);
+            var st = Ui.Label(t, Ui.RankStars(Save.D.tier, Save.D.stars, "FFD84A", "6B2A20"), 36, Pal.Paper, new Vector2(266, -24), new Vector2(250, 50), TextAnchor.MiddleRight);
             st.supportRichText = true;
             Ui.Stroke(st, Edge, 1.5f);
         }
@@ -242,8 +242,8 @@ namespace Rescue
             Ui.Stroke(Ui.Label(t, RankRules.Name(Save.D.claimTier), 38, Pal.Hex("FFE36A"), new Vector2(-280, -16), new Vector2(260, 60), TextAnchor.MiddleCenter, Fonts.Brush), Edge, 2f);
             var seal = Ui.Framed(t, new Vector2(84, 84), new Vector2(-70, 0), Pal.Hex("F6C531"), Edge, 4f, "seal");
             Ui.Label(seal.transform, "赏", 60, Pal.RedDeep, new Vector2(0, 2), new Vector2(84, 84), TextAnchor.MiddleCenter, Fonts.Brush);
-            Ui.Icon(t, "coin", 70, new Vector2(30, 0));
-            Ui.Stroke(Ui.Label(t, "×" + Save.DailyCoins, 44, Pal.Paper, new Vector2(120, 0), new Vector2(140, 60), TextAnchor.MiddleLeft), Edge, 2f).fontStyle = FontStyle.Bold;
+            Ui.Icon(t, "coin", 70, new Vector2(26, 0));
+            Ui.Stroke(Ui.Label(t, "×" + Save.DailyCoins, 44, Pal.Paper, new Vector2(142, 0), new Vector2(140, 60), TextAnchor.MiddleLeft), Edge, 2f).fontStyle = FontStyle.Bold;
             bool can = !Save.D.claimTaken && Save.D.claimDay == Save.Today;
             RectTransform btn = null;
             btn = Ui.CartoonBtn(t, can ? "领取" : "已领取", new Vector2(190, 96), new Vector2(310, 0), can ? Ui.BtnYellow : Ui.BtnDark, () =>
