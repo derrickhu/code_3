@@ -47,6 +47,11 @@ namespace Rescue
             OpenBattle(chapter, false);
             return _battle;
         }
+
+        internal void AuditStartBattleFlow(int chapter)
+        {
+            StartBattle(chapter, false);
+        }
 #endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -362,10 +367,8 @@ namespace Rescue
         {
             var ch = _pending ?? Resolve(chapter);
             var layer = Ui.Fill(Ui.Root, Color.white, true, "match");
-            var bg = layer.GetComponent<Image>();
-            bg.sprite = Art.Img("home_bg");
-            var bleed = layer.Find("bleed")?.GetComponent<Image>();
-            if (bleed != null) bleed.sprite = bg.sprite;
+            var bg = Ui.FillImage(layer);
+            if (bg != null) bg.sprite = Art.Img("home_bg");
             Ui.Fill(layer, new Color(0.08f, 0.06f, 0.04f, 0.72f), false, "dim");
             string matchHead = ch.IsEndless ? "聚义演武" : ch.IsDaily ? "每日一战" : "狭路相逢";
             var title = Ui.Title(layer, matchHead, new Vector2(0, 600), 110, Pal.GoldBright);

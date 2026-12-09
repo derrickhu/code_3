@@ -64,7 +64,7 @@ namespace Rescue
             {
                 if (shown || !WxAd.AbortUnshown()) return;
             };
-            Ui.Tap(block.GetComponent<Image>(), () =>
+            Ui.Tap(Ui.FillImage(block), () =>
             {
                 if (!wait || !wait.CanCancel) return;
                 wait.UserCancel = true;

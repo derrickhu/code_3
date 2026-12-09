@@ -823,40 +823,10 @@ namespace Rescue
             else no?.Invoke();
         }
 
-        /// <summary>复制文本到系统剪贴板（微信使用 WX.SetClipboardData，桌面/编辑器走 GUIUtility）。</summary>
+        /// <summary>复制文本到系统剪贴板（统一收口至 Gp.PublishSdk.WxClipboard）。</summary>
         public static void CopyText(string text, Action<bool> done = null)
         {
-            if (string.IsNullOrEmpty(text))
-            {
-                done?.Invoke(false);
-                return;
-            }
-#if RESCUE_WX
-            try
-            {
-                WX.SetClipboardData(new SetClipboardDataOption
-                {
-                    data = text,
-                    success = _ => done?.Invoke(true),
-                    fail = _ => done?.Invoke(false),
-                });
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[Clipboard] " + e.Message);
-                done?.Invoke(false);
-            }
-#else
-            try
-            {
-                GUIUtility.systemCopyBuffer = text;
-                done?.Invoke(true);
-            }
-            catch (Exception)
-            {
-                done?.Invoke(false);
-            }
-#endif
+            WxClipboard.Copy(text, () => done?.Invoke(true), () => done?.Invoke(false));
         }
 
         /// <summary>工作室矩阵跨游直跳：携带标准 studio_matrix 追踪 query 跳往同厂姊妹小游戏。</summary>

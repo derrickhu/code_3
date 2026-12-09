@@ -147,7 +147,7 @@ namespace Rescue
                 Ui.Tap(face, () =>
                 {
                     var shade = Ui.Fill(layer, new Color(0, 0, 0, 0.72f), true, "sheetPreview");
-                    Ui.Tap(shade.GetComponent<Image>(), () => UnityEngine.Object.Destroy(shade.gameObject));
+                    Ui.Tap(Ui.FillImage(shade), () => UnityEngine.Object.Destroy(shade.gameObject));
                     var sheet = HeroSheet(shade, heroDef, true, new Vector2(0, -10));
                     var block = Ui.Box(sheet, new Vector2(880, 1220), Vector2.zero, Color.clear, null, "block");
                     block.raycastTarget = true;

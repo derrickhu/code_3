@@ -235,6 +235,20 @@ namespace Songjiang.TestHarness
             },
             new AuditScenario
             {
+                Id = "match_to_battle",
+                Label = "老存档点开始游戏→完整走通匹配页进战（v1.2.4 P0 回归门禁）",
+                IsGameplayStage = true,
+                EnterRoutine = () => Enter(() =>
+                {
+                    OpenHomeWith(12, false);
+                    GameFlow.AuditInstance.AuditStartBattleFlow(11);
+                }),
+                SettleFrames = 15,
+                ExtraWaitSec = 1.65f,
+                VerifyFlowContract = AssertMatchToBattleAndUiFillContract,
+            },
+            new AuditScenario
+            {
                 Id = "battle_live",
                 Label = "实机战斗（L3 战场舞台与动画活力）",
                 IsGameplayStage = true,
@@ -249,6 +263,30 @@ namespace Songjiang.TestHarness
                 ExtraWaitSec = 1.5f,
             },
         };
+
+        static List<AuditIssue> AssertMatchToBattleAndUiFillContract()
+        {
+            var issues = new List<AuditIssue>();
+            if (GameFlow.AuditInstance == null || GameFlow.AuditInstance.AuditBattle == null)
+                issues.Add(ContractFail("MATCH_FREEZE_NO_BATTLE", "老存档点开始游戏后未进入战斗（BuildMatch 卡死或异常）", "GameFlow/Battle"));
+            if (Ui.Root != null && Ui.Root.Find("match") != null)
+                issues.Add(ContractFail("MATCH_LAYER_STUCK", "匹配过渡层 match 未销毁，存在白屏死机风险", "UiCanvas/Phone/match"));
+            // 同步校验 Ui.Fill 父节点 Image 契约与 Ui.FillImage/Ui.Tap 不空指针
+            if (Ui.Root != null)
+            {
+                var probe = Ui.Fill(Ui.Root, new Color(0, 0, 0, 0.5f), true, "_probeFill");
+                if (probe.GetComponent<UnityEngine.UI.Image>() == null)
+                    issues.Add(ContractFail("UI_FILL_NO_HOST_IMAGE", "Ui.Fill 父节点缺失 Image 组件，将导致历史调用方空指针", "UiCanvas/Phone/_probeFill"));
+                var vis = Ui.FillImage(probe);
+                if (vis == null)
+                    issues.Add(ContractFail("UI_FILL_NO_VISUAL_IMAGE", "Ui.FillImage 返回空", "UiCanvas/Phone/_probeFill"));
+                else
+                    Ui.Tap(vis, () => { });
+                Ui.Tap(null, () => { });
+                UnityEngine.Object.Destroy(probe.gameObject);
+            }
+            return issues;
+        }
 
         static IEnumerator Enter(Action act)
         {

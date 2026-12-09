@@ -945,7 +945,7 @@ namespace Rescue
         void HeroDetail(RectTransform layer, HeroDef d, bool have)
         {
             var shade = Ui.Fill(layer, new Color(0, 0, 0, 0.6f), true, "heroDetail");
-            Ui.Tap(shade.GetComponent<Image>(), () => Destroy(shade.gameObject));
+            Ui.Tap(Ui.FillImage(shade), () => Destroy(shade.gameObject));
             int bioGrp = ChapterDef.BioGroupOf(d.Id);
             if (have)
             {

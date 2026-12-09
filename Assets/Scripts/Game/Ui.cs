@@ -328,7 +328,8 @@ namespace Rescue
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
             rt.offsetMin = rt.offsetMax = Vector2.zero;
-            // 全屏层（含半透模态遮罩与不透明整页底）用独立 modalScrim 拉出安全区，彻底消除全面屏顶部未压暗白带
+            // 全屏层用独立 modalScrim 拉出安全区负责视觉底色与全面屏通顶压暗；
+            // 同时父节点 rt 保留透明 Image，确保所有历史调用方 GetComponent<Image>() 永不为空。
             if (CoversPhone(parent))
             {
                 var scrim = Rect(rt, "modalScrim");
@@ -337,12 +338,28 @@ namespace Rescue
                 var s = scrim.gameObject.AddComponent<Image>();
                 s.color = c;
                 s.raycastTarget = block;
+                var hostImg = rt.gameObject.AddComponent<Image>();
+                hostImg.color = Color.clear;
+                hostImg.raycastTarget = block;
                 return rt;
             }
             var img = rt.gameObject.AddComponent<Image>();
             img.color = c;
             img.raycastTarget = block;
             return rt;
+        }
+
+        /// <summary>获取 Ui.Fill 返回层的真实可视化底图（全面屏通顶层优先取 modalScrim）。</summary>
+        public static Image FillImage(RectTransform layer)
+        {
+            if (layer == null) return null;
+            var scrim = layer.Find("modalScrim");
+            if (scrim != null)
+            {
+                var si = scrim.GetComponent<Image>();
+                if (si != null) return si;
+            }
+            return layer.GetComponent<Image>();
         }
 
         static bool CoversPhone(Transform parent)
@@ -490,6 +507,7 @@ namespace Rescue
         /// <summary>给任意一块加点击。按下就下沉变暗，松手弹回。move 是跟着动的那一层，热区自己不动，手指才不会因为按钮挪走而丢失。</summary>
         public static void Tap(Graphic g, Action onClick, Transform move = null, float sink = 0f)
         {
+            if (g == null) return;
             g.raycastTarget = true;
             var b = g.gameObject.GetComponent<Button>() ?? g.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
