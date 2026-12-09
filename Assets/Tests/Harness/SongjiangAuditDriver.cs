@@ -115,14 +115,49 @@ namespace Songjiang.TestHarness
             PlayerPrefs.SetInt("rescue_l2_shortcut_tip", 1);
         }
 
+        static LoadingScreen _auditLoading;
+
         static HomeScreen OpenHomeWith(int unlockedChapters, bool offlineReady)
         {
+            if (_auditLoading != null)
+            {
+                _auditLoading.HideImmediate();
+                _auditLoading = null;
+            }
             SeedState(unlockedChapters, offlineReady);
             return GameFlow.AuditInstance.AuditOpenHome();
         }
 
         public IReadOnlyList<AuditScenario> BuildScenarios() => new List<AuditScenario>
         {
+            new AuditScenario
+            {
+                Id = "00_loading_screen",
+                Label = "统一合规启动页（v2.0 套件 + PublishLoadingView + 底部动态版本号）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    if (_auditLoading != null) _auditLoading.HideImmediate();
+                    _auditLoading = LoadingScreen.Open(GameFlow.AuditInstance.transform);
+                    _auditLoading.SetProgressForInspect(0.72f, "正在连接云端存档...");
+                }),
+                SettleFrames = 8,
+                ExtraWaitSec = 0.25f,
+                VerifyFlowContract = () =>
+                {
+                    var issues = new List<AuditIssue>();
+                    if (_auditLoading == null)
+                    {
+                        issues.Add(ContractFail("LOADING_NOT_OPEN", "LoadingScreen 未成功打开", "Loading"));
+                        return issues;
+                    }
+                    var canvas = Ui.Root != null ? Ui.Root.GetComponentInParent<Canvas>()?.rootCanvas : null;
+                    var verObj = canvas != null ? canvas.transform.Find("Loading/frame/art/versionWatermark") : null;
+                    var verTxt = verObj != null ? verObj.GetComponent<UnityEngine.UI.Text>() : null;
+                    if (verTxt == null || string.IsNullOrEmpty(verTxt.text) || !verTxt.text.StartsWith("v"))
+                        issues.Add(ContractFail("LOADING_VERSION_MISSING", "启动页底部正中动态版本号 versionWatermark 缺失或格式非法: " + (verTxt != null ? verTxt.text : "null"), "Loading/frame/art/versionWatermark"));
+                    return issues;
+                },
+            },
             new AuditScenario
             {
                 Id = "home_newbie",

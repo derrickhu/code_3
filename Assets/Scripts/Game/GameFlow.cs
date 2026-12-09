@@ -133,10 +133,9 @@ namespace Rescue
                 CloudSync.Imported += OnCloudImported;
                 if (WxSession.InWeChat)
                 {
-                    var auto = GameObject.Find("HideLoadingPage");
-                    if (auto != null) Destroy(auto);
+                    LoadingScreen.SuppressAutoHide();
                 }
-                var loading = WxSession.InWeChat ? null : LoadingScreen.Open(transform);
+                var loading = LoadingScreen.Open(transform);
                 CloudSync.Startup(() =>
                 {
                     LiveConfig.Refresh();
@@ -184,8 +183,15 @@ namespace Rescue
             if (WxSession.InWeChat)
             {
                 if (!directFirstBattle) ShowHome();
-                yield return null;
-                yield return null;
+                if (loading)
+                {
+                    loading.BringToFront();
+                    yield return loading.WaitMin();
+                    loading.SetFill(1f);
+                    loading.BringToFront();
+                    yield return new WaitForSecondsRealtime(0.08f);
+                    yield return loading.FadeOut();
+                }
                 WxSession.HideLoadingCover();
                 yield return null;
                 // 进游戏即过微信官方隐私弹窗，确保合规后再开局或盖原生头像按钮。
