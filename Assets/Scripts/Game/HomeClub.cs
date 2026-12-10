@@ -78,12 +78,12 @@ namespace Rescue
                 new Vector2(-62f, 24f), new Vector2(476f, 42f), TextAnchor.MiddleLeft, Fonts.Brush, "guideTitle");
             Ui.Stroke(gTitle, Pal.Hex("120B07"), 2f);
 
-            _guideSub = Ui.Label(guide, "", 22, Pal.Hex("EADBC0"),
-                new Vector2(-62f, -22f), new Vector2(476f, 36f), TextAnchor.MiddleLeft, Fonts.Kai, "guideSub");
+            _guideSub = Ui.Label(guide, "", 24, Pal.Hex("EADBC0"),
+                new Vector2(-62f, -22f), new Vector2(476f, 38f), TextAnchor.MiddleLeft, Fonts.Kai, "guideSub");
             _guideSub.verticalOverflow = VerticalWrapMode.Truncate;
             _guideSub.resizeTextForBestFit = true;
-            _guideSub.resizeTextMinSize = 17;
-            _guideSub.resizeTextMaxSize = 22;
+            _guideSub.resizeTextMinSize = 20;
+            _guideSub.resizeTextMaxSize = 24;
 
             _goBtn = Ui.CartoonBtn(guide, "前往游戏圈", new Vector2(224f, 84f), new Vector2(304f, 0f), Ui.BtnBlue, OnGoClub, 34);
 
@@ -126,11 +126,27 @@ namespace Rescue
             WxSession.SyncGameClub(_goBtn, IsPanelTopMost());
         }
 
-        bool IsPanelTopMost()
+        internal bool IsPanelTopMost()
         {
             if (_layer == null || _layer.parent == null || WxSession.PrivacyShowing) return false;
-            if (_layer.childCount > 1) return false;
-            return _layer.GetSiblingIndex() == _layer.parent.childCount - 1;
+            // Ui.Fill() 内置 modalScrim + Panel 内置 fit 属于本面板自身；只有挂载额外子层（如领奖弹窗 clubReward）时才隐藏原生按钮
+            for (int i = 0; i < _layer.childCount; i++)
+            {
+                var ch = _layer.GetChild(i);
+                if (!ch.gameObject.activeSelf) continue;
+                if (ch.name == "modalScrim" || ch.name == "fit") continue;
+                return false;
+            }
+            int myIdx = _layer.GetSiblingIndex();
+            var parent = _layer.parent;
+            for (int i = myIdx + 1; i < parent.childCount; i++)
+            {
+                var sib = parent.GetChild(i);
+                if (!sib.gameObject.activeSelf) continue;
+                if (sib.name == "toast" || sib.name == "Toast") continue;
+                return false;
+            }
+            return true;
         }
 
         IEnumerator WaitCardSettled()
@@ -181,7 +197,8 @@ namespace Rescue
 
         void OnGoClub()
         {
-            if (Application.isEditor || Gm.Allowed || WxSession.Devtools)
+            // 严禁使用 Gm.Allowed（远程 GM 白名单真机仍必须打开真实微信游戏圈，仅编辑器/微信开发者工具才允许模拟）
+            if (Gm.IsDevEnv)
             {
                 Save.SimulateClubStep();
                 RebuildTasks();
@@ -193,7 +210,8 @@ namespace Rescue
                 Ui.Toast("请在微信小游戏内打开游戏圈");
                 return;
             }
-            Ui.Toast("正在前往微信游戏圈…");
+            if (_goBtn != null) WxSession.SyncGameClub(_goBtn, IsPanelTopMost());
+            Ui.Toast("请再点一次进入微信游戏圈");
         }
 
         public void RebuildTasks()
@@ -208,8 +226,8 @@ namespace Rescue
             if (_guideSub != null)
             {
                 _guideSub.text = joined
-                    ? "已入伙游戏圈 · 圈内点赞评论返回自动同步领赏"
-                    : "入圈即领 180铜钱 + 传说天书 + 15体力";
+                    ? "已入伙 · 圈内点赞评论返回领赏"
+                    : "入圈即领 180铜钱 + 天书 + 体力";
                 _guideSub.color = joined ? Pal.Hex("8CE884") : Pal.Hex("EADBC0");
             }
 
@@ -265,57 +283,57 @@ namespace Rescue
             var card = Ui.Framed(content, new Vector2(860f, 140f), pos, faceCol, edgeCol, can ? 5f : 4f, "clubTask" + idx);
             var row = card.rectTransform;
 
-            // 左侧最多 3 枚奖励格（90x90，间距 102）
+            // 左侧最多 3 枚奖励格（82x82，间距 88，右边界 -155，给右侧任务文案留足宽敞空间）
             if (t.Rewards != null)
             {
                 for (int r = 0; r < t.Rewards.Length && r < 3; r++)
                 {
-                    float tx = -366f + r * 102f;
-                    BuildGiftTile(row, Save.DescribeClubGift(t.Rewards[r]), new Vector2(tx, 0f), 90f, !unlocked || taken);
+                    float tx = -372f + r * 88f;
+                    BuildGiftTile(row, Save.DescribeClubGift(t.Rewards[r]), new Vector2(tx, 0f), 82f, !unlocked || taken);
                 }
             }
 
-            const float textLeft = -96f;
+            const float textLeft = -142f;
             if (!unlocked && !taken)
             {
                 string preName = t.PreId >= 0 && t.PreId < ClubReward.Tasks.Length ? ClubReward.Tasks[t.PreId].Name : "前置任务";
-                const float spanRight = 408f;
+                const float spanRight = 412f;
                 float spanW = spanRight - textLeft;
                 float spanCx = textLeft + spanW * 0.5f;
 
                 var lockTitle = Ui.Label(row, $"{t.Name}（{cur}/{t.Need}）", 27, Pal.Hex("685C4E"),
-                    new Vector2(spanCx, 24f), new Vector2(spanW, 40f), TextAnchor.MiddleLeft);
+                    new Vector2(spanCx, 24f), new Vector2(spanW, 42f), TextAnchor.MiddleLeft);
                 lockTitle.fontStyle = FontStyle.Bold;
                 lockTitle.verticalOverflow = VerticalWrapMode.Truncate;
                 lockTitle.resizeTextForBestFit = true;
-                lockTitle.resizeTextMinSize = 20;
+                lockTitle.resizeTextMinSize = 22;
                 lockTitle.resizeTextMaxSize = 27;
 
-                Ui.Tag(row, "待解锁", Pal.Hex("8A6248"), new Vector2(textLeft + 48f, -22f), 92f, 20);
-                var preTxt = Ui.Label(row, $"领完「{preName}」后开启", 23, Pal.RedDeep,
-                    new Vector2(spanCx + 54f, -22f), new Vector2(spanW - 108f, 34f), TextAnchor.MiddleLeft);
+                Ui.Tag(row, "待解锁", Pal.Hex("8A6248"), new Vector2(textLeft + 46f, -24f), 90f, 20);
+                var preTxt = Ui.Label(row, $"先领「{preName}」后开启", 24, Pal.RedDeep,
+                    new Vector2(spanCx + 52f, -24f), new Vector2(spanW - 104f, 38f), TextAnchor.MiddleLeft);
                 preTxt.verticalOverflow = VerticalWrapMode.Truncate;
                 preTxt.resizeTextForBestFit = true;
-                preTxt.resizeTextMinSize = 18;
-                preTxt.resizeTextMaxSize = 23;
+                preTxt.resizeTextMinSize = 20;
+                preTxt.resizeTextMaxSize = 24;
 
                 var lockHit = Ui.Box(row, new Vector2(spanW, 124f), new Vector2(spanCx, 0f), Color.clear, Art.White, "lockHit");
                 Ui.Tap(lockHit, () => Ui.Nope($"请先完成并领取「{preName}」"));
                 return;
             }
 
-            const float btnW = 176f;
-            const float btnCx = 318f;
-            float midRight = btnCx - btnW * 0.5f - 18f;
-            float midW = Mathf.Max(180f, midRight - textLeft);
+            const float btnW = 172f;
+            const float btnCx = 324f;
+            float midRight = btnCx - btnW * 0.5f - 16f;
+            float midW = Mathf.Max(220f, midRight - textLeft);
             float midCx = textLeft + midW * 0.5f;
 
             var title = Ui.Label(row, t.Name, 27, taken ? Pal.Hex("6E6254") : Pal.Ink,
-                new Vector2(midCx, 25f), new Vector2(midW, 40f), TextAnchor.MiddleLeft);
+                new Vector2(midCx, 25f), new Vector2(midW, 42f), TextAnchor.MiddleLeft);
             title.fontStyle = FontStyle.Bold;
             title.verticalOverflow = VerticalWrapMode.Truncate;
             title.resizeTextForBestFit = true;
-            title.resizeTextMinSize = 19;
+            title.resizeTextMinSize = 22;
             title.resizeTextMaxSize = 27;
 
             DrawProgressBar(row, new Vector2(midCx, -24f), new Vector2(midW, 30f), cur, t.Need, can, taken);
@@ -353,7 +371,7 @@ namespace Rescue
         void PromptGoClub()
         {
             if (_goBtn != null) Tween.Punch(_goBtn, 0.24f, 0.14f);
-            if (Application.isEditor || Gm.Allowed || WxSession.Devtools)
+            if (Gm.IsDevEnv)
                 Ui.Toast("点上方「前往游戏圈」可模拟互动进度 +1");
             else
                 Ui.Toast("请点上方「前往游戏圈」互动后返回领奖");
@@ -393,11 +411,17 @@ namespace Rescue
             };
             var tile = Ui.Framed(parent, new Vector2(size, size), pos, discCol, edgeCol, 4f, "giftTile");
             var rt = (RectTransform)tile.transform.parent;
-            var icon = Ui.Icon(tile.transform, item.Icon, size * 0.72f, new Vector2(0f, 4f), "icon");
-            var cnt = Ui.Label(tile.transform, "×" + item.Count, Mathf.RoundToInt(size * 0.26f), Pal.Paper,
-                new Vector2(0f, -size * 0.31f), new Vector2(size - 6f, size * 0.34f), TextAnchor.MiddleRight);
+            // 上图下签分区排布：图标稳居上半区，数量置于底部深墨底条内，彻底消除图标与数量碰撞
+            float iconSize = size * 0.52f;
+            float barH = Mathf.Max(22f, size * 0.29f);
+            Ui.Icon(tile.transform, item.Icon, iconSize, new Vector2(0f, size * 0.16f), "icon");
+            var qtyBar = Ui.Box(tile.transform, new Vector2(size - 8f, barH), new Vector2(0f, -size * 0.5f + barH * 0.5f + 2f),
+                Pal.Hex("2A1E16").A(0.86f), Art.Rounded, "qtyBar");
+            qtyBar.pixelsPerUnitMultiplier = 2.4f;
+            var cnt = Ui.Label(qtyBar.transform, "×" + item.Count, Mathf.Clamp(Mathf.RoundToInt(size * 0.23f), 17, 26), Pal.Paper,
+                Vector2.zero, new Vector2(size - 12f, barH), TextAnchor.MiddleCenter);
             cnt.fontStyle = FontStyle.Bold;
-            Ui.Stroke(cnt, Edge, 2f);
+            Ui.Stroke(cnt, Edge, 1.5f);
 
             if (dimmed)
             {

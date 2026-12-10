@@ -870,15 +870,14 @@ namespace Rescue
                     if (owed) CodexClaimChip(t, d, refill);
                     else
                     {
-                        Ui.Label(t, d.Nick, 22, Pal.RedDeep, new Vector2(d.Rank > 0 ? -46 : 0, -150), new Vector2(d.Rank > 0 ? 96 : 180, 28),
-                            d.Rank > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter).fontStyle = FontStyle.Bold;
-                        if (d.Rank > 0)
-                        {
-                            var rk = Ui.Label(t, d.Rank108, 20, Pal.InkSoft, new Vector2(50, -150), new Vector2(88, 28), TextAnchor.MiddleLeft);
-                            rk.resizeTextForBestFit = true;
-                            rk.resizeTextMinSize = 15;
-                            rk.resizeTextMaxSize = 20;
-                        }
+                        string subLine = d.Rank > 0
+                            ? $"<color=#9B2418><b>{d.Nick}</b></color> <color=#6B5744>{d.Rank108}</color>"
+                            : $"<color=#9B2418><b>{d.Nick}</b></color>";
+                        var sub = Ui.Label(t, subLine, 21, Pal.InkSoft, new Vector2(0, -149), new Vector2(198, 34), TextAnchor.MiddleCenter);
+                        sub.supportRichText = true;
+                        sub.resizeTextForBestFit = true;
+                        sub.resizeTextMinSize = 18;
+                        sub.resizeTextMaxSize = 21;
                     }
                 }
                 else

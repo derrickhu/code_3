@@ -690,8 +690,9 @@ namespace Rescue
             if (_offlineEntry) _offlineEntry.gameObject.SetActive(showOffline);
             RefreshCrossPromo(showBasic, showLiveOps, showOffline);
 
+            bool newbieFocus = Save.D.unlocked <= 1;
             if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0);
-            if (_chaptersDot) _chaptersDot.gameObject.SetActive(Save.LoreQuizPending > 0);
+            if (_chaptersDot) _chaptersDot.gameObject.SetActive(!newbieFocus && Save.LoreQuizPending > 0);
             if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
             if (_clubDot) _clubDot.gameObject.SetActive(Save.ClubBadge);
             if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);

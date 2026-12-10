@@ -201,10 +201,19 @@ namespace Songjiang.TestHarness
             new AuditScenario
             {
                 Id = "club",
-                Label = "微信游戏圈福利（主界面左列显眼直达）",
+                Label = "微信游戏圈福利（主界面左列显眼直达 · 原生按钮顶层校验）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowGameClub()),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
+                VerifyFlowContract = () =>
+                {
+                    var issues = new List<AuditIssue>();
+                    if (GameClubPanel.Active == null)
+                        issues.Add(ContractFail("CLUB_PANEL_MISSING", "游戏圈面板未成功激活", "Home/clubPanel"));
+                    else if (!GameClubPanel.Active.IsPanelTopMost())
+                        issues.Add(ContractFail("CLUB_NATIVE_BTN_HIDDEN", "IsPanelTopMost() 返回 false（会导致真机微信原生 GameClubButton 被永久隐藏！）", "Home/clubPanel"));
+                    return issues;
+                },
             },
             new AuditScenario
             {

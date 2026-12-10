@@ -113,7 +113,9 @@ namespace Rescue
                 if (sc.Bubble.enabled)
                 {
                     float half = sc.Bubble.size.x * 0.5f, x0 = sc.Root.localPosition.x;
-                    sc.Bubble.transform.localPosition = new Vector2(Mathf.Clamp(x0, -3.94f + half, 3.94f - half) - x0, 0.72f);
+                    // 靠中线波次倒计时条上方时，把探马气泡翻到下方，杜绝遮挡「X 秒后到」
+                    float bubbleY = sc.Root.localPosition.y > -1.35f ? -0.68f : 0.72f;
+                    sc.Bubble.transform.localPosition = new Vector2(Mathf.Clamp(x0, -3.94f + half, 3.94f - half) - x0, bubbleY);
                 }
 
                 if (walk >= 1f && t >= Tuning.ScoutWalk + 1.4f) Retire(sc);

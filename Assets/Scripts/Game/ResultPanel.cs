@@ -178,12 +178,12 @@ namespace Rescue
             {
                 var row = Ui.Rect(c, "coins");
                 row.anchoredPosition = new Vector2(0, -340);
-                Ui.Icon(row, "coin", 96, new Vector2(-70, 0));
-                coinText = Ui.Label(row, "×" + coins, 64, Pal.Hex("F2B53A"), new Vector2(70, 0), new Vector2(220, 90), TextAnchor.MiddleLeft);
+                Ui.Icon(row, "coin", 84, new Vector2(-84, 0));
+                coinText = Ui.Label(row, "×" + coins, 62, Pal.Hex("F2B53A"), new Vector2(82, 0), new Vector2(220, 86), TextAnchor.MiddleLeft);
                 coinText.fontStyle = FontStyle.Bold;
                 Ui.Stroke(coinText, Edge, 3f);
                 Tween.Pop(row, 0.35f, 1.1f);
-                CoinBurst(c, new Vector2(0, -340), 1.15f);
+                CoinBurst(c, new Vector2(0, -340), 0.35f);
             }
 
             Text adProgLbl = null;
@@ -497,15 +497,15 @@ namespace Rescue
             holder.anchoredPosition = new Vector2(0, 410);
             var sc = Ui.Icon(holder, "ui_scroll", 820, Vector2.zero);
             sc.rectTransform.sizeDelta = new Vector2(820, 300);
-            var plate = Ui.Framed(holder, new Vector2(380, 70), new Vector2(0, 118), Pal.Hex("2B2622"), Ui.RankColor(Save.D.tier), 4f, "plate");
-            Ui.Stroke(Ui.Label(plate.transform, Save.RankName, 44, Pal.Hex("FFE36A"), new Vector2(0, 2), new Vector2(380, 70), TextAnchor.MiddleCenter, Fonts.Brush), Edge, 2f);
+            var plate = Ui.Framed(holder, new Vector2(380, 68), new Vector2(0, 128), Pal.Hex("2B2622"), Ui.RankColor(Save.D.tier), 4f, "plate");
+            Ui.Stroke(Ui.Label(plate.transform, Save.RankName, 44, Pal.Hex("FFE36A"), new Vector2(0, 2), new Vector2(380, 68), TextAnchor.MiddleCenter, Fonts.Brush), Edge, 2f);
 
             bool tierChanged = rank.Promoted || rank.Demoted;
             int cap = Mathf.Max(1, RankRules.StarsAt(Save.D.tier));
             int from = tierChanged ? (rank.Promoted ? 0 : cap) : rank.OldStars;
             int to = Save.D.stars;
             int tierNow = Save.D.tier;
-            stars = Ui.Label(holder, Ui.RankStars(tierNow, from), cap >= 5 ? 104 : 116, Color.white, new Vector2(0, -20), new Vector2(720, 150));
+            stars = Ui.Label(holder, Ui.RankStars(tierNow, from), cap >= 5 ? 96 : 108, Color.white, new Vector2(0, -34), new Vector2(720, 118));
             stars.supportRichText = true;
             Ui.Stroke(stars, Edge, 3f);
             var st = stars;
@@ -519,17 +519,18 @@ namespace Rescue
                     Sfx.Play(win ? Snd.Merge : Snd.Lose, 0.6f);
                 }, 0.9f);
                 int changed = win ? Mathf.Clamp(to - 1, 0, cap - 1) : Mathf.Clamp(from - 1, 0, cap - 1);
-                float step = cap >= 5 ? 104 : 116;
+                float step = cap >= 5 ? 96 : 108;
                 float sx = (changed - (cap - 1) * 0.5f) * step;
                 if (win)
                 {
-                    var spark = Ui.Icon(holder, "ui_sparkle", 150, new Vector2(sx, -20), "spark");
+                    var spark = Ui.Icon(holder, "ui_sparkle", 140, new Vector2(sx, -34), "spark");
                     spark.transform.localScale = Vector3.zero;
                     Tween.Run(spark, 0.6f, k => { if (spark) { spark.transform.localScale = Vector3.one * Mathf.Sin(k * Mathf.PI) * 1.2f; spark.transform.localRotation = Quaternion.Euler(0, 0, k * 120f); } }, null, 0.9f);
                 }
                 else
                 {
-                    var arrow = Ui.Label(holder, "↓", 60, Pal.Hex("E8392B"), new Vector2(sx + 54, 72), new Vector2(72, 68));
+                    // 放在座次牌底边(y=94)与星条顶边(y=25)之间的安全空带，彻底杜绝压字
+                    var arrow = Ui.Label(holder, "↓", 44, Pal.Hex("E8392B"), new Vector2(sx + 48, 60), new Vector2(48, 48));
                     Ui.Stroke(arrow, Pal.Paper, 2f);
                     arrow.color = Color.clear;
                     var a0 = arrow.rectTransform.anchoredPosition;
@@ -537,7 +538,7 @@ namespace Rescue
                     {
                         if (!arrow) return;
                         arrow.color = Pal.Hex("E8392B");
-                        arrow.rectTransform.anchoredPosition = a0 + new Vector2(0, -Mathf.Repeat(k * 2f, 1f) * 18f);
+                        arrow.rectTransform.anchoredPosition = a0 + new Vector2(0, -Mathf.Repeat(k * 2f, 1f) * 8f);
                     }, null, 0.9f);
                 }
             }
@@ -549,20 +550,20 @@ namespace Rescue
         {
             var holder = Ui.Rect(c, "stage");
             holder.anchoredPosition = new Vector2(0, 60);
-            var mat = Ui.Icon(holder, "home_board", 600, new Vector2(0, -60));
-            mat.rectTransform.sizeDelta = new Vector2(600, 320);
+            var mat = Ui.Icon(holder, "home_board", 520, new Vector2(0, -60), "stageBg");
+            mat.rectTransform.sizeDelta = new Vector2(520, 270);
             if (!win) mat.color = Pal.Hex("B9C3C8");
-            var song = Ui.Label(holder, "宋", 170, Pal.Ink, new Vector2(0, -10), new Vector2(220, 220), TextAnchor.MiddleCenter, Fonts.Brush);
+            var song = Ui.Label(holder, "宋", 164, Pal.Ink, new Vector2(0, -10), new Vector2(200, 200), TextAnchor.MiddleCenter, Fonts.Brush);
             Ui.Stroke(song, Pal.Paper, 2.5f);
-            var hat = Ui.Icon(holder, "hat", 110, new Vector2(4, 120));
+            var hat = Ui.Icon(holder, "hat", 104, new Vector2(4, 120), "hatBg");
             if (win)
             {
                 Hop(song.transform, 0f, 16f);
                 Hop(hat.transform, 0.05f, 16f);
-                var spots = new[] { new Vector2(-300, 90), new Vector2(300, 90), new Vector2(-210, -120), new Vector2(220, -120) };
+                var spots = new[] { new Vector2(-315, 92), new Vector2(315, 92), new Vector2(-285, -138), new Vector2(285, -138) };
                 for (int i = 0; i < spots.Length; i++)
                 {
-                    var w = Ui.Label(holder, "舞", 110, Pal.Ink, spots[i], new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush);
+                    var w = Ui.Label(holder, "舞", 104, Pal.Ink, spots[i], new Vector2(132, 132), TextAnchor.MiddleCenter, Fonts.Brush);
                     Ui.Stroke(w, Pal.Paper, 2f);
                     Dance(w.transform, i * 0.25f, i % 2 == 0 ? 1 : -1);
                     var ribbon = Ui.Box(holder, new Vector2(110, 10), spots[i] + new Vector2(i % 2 == 0 ? 70 : -70, 30), Pal.Hex("E05A8A"), Art.Stroke, "ribbon");
@@ -574,18 +575,18 @@ namespace Rescue
             else
             {
                 song.color = Pal.InkSoft;
-                song.rectTransform.localRotation = Quaternion.Euler(0, 0, -18);
-                hat.rectTransform.anchoredPosition = new Vector2(120, -110);
+                song.rectTransform.localRotation = Quaternion.Euler(0, 0, -16);
+                hat.rectTransform.anchoredPosition = new Vector2(140, -118);
                 hat.rectTransform.localRotation = Quaternion.Euler(0, 0, 70);
-                var spots = new[] { new Vector2(-280, 80), new Vector2(280, 80), new Vector2(-230, -130), new Vector2(240, -140), new Vector2(-60, 160) };
+                var spots = new[] { new Vector2(-320, 88), new Vector2(320, 88), new Vector2(-295, -138), new Vector2(305, -138), new Vector2(-78, 152) };
                 for (int i = 0; i < spots.Length; i++)
                 {
-                    var b = Ui.Label(holder, "兵", 96, Pal.Ink, spots[i], new Vector2(130, 130), TextAnchor.MiddleCenter, Fonts.Brush);
+                    var b = Ui.Label(holder, "兵", 90, Pal.Ink, spots[i], new Vector2(114, 114), TextAnchor.MiddleCenter, Fonts.Brush);
                     Ui.Stroke(b, Pal.Paper, 2f);
                     Jitter(b.transform, i * 0.2f);
                 }
-                var sweat = Ui.Label(holder, "；", 60, Pal.Hex("5A8FC0"), new Vector2(100, 80), new Vector2(80, 80));
-                Hop(sweat.transform, 0.3f, 8f);
+                var sweat = Ui.Label(holder, "；", 52, Pal.Hex("5A8FC0"), new Vector2(144, 84), new Vector2(56, 58));
+                Hop(sweat.transform, 0.3f, 6f);
             }
             return holder;
         }
@@ -634,12 +635,12 @@ namespace Rescue
         {
             for (int i = 0; i < 12; i++)
             {
-                var coin = Ui.Icon(c, "coin", 64, at, "burst");
+                var coin = Ui.Icon(c, "coin", 56, at, "burst");
                 coin.transform.localScale = Vector3.zero;
                 float ang = i / 12f * Mathf.PI * 2f + 0.3f;
-                var dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang) * 0.8f + 0.4f) * (180 + (i % 3) * 50);
+                var dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang) * 0.65f + 0.25f) * (110 + (i % 3) * 32);
                 var cc = coin;
-                Tween.Run(cc, 0.9f, k =>
+                Tween.Run(cc, 0.62f, k =>
                 {
                     if (!cc) return;
                     float up = k < 0.45f ? Tween.OutCubic(k / 0.45f) : 1f - (k - 0.45f) / 0.55f;

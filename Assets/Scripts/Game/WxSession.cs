@@ -1113,7 +1113,7 @@ namespace Rescue
                 });
                 return false;
             }
-            if (Gm.Allowed)
+            if (Gm.IsDevEnv)
                 Ui.Toast("开发者工具拿不到微信昵称，用手机预览");
             else if (nick == "微信用户")
                 Ui.Toast("请先在微信里设置昵称和头像");

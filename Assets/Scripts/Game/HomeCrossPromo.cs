@@ -123,7 +123,7 @@ namespace Rescue
                 });
             }, 40);
 
-            var later = Ui.Label(card, "先留在营救宋江", 28, Pal.InkSoft, new Vector2(0, -326), new Vector2(360, 48));
+            var later = Ui.Label(card, "先留在营救宋江", 28, Pal.InkSoft, new Vector2(0, -332), new Vector2(360, 64));
             later.raycastTarget = true;
             Ui.Tap(later, () => Destroy(layer.gameObject));
         }
