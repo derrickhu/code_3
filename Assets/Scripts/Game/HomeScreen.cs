@@ -161,6 +161,9 @@ namespace Rescue
             var shopFace = Ui.Icon(_shopEntry, "merchant_bust", 150, new Vector2(-88, -236));
             Ui.Tap(shopFace, ShowShop);
             MedalLabel(_shopEntry, "神秘商人", new Vector2(-88, -332));
+            _shopDot = Ui.Box(_shopEntry, new Vector2(30, 30), new Vector2(-38, -200), Pal.Hex("E8392B"), Art.Circle, "redDot");
+            _shopDot.type = Image.Type.Simple;
+            _shopDot.gameObject.SetActive(false);
 
             _liveOpsDot = MedalBtn(tr, "礼", "聚义豪礼", new Vector2(-88, -534), 108, () => ShowLiveOps(), "nav_gifts");
             _liveOpsEntry = (RectTransform)_liveOpsDot.transform.parent;
@@ -356,7 +359,7 @@ namespace Rescue
             Ui.Label(parent, text, font, Ui.GoldText, pos + new Vector2(0, 1), new Vector2(w, font + 16), TextAnchor.MiddleCenter, Fonts.Brush, "labelText");
         }
 
-        Image _codexDot, _chaptersDot, _dailyDot, _clubDot, _liveOpsDot, _offlineDot, _chronicleDot;
+        Image _codexDot, _chaptersDot, _dailyDot, _clubDot, _shopDot, _liveOpsDot, _offlineDot, _chronicleDot;
         RectTransform _codexEntry, _chaptersEntry, _dailyEntry, _clubEntry, _shopEntry, _liveOpsEntry, _offlineEntry, _rankEntry, _chronicleEntry, _bagEntry, _rankPlateRoot;
 
         Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick, string iconName = null)
@@ -568,6 +571,7 @@ namespace Rescue
                     case "panel":
                     case "confirm":
                     case "shop":
+                    case "tavernReveal":
                     case "daily":
                     case "armory":
                     case "forge":
@@ -715,7 +719,8 @@ namespace Rescue
             RefreshCrossPromo(showBasic, showLiveOps, showOffline);
 
             bool newbieFocus = Save.D.unlocked <= 1;
-            if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0);
+            if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0 || Save.AnyHeroStarUpgradeable);
+            if (_shopDot) _shopDot.gameObject.SetActive(!newbieFocus && Save.HasShopBadge);
             if (_chaptersDot) _chaptersDot.gameObject.SetActive(!newbieFocus && Save.LoreQuizPending > 0);
             if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
             if (_clubDot) _clubDot.gameObject.SetActive(Save.ClubBadge);

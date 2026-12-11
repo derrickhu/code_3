@@ -27,6 +27,11 @@ namespace Rescue.EditorTools
                 long packs = ArtPacks.Build(EditorUserBuildSettings.activeBuildTarget);
                 Debug.Log($"[微信] 图包 {packs / 1048576f:0.0} MB，发布前跑 node tools/upload_cdn.mjs 把 wechat-minigame/webgl/StreamingAssets 传到 CDN。");
                 Debug.Log("[微信] 开始转换，第一次编 WASM 要比较久。");
+                // 清理旧分包遗留，防止 WXConvertCore 增量合并 game.json 时把已切 CDN 的 data-package 留在代码包里触发 80051
+                string staleDataPkg = Path.Combine(ProjectRoot, "wechat-minigame", "minigame", "data-package");
+                if (Directory.Exists(staleDataPkg)) Directory.Delete(staleDataPkg, true);
+                string staleGameJson = Path.Combine(ProjectRoot, "wechat-minigame", "minigame", "game.json");
+                if (File.Exists(staleGameJson)) File.Delete(staleGameJson);
                 object result = Invoke("WeChatWASM.WXConvertCore", "DoExport", new object[] { true });
                 bool ok = result != null && result.ToString() == "SUCCEED";
                 Debug.Log("[微信] 转换结果：" + (result ?? "没找到转换接口"));
@@ -55,8 +60,9 @@ namespace Rescue.EditorTools
             Set(so, "ProjectConf.CDN", CloudConfig.AssetCdn);
             Set(so, "ProjectConf.relativeDST", "wechat-minigame");
             Set(so, "ProjectConf.DST", Path.Combine(ProjectRoot, "wechat-minigame"));
-            Set(so, "ProjectConf.assetLoadType", 1);
-            // 压缩的首包资源启动时会被插件解压后整份写进用户文件缓存，开发者工具 10MB 的上限装不下。
+            // 0 = 首包走 CDN。美术质量优先（ASTC 4x4 原尺寸），wasm (~3.7MB) + 首包 (~24MB) + 主包 (~2MB) 已触达微信 30MB 80051 上限，切 CDN 后代码包稳定 ~5.7MB。
+            Set(so, "ProjectConf.assetLoadType", 0);
+            // 保持不压缩（.webgl.data.unityweb.bin.txt），规避微信解压缓存 10MB 限制。
             Set(so, "ProjectConf.compressDataPackage", false);
             Set(so, "ProjectConf.Orientation", 0);
             var hideCover = so.FindProperty("ProjectConf")?.FindPropertyRelative("HideAfterCallMain");
@@ -103,19 +109,43 @@ namespace Rescue.EditorTools
         }
 
         /// <summary>
-        /// 首包（画面、字体、音效）不到 30MB 时留在小游戏分包里；超了插件会改成从 CDN 整包下载。
-        /// 美术质量优先，超 30MB 只提醒，发布前把 webgl.data 传到 CDN 即可。曲子和角色图包始终在 CDN。
+        /// 首包固定走 CDN：webgl 目录下的 {md5}.webgl.data.unityweb.bin.txt，地址是 DATA_CDN 加文件名。
+        /// 图包和曲子在 StreamingAssets，同一条上传脚本 tools/upload_cdn.mjs 一起增量上传并校验 HTTP 200。
         /// </summary>
         static bool CheckGameJs()
         {
-            string js = File.ReadAllText(Path.Combine(ProjectRoot, "wechat-minigame", "minigame", "game.js"));
+            string root = Path.Combine(ProjectRoot, "wechat-minigame");
+            string js = File.ReadAllText(Path.Combine(root, "minigame", "game.js"));
             bool sub = js.Contains("loadDataPackageFromSubpackage: true");
             bool raw = js.Contains("compressDataPackage: false");
             bool cdn = js.Contains(CloudConfig.AssetCdn);
-            Debug.Log($"[微信] 分包加载首包={sub}，不压缩首包={raw}，资源 CDN={cdn}");
-            if (!sub) Debug.LogWarning("[微信] 首包超 30MB，已改成从 CDN 下载。发布前要把 wechat-minigame/webgl/Build/webgl.data 传到 CDN。");
-            if (!cdn) Debug.LogError("[微信] game.js 里没有资源 CDN 地址，曲子和角色图包会拉不到。");
-            return cdn;
+            string dataDir = Path.Combine(root, "minigame", "data-package");
+            long subDataBytes = 0;
+            if (Directory.Exists(dataDir))
+            {
+                foreach (var f in Directory.GetFiles(dataDir, "*.*", SearchOption.AllDirectories))
+                {
+                    var fi = new FileInfo(f);
+                    if (fi.Name.Contains(".webgl.data")) subDataBytes += fi.Length;
+                }
+            }
+            string dataFile = "";
+            long dataBytes = 0;
+            foreach (var file in Directory.GetFiles(Path.Combine(root, "webgl"), "*.webgl.data.unityweb.bin.txt"))
+            {
+                var info = new FileInfo(file);
+                if (info.Length > dataBytes)
+                {
+                    dataBytes = info.Length;
+                    dataFile = info.Name;
+                }
+            }
+            Debug.Log($"[微信] 首包走CDN={!sub}，不压缩首包={raw}，资源CDN={cdn}，分包残留={subDataBytes / 1048576f:0.2}MB，CDN首包={dataFile}（{dataBytes / 1048576f:0.1}MB）");
+            if (sub || subDataBytes > 0) Debug.LogError("[微信] 首包数据文件仍残留在 data-package 分包里，上传会触发 80051 超 30MB！");
+            if (!cdn) Debug.LogError("[微信] game.js 里没有资源 CDN 地址，首包和角色图包会拉不到。");
+            if (string.IsNullOrEmpty(dataFile)) Debug.LogError("[微信] 未找到 webgl/*.webgl.data.unityweb.bin.txt 首包文件。");
+            if (dataBytes >= 96L * 1024 * 1024) Debug.LogError($"[微信] 首包 {dataBytes / 1048576f:0.1}MB 逼近 100MB 微信 readCompressedFile 硬限制，请将大图迁入 ArtCdn！");
+            return !sub && subDataBytes == 0 && cdn && !string.IsNullOrEmpty(dataFile) && dataBytes < 96L * 1024 * 1024;
         }
 
         static void ActivateWeChat()

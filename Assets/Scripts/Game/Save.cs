@@ -136,6 +136,18 @@ namespace Rescue
         public int totalAdsWatched;
         public int dailyWinsTotal;
         public int decreesPickedTotal;
+        /// <summary>v1.3.0 镇寨宝物永久等级（按 ShopItem.Id 索引，0=未解锁，1..10=等级）。</summary>
+        public List<int> relicLv = new List<int>();
+        /// <summary>v1.3.0 108 将残卷与星阶（按 HeroId 索引）。</summary>
+        public List<int> heroShards = new List<int>();
+        public List<int> heroStars = new List<int>();
+        /// <summary>v1.3.0 忠义酒馆：十连券、10抽硬保底计数、当日免费/视频十连次数。</summary>
+        public int tavernTickets;
+        public int tavernPity;
+        public string tavernDay = "";
+        public int tavernFreeUsed;
+        public int tavernAdUsed;
+        public int totalTavernPulls;
 
         public Loadout PeekLoadout()
         {
@@ -171,6 +183,8 @@ namespace Rescue
                     if (cnt > 0) l.BioTiers[ChapterDef.BioHeroes[g].Hero] = cnt;
                 }
             }
+            l.RelicLevels = Save.BuildRelicLevelMap();
+            l.HeroStars = Save.BuildHeroStarMap();
             return l;
         }
 
@@ -194,7 +208,7 @@ namespace Rescue
         const string BackupKey = "rescue_save_v1_bak";
         public static SaveData D { get; private set; }
 
-        public const int Version = 6;
+        public const int Version = 7;
 
         public static string RankName => RankRules.Name(D.tier);
         public static int Major => RankRules.Major(D.tier);
@@ -266,6 +280,7 @@ namespace Rescue
             if (D.loreQuizzed == null) D.loreQuizzed = new List<int>();
             if (D.bioCleared == null) D.bioCleared = new List<int>();
             if (D.campaignCleared == null) D.campaignCleared = new List<int>();
+            int prevVer = D.ver;
             if (D.ver < Version)
             {
                 if (D.ver < 2)
@@ -320,6 +335,7 @@ namespace Rescue
             Sfx.On = D.sfx;
             if (!Volatile) Sfx.Music = !D.bgmMuted;
             TidyRack();
+            NormalizeMetaGrowth(prevVer);
             PrepareActiveField();
             PreparePassiveField();
             NormalizeLiveOps();
@@ -528,7 +544,7 @@ namespace Rescue
             return new GrantedClubItem("兵器折铜钱", "coin", "卓越", 80, "暂无可领成名兵器或兵器囊已满，折算 80 铜钱");
         }
 
-        /// <summary>过零点护航结算：保留 1 件压寨传家被动 + 1 件护航主动，其余昨日旧货按每件 15 铜钱折旧贴补（上限 60），彻底告别次日白板坐牢。</summary>
+        /// <summary>v1.3.0 废除零点清空：镇寨宝物与军资永久拥有、跨日不清空；跨日仅刷新当日货架、免费酒馆抽与视频次数。</summary>
         public static void RefreshShopDay()
         {
             if (D.lottoDay != Today)
@@ -536,10 +552,10 @@ namespace Rescue
                 D.lottoDay = Today;
                 D.lottoUsed = 0;
             }
+            EnsureTavernDay();
             bool newDay = D.shopDay != Today;
             bool newMatch = D.shopBattle != D.battles || D.shopOffer.Count != OfferCount;
-            if (newDay && !string.IsNullOrEmpty(D.shopDay)) RolloverItemsForNewDay();
-            else RestoreBoughtItems();
+            if (!newDay) RestoreBoughtItems();
             EnsureHeirloom();
             if (!newDay && !newMatch) return;
             D.shopDay = Today;
@@ -567,56 +583,13 @@ namespace Rescue
             Write();
         }
 
-        /// <summary>跨零点时执行一次（GM 也可手动模拟测试）：保留压寨底牌与一件护航主动，多余旧货折算启动铜钱。</summary>
+        /// <summary>v1.3.0 已废除零点清空：保留兼容签名，跨零点不再清空任何镇寨宝物或主动道具。</summary>
         public static void RolloverItemsForNewDay()
         {
             EnsureHeirloom();
-            int keptPassive = PassiveOwned(D.heirloom) ? D.heirloom : -1;
-            int keptActive = -1;
-            int bestActRank = -1, bestActPrice = -1;
-            int totalPieces = 0;
-
-            foreach (var it in ShopItem.All)
-            {
-                int cnt = it.Count();
-                if (cnt <= 0) continue;
-                if (!it.Active)
-                {
-                    totalPieces += 1;
-                }
-                else
-                {
-                    totalPieces += cnt;
-                    int rr = RarityRank(it);
-                    if (rr > bestActRank || (rr == bestActRank && it.Price > bestActPrice))
-                    {
-                        bestActRank = rr;
-                        bestActPrice = it.Price;
-                        keptActive = it.Id;
-                    }
-                }
-            }
-
-            int keptCount = (keptPassive >= 0 ? 1 : 0) + (keptActive >= 0 ? 1 : 0);
-            int expiredPieces = Mathf.Max(0, totalPieces - keptCount);
-            int refund = Mathf.Min(60, expiredPieces * 15);
-
-            D.ClearItems();
-            var keptNames = new List<string>();
-            if (keptPassive >= 0 && keptPassive < ShopItem.All.Length)
-            {
-                ShopItem.All[keptPassive].Give();
-                D.heirloom = keptPassive;
-                keptNames.Add(ShopItem.All[keptPassive].Name);
-            }
-            if (keptActive >= 0 && keptActive < ShopItem.All.Length)
-            {
-                ShopItem.All[keptActive].Give();
-                keptNames.Add(ShopItem.All[keptActive].Name);
-            }
-            if (refund > 0) D.coins += refund;
-            D.carryCoinsNotice = refund;
-            D.carryItemNotice = string.Join("、", keptNames);
+            SyncRelicFlagsFromOwned();
+            D.carryCoinsNotice = 0;
+            D.carryItemNotice = "";
             PrepareActiveField();
             PreparePassiveField();
         }
@@ -902,8 +875,8 @@ namespace Rescue
         // ───────────── 被动：一场最多四件 ─────────────
 
         public const int MaxPassiveField = 4;
-        /// <summary>背包被动一行七格。</summary>
-        public const int MaxPassiveBag = 7;
+        /// <summary>全部 9 件镇寨宝物永久拥有，背包不再卡 7 格上限。</summary>
+        public const int MaxPassiveBag = 9;
 
         static bool PassiveOwned(int id) => id >= 0 && id < ShopItem.All.Length && !ShopItem.All[id].Active && ShopItem.All[id].Count() > 0;
 
@@ -932,7 +905,7 @@ namespace Rescue
             return D.passiveOn.Contains(id);
         }
 
-        /// <summary>买到或退掉被动之后调用。上场没满就自动带上，顺带维护压寨传家格。</summary>
+        /// <summary>买到或退掉被动之后调用。上场没满就自动带上，同时同步永久镇寨宝物等级。</summary>
         public static void NotePassive(int id)
         {
             if (!D.passiveSet) PreparePassiveField();
@@ -940,9 +913,11 @@ namespace Rescue
             if (!PassiveOwned(id))
             {
                 D.passiveOn.Remove(id);
+                ClearRelicLevelIfUnowned(id);
                 EnsureHeirloom();
                 return;
             }
+            EnsureRelicUnlocked(id);
             if (!D.passiveOn.Contains(id) && D.passiveOn.Count < MaxPassiveField) D.passiveOn.Add(id);
             EnsureHeirloom();
         }

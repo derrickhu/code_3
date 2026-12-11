@@ -69,6 +69,25 @@ namespace Rescue.Sim
         public bool SevenDayBlessing;
         /// <summary>本周全服主题周序号（0..3，见 WeeklyThemeDef）。</summary>
         public int WeeklyTheme = -1;
+        /// <summary>v1.3.0 永久镇寨宝物等级（itemId -> 1..10；缺省按布尔开关折算 1 级，100% 向后兼容）。</summary>
+        public Dictionary<int, int> RelicLevels;
+        /// <summary>v1.3.0 好汉升星等级（HeroId -> 1..5；缺省 1★）。</summary>
+        public Dictionary<HeroId, int> HeroStars;
+
+        public int RelicLv(int itemId, bool ownedFlag)
+        {
+            if (!ownedFlag) return 0;
+            if (RelicLevels != null && RelicLevels.TryGetValue(itemId, out int lv) && lv > 0)
+                return MetaGrowth.ClampRelicLv(lv);
+            return 1;
+        }
+
+        public int HeroStar(HeroId id)
+        {
+            if (HeroStars != null && HeroStars.TryGetValue(id, out int st) && st > 1)
+                return MetaGrowth.ClampStar(st);
+            return 1;
+        }
     }
 
     public sealed class Side
@@ -181,13 +200,13 @@ namespace Rescue.Sim
             foreach (var kv in weights) _charWeights.Add(kv);
             _charWeights.Sort((a, b) => a.Key.CompareTo(b.Key));
 
-            if (Items.Gang) Buns += 30;
+            if (Items.Gang) Buns += MetaGrowth.GangBuns(Items.RelicLv(0, Items.Gang));
             if (Items.RevengeBuff) { Buns += 30; Items.Pen += 1; }
             if (Items.SevenDayBlessing) Buns += 15;
             if (index == 0 && Items.WeeklyTheme == 0) Buns += 8;
             if (m.Chapter.Rule == BattleRule.ScorchingSun) Buns += 25;
-            if (Items.Xuming) AddMaxHp(Tuning.XumingHearts);
-            ShovelStock = Items.Shovels;
+            if (Items.Xuming) AddMaxHp(MetaGrowth.XumingHearts(Items.RelicLv(7, Items.Xuming)));
+            ShovelStock = Items.Shovels > 0 ? Math.Max(Items.Shovels, MetaGrowth.ShovelCount(Items.RelicLv(8, true))) : 0;
             FillShovels();
             _stovePending = Items.Stove;
             PlaceStove();
@@ -237,7 +256,7 @@ namespace Rescue.Sim
             if (!FindStove(out int c, out int r)) return;
             var p = Board.Pieces[c, r];
             int lv = Math.Max(1, Math.Min(Tuning.StoveMaxLevel, p.Level));
-            int cap = StoveCapAt(lv);
+            int cap = (int)Math.Round(StoveCapAt(lv) * MetaGrowth.StoveCapMul(Items.RelicLv(12, Items.Stove)));
             if (StoveMade >= cap || Disabled(p, c, r)) return;
             _stoveT += dt;
             float gap = Tuning.StoveGap[lv - 1];
@@ -510,7 +529,7 @@ namespace Rescue.Sim
         {
             bool gold = _sinceGold >= Tuning.GoldPity;
             if (!gold && Board.AnyDiggable() && _rng.Chance(Tuning.ShovelChance * (EmptyCells() == 0 ? 2f : 1f))) return Piece.Shovel();
-            float goldOdds = (Items.Wine ? Tuning.WineCharChance : Tuning.HeroCharChance) + (HasDecree(DecreeId.GoldLuck) ? 0.10f : 0f);
+            float goldOdds = (Items.Wine ? MetaGrowth.WineCharChance(Items.RelicLv(13, Items.Wine)) : Tuning.HeroCharChance) + (HasDecree(DecreeId.GoldLuck) ? 0.10f : 0f);
             if (gold || _rng.Chance(goldOdds))
             {
                 _sinceGold = 0;
@@ -987,11 +1006,12 @@ namespace Rescue.Sim
             };
         }
 
-        /// <summary>普攻 / 大招共用的伤害：等级、水上、兵器、羁绊、列传本命强化、战场规则。</summary>
+        /// <summary>普攻 / 大招共用的伤害：等级、水上、兵器、羁绊、列传本命强化、好汉星阶、战场规则。</summary>
         float HeroDamage(HeroInstance h, in WeaponAffix aff)
         {
             var def = h.Def;
-            float dmg = def.DamageAt(h.Level) * WeaponMul(def) * aff.Dmg * BioDamageMul(def.Id);
+            int star = Items != null ? Items.HeroStar(def.Id) : 1;
+            float dmg = def.DamageAt(h.Level) * WeaponMul(def) * aff.Dmg * BioDamageMul(def.Id) * MetaGrowth.StarDamageMul(star);
             if (h.OnWater) dmg *= def.WaterBonus * aff.Water;
             else if (def.WaterBonus > 1f && HasBondTrait(def.Id, BondTrait.WaveWater))
                 dmg *= 1f + (def.WaterBonus - 1f) * 0.4f;
@@ -1443,6 +1463,17 @@ namespace Rescue.Sim
                     }
                     bool firstTime = FormedEver.Add(d.Id);
                     if (firstTime && Index == 0 && Items.WeeklyTheme == 2) Buns += 4;
+                    int star = Items != null ? Items.HeroStar(d.Id) : 1;
+                    if (firstTime && MetaGrowth.HasFastFirstUlt(star))
+                    {
+                        h.UltCd = Math.Min(h.UltCd, UltMax(h) * 0.70f);
+                    }
+                    if (firstTime && MetaGrowth.HasMasterSummonBurst(star))
+                    {
+                        Buns += MetaGrowth.MasterSummonBuns;
+                        EnemySlowT = Math.Max(EnemySlowT, MetaGrowth.MasterSummonSlowSec);
+                        Emit(new SimEvent { Type = Ev.Buns, Val = MetaGrowth.MasterSummonBuns, P = h.Pos, A = h.Id, Flag = 1 });
+                    }
                     Emit(new SimEvent { Type = Ev.HeroFormed, A = h.Id, B = (int)d.Id, P = h.Pos, Flag = firstTime ? 0 : 1, Text = d.Name });
                     if (d.Name.Length >= 3 && _pressureHeroes.Add(d.Id))
                         TrySendPressure(EnemyKind.Jia, h.Pos, d.Name + "出阵施压");
@@ -1619,7 +1650,7 @@ namespace Rescue.Sim
         {
             float ruleMul = M.Chapter.Rule == BattleRule.ScorchingSun ? 1.15f : M.Chapter.Rule == BattleRule.FloodedMarsh ? 0.85f : 1f;
             if (M.HasRivalDecree(RivalDecreeId.SwiftMarch)) ruleMul *= 1.12f;
-            float globalMul = (EnemySlowT > 0 ? 0.5f : 1f) * (Items.Marsh ? 0.75f : 1f) * ruleMul;
+            float globalMul = (EnemySlowT > 0 ? 0.5f : 1f) * (Items.Marsh ? MetaGrowth.MarshSpeedMul(Items.RelicLv(2, Items.Marsh)) : 1f) * ruleMul;
             foreach (var e in Enemies)
             {
                 if (e.Dead) continue;
@@ -1942,6 +1973,8 @@ namespace Rescue.Sim
                     if (p.Kind == UnitKind.Gong && HasDecree(DecreeId.BowVolley)) unitCd *= 0.82f;
                     _unitCd[p.Id] = unitCd;
                     float dmg = def.DamageAt(p.Level) * (M.Chapter.Rule == BattleRule.IronCavalry && p.Kind == UnitKind.Qiang ? 1.35f : 1f);
+                    if (Items.Far && (p.Kind == UnitKind.Gong || p.Kind == UnitKind.Qiang))
+                        dmg *= MetaGrowth.FarRangedDmgMul(Items.RelicLv(10, Items.Far));
                     bool unitCrit = false;
                     if (p.Kind == UnitKind.Dao && HasDecree(DecreeId.DaoCrit))
                     {
@@ -1990,9 +2023,9 @@ namespace Rescue.Sim
             get { var h = LeadHero; return h != null && h.UltCd <= 0; }
         }
 
-        /// <summary>这名好汉大招转满一圈要多久。兵器、奇门羁绊、列传圆满与梁山军令会把这一圈缩短。</summary>
+        /// <summary>这名好汉大招转满一圈要多久。兵器、奇门羁绊、列传圆满、好汉星阶与梁山军令会把这一圈缩短。</summary>
         public float UltMax(HeroInstance h) =>
-            h.Def.UltCooldown * AffixOf(h.Def).UltCd * (HasBondTrait(h.Def.Id, BondTrait.MysticUlt) ? 0.8f : 1f) * BioUltCdMul(h.Def.Id) * (HasDecree(DecreeId.HeroHaste) ? 0.8f : 1f);
+            h.Def.UltCooldown * AffixOf(h.Def).UltCd * (HasBondTrait(h.Def.Id, BondTrait.MysticUlt) ? 0.8f : 1f) * BioUltCdMul(h.Def.Id) * MetaGrowth.StarUltCdMul(Items != null ? Items.HeroStar(h.Def.Id) : 1) * (HasDecree(DecreeId.HeroHaste) ? 0.8f : 1f);
 
         /// <summary>玩家点技能钮放带头好汉的大招。没有目标时不进冷却。</summary>
         public bool CastLeadUlt()
@@ -2333,9 +2366,11 @@ namespace Rescue.Sim
             foreach (var e in Enemies)
             {
                 if (e.Dead || V2.Dist(e.Pos, goal) > 1.8f) continue;
-                _steleCd = 9f;
+                int steleLv = Items.RelicLv(3, Items.Stele);
+                _steleCd = MetaGrowth.SteleCooldown(steleLv);
                 var at = e.Pos;
-                foreach (var o in InRange(at, 1.1f)) Hit(o, Tuning.WaveHp(M.Wave) * 12f, null);
+                float steleMul = MetaGrowth.SteleDamageMul(steleLv);
+                foreach (var o in InRange(at, 1.1f)) Hit(o, Tuning.WaveHp(M.Wave) * 12f * steleMul, null);
                 Emit(new SimEvent { Type = Ev.ItemUsed, Text = "石碣天降", P = at, Flag = 1 });
                 return;
             }
@@ -2408,7 +2443,7 @@ namespace Rescue.Sim
         void Hit(Enemy e, float dmg, HeroDef src, bool crit = false)
         {
             if (e.Dead || e.InBrush) return;
-            if (Items.Flag) dmg *= 1.22f;
+            if (Items.Flag) dmg *= MetaGrowth.FlagDamageMul(Items.RelicLv(1, Items.Flag));
             int flag = crit ? 1 : 0;
             if (e.Boss != null)
             {

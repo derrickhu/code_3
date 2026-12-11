@@ -857,15 +857,27 @@ namespace Rescue
                 var t = face.transform;
                 if (have)
                 {
-                    JoinPanel.Portrait(t, d.Id, new Vector2(0, 30), new Vector2(200, 180));
+                    JoinPanel.Portrait(t, d.Id, new Vector2(0, 38), new Vector2(198, 166));
                     bool owed = Save.CodexClaimable((int)d.Id);
+                    int star = Save.HeroStar(d.Id);
+                    bool canUp = Save.CanUpgradeHeroStar(d.Id);
                     if (!owed && Save.HeroBioFull(d.Id))
                     {
                         var seal = Ui.Box(t, new Vector2(42, 42), new Vector2(-78, 102), Pal.Hex("B83227"), Art.Circle, "bioFullMark");
                         seal.type = Image.Type.Simple;
                         Ui.Label(seal.transform, "传", 24, Pal.GoldBright, Vector2.zero, new Vector2(42, 42), TextAnchor.MiddleCenter, Fonts.Brush);
                     }
-                    var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 36 : 46, Pal.Ink, new Vector2(0, owed ? -90 : -108), new Vector2(196, 50), TextAnchor.MiddleCenter, Fonts.Brush);
+                    if (!owed && canUp)
+                    {
+                        var upDot = Ui.Box(t, new Vector2(28, 28), new Vector2(90, 158), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                        upDot.type = Image.Type.Simple;
+                    }
+                    string starStr = canUp
+                        ? $"<color=#2A6F2B><b>★{star} 可升星</b></color>"
+                        : $"<color=#C98212>{new string('★', star)}</color><color=#A3937D>{new string('☆', MetaGrowth.MaxHeroStar - star)}</color>";
+                    var starLbl = Ui.Label(t, starStr, 20, Pal.Ink, new Vector2(0, owed ? -62 : -68), new Vector2(196, 26), TextAnchor.MiddleCenter);
+                    starLbl.supportRichText = true;
+                    var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 34 : 44, Pal.Ink, new Vector2(0, owed ? -96 : -106), new Vector2(196, 46), TextAnchor.MiddleCenter, Fonts.Brush);
                     Ui.Stroke(nm, Pal.Hex("FFF6E2"), 1.5f);
                     if (owed) CodexClaimChip(t, d, refill);
                     else
@@ -882,12 +894,26 @@ namespace Rescue
                 }
                 else
                 {
-                    Ui.Label(t, d.Hidden ? "隐" : "？", 110, Pal.Ink.A(0.25f), new Vector2(0, -8), new Vector2(200, 150), TextAnchor.MiddleCenter, Fonts.Brush);
+                    Ui.Label(t, d.Hidden ? "隐" : "？", 104, Pal.Ink.A(0.25f), new Vector2(0, 8), new Vector2(200, 140), TextAnchor.MiddleCenter, Fonts.Brush);
                     int jc = ChapterDef.JoinChapter(d.Id);
-                    Ui.Label(t, d.Hidden ? "隐藏好汉" : $"第{BattleView.ToCn(jc + 1)}回入伙", 24, Pal.Paper, new Vector2(0, -124), new Vector2(200, 36)).fontStyle = FontStyle.Bold;
+                    int sh = Save.HeroShards(d.Id);
+                    bool canRecruit = Save.CanEarlyRecruit(d.Id);
+                    Ui.Label(t, d.Hidden ? "隐藏好汉" : $"第{BattleView.ToCn(jc + 1)}回入伙", 22, Pal.Paper, new Vector2(0, sh > 0 ? -110 : -124), new Vector2(200, 32)).fontStyle = FontStyle.Bold;
+                    if (canRecruit)
+                    {
+                        var recPill = Ui.Box(t, new Vector2(174, 34), new Vector2(0, -148), Pal.Hex("2E7D32"), null, "recruitPill");
+                        recPill.pixelsPerUnitMultiplier = 1.5f;
+                        Ui.Label(recPill.transform, "残卷满 · 拜山", 20, Pal.Paper, Vector2.zero, new Vector2(168, 30)).fontStyle = FontStyle.Bold;
+                        var recDot = Ui.Box(t, new Vector2(28, 28), new Vector2(90, 158), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                        recDot.type = Image.Type.Simple;
+                    }
+                    else if (sh > 0 && !d.Hidden)
+                    {
+                        Ui.Label(t, $"残卷 {sh}/{MetaGrowth.EarlyRecruitShards}", 20, Pal.Hex("FFE7A8"), new Vector2(0, -148), new Vector2(196, 28)).fontStyle = FontStyle.Bold;
+                    }
                 }
                 Ui.Tag(t, d.Rank > 0 ? d.Star : "隐藏", have ? tone : Pal.Hex("7A7062"), new Vector2(0, 142), 128, 22);
-                Ui.Tap(face, () => HeroDetail(layer, d, have));
+                Ui.Tap(face, () => HeroDetail(layer, d, have, refill));
             }
         }
 
@@ -941,50 +967,143 @@ namespace Rescue
             }
         }
 
-        void HeroDetail(RectTransform layer, HeroDef d, bool have)
+        void HeroDetail(RectTransform layer, HeroDef d, bool have, Action onChanged = null)
         {
-            var shade = Ui.Fill(layer, new Color(0, 0, 0, 0.6f), true, "heroDetail");
+            var shade = Ui.Fill(layer, new Color(0, 0, 0, 0.65f), true, "heroDetail");
             Ui.Tap(Ui.FillImage(shade), () => Destroy(shade.gameObject));
             int bioGrp = ChapterDef.BioGroupOf(d.Id);
             if (have)
             {
                 var fit = Ui.Fit(shade, 1840);
-                var sheet = JoinPanel.HeroSheet(fit, d, true, new Vector2(0, bioGrp >= 0 ? 48 : -10));
-                sheet.localScale = Vector3.one * (bioGrp >= 0 ? 0.94f : 0.98f);
+                var sheet = JoinPanel.HeroSheet(fit, d, true, new Vector2(0, 186));
+                sheet.localScale = Vector3.one * 0.84f;
                 var block = Ui.Box(sheet, new Vector2(880, 1220), Vector2.zero, Color.clear, null, "block");
                 block.raycastTarget = true;
                 block.transform.SetAsFirstSibling();
                 Ui.CloseX(sheet, new Vector2(-430, 600), () => Destroy(shade.gameObject), 100);
+
+                // v1.3.0 好汉 1★→5★ 升星面板（位于 HeroSheet 正下方，零重叠）
+                int star = Save.HeroStar(d.Id);
+                int shards = Save.HeroShards(d.Id);
+                int needShards = MetaGrowth.StarShardCost(star);
+                int needCoins = MetaGrowth.StarCoinCost(star);
+                bool isMax = star >= MetaGrowth.MaxHeroStar;
+
+                var starCard = Ui.Framed(fit, new Vector2(840, 230), new Vector2(0, -468), Pal.Hex("F6EEDA"), Pal.Hex("C8962E"), 6f, "starUpgradeBox");
+                starCard.raycastTarget = true;
+                var st = starCard.transform;
+
+                int dmgPct = Mathf.RoundToInt((MetaGrowth.StarDamageMul(star) - 1f) * 100f);
+                var starHead = Ui.Label(st, $"{MetaGrowth.StarGlyphs(star)}  {star}★（伤害 +{dmgPct}%）", 28, Pal.Ink, new Vector2(-150, 76), new Vector2(490, 42), TextAnchor.MiddleLeft);
+                starHead.fontStyle = FontStyle.Bold;
+                starHead.resizeTextForBestFit = true;
+                starHead.resizeTextMinSize = 20;
+                starHead.resizeTextMaxSize = 28;
+
+                var shardPill = Ui.Box(st, new Vector2(260, 40), new Vector2(266, 76), Pal.Hex("3B2A1E"), null, "shardCountPill");
+                shardPill.pixelsPerUnitMultiplier = 1.4f;
+                Ui.Label(shardPill.transform, isMax ? "已达 5★ 宗师" : $"残卷 {shards}/{needShards}", 23, Pal.GoldBright, Vector2.zero, new Vector2(248, 36)).fontStyle = FontStyle.Bold;
+
+                string perkLine = isMax
+                    ? MetaGrowth.StarPerkText(MetaGrowth.MaxHeroStar)
+                    : "下阶：" + MetaGrowth.StarPerkText(star + 1);
+                var perkLbl = Ui.Label(st, perkLine, 23, Pal.RedDeep, new Vector2(0, 18), new Vector2(780, 44), TextAnchor.MiddleLeft);
+                perkLbl.fontStyle = FontStyle.Bold;
+                perkLbl.resizeTextForBestFit = true;
+                perkLbl.resizeTextMinSize = 18;
+                perkLbl.resizeTextMaxSize = 23;
+
+                if (isMax)
+                {
+                    var maxed = Ui.Framed(st, new Vector2(460, 74), new Vector2(0, -56), Pal.Hex("5A4632"), Pal.Hex("D9A344"), 4f, "starMaxed");
+                    Ui.Label(maxed.transform, "梁山宗师 · 满阶圆满", 30, Pal.GoldBright, Vector2.zero, new Vector2(440, 66)).fontStyle = FontStyle.Bold;
+                }
+                else if (shards >= needShards)
+                {
+                    bool afford = Save.D.coins >= needCoins;
+                    Ui.CartoonBtn(st, $"升至 {star + 1}星 · {needCoins}", new Vector2(480, 82), new Vector2(0, -58),
+                        afford ? Ui.BtnYellow : Ui.BtnDark, () =>
+                        {
+                            if (!Save.UpgradeHeroStar(d.Id, out var err)) { Nope(err); return; }
+                            Sfx.Play(Snd.Rain);
+                            Toast($"{d.Name}升至 {Save.HeroStar(d.Id)}★！{MetaGrowth.StarPerkText(Save.HeroStar(d.Id))}");
+                            Destroy(shade.gameObject);
+                            Refresh();
+                            onChanged?.Invoke();
+                            HeroDetail(layer, d, true, onChanged);
+                        }, 36, "coin", afford ? Edge : Pal.Paper);
+                }
+                else
+                {
+                    Ui.Label(st, $"还差 {needShards - shards} 片残卷 · 酒馆十连定向获取", 24, Pal.InkSoft, new Vector2(-174, -58), new Vector2(440, 44), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+                    Ui.CartoonBtn(st, "去酒馆抽卷", new Vector2(310, 78), new Vector2(236, -58), Ui.BtnOrange, () =>
+                    {
+                        Destroy(shade.gameObject);
+                        Destroy(layer.gameObject);
+                        ArtPack.Keep(Art.BattlePacks());
+                        ShowShopTab(2);
+                    }, 34);
+                }
+
                 if (bioGrp >= 0)
                 {
                     int tiers = Save.HeroBioTiers(d.Id);
                     string bioBtn = tiers >= 3 ? $"重温{d.Name}列传（已钤{d.Star}金印）" : $"赏玩{d.Name}列传（{tiers}/3折·免体力）";
                     int targetGrp = bioGrp;
-                    Ui.CartoonBtn(fit, bioBtn, new Vector2(560, 108), new Vector2(0, -648), tiers >= 3 ? Ui.BtnBlue : Ui.BtnRed, () =>
+                    Ui.CartoonBtn(fit, bioBtn, new Vector2(560, 96), new Vector2(0, -666), tiers >= 3 ? Ui.BtnBlue : Ui.BtnRed, () =>
                     {
                         Destroy(shade.gameObject);
                         Destroy(layer.gameObject);
                         ArtPack.Keep(Art.BattlePacks());
                         ShowChronicles(0, targetGrp);
-                    }, 36);
+                    }, 34);
                 }
                 Tween.Pop(sheet, 0.22f);
                 return;
             }
-            var card = Ui.Framed(shade, new Vector2(800, 780), new Vector2(0, 20), Pal.Hex("F6EEDA"), Edge, 8f, "framedDetail");
+            var card = Ui.Framed(shade, new Vector2(820, 860), new Vector2(0, 10), Pal.Hex("F6EEDA"), Edge, 8f, "framedDetail");
             card.raycastTarget = true;
             var t = card.transform;
-            Ui.CloseX(shade, new Vector2(-390, 400), () => Destroy(shade.gameObject), 100);
-            if (d.Rank > 0) Ui.Tag(t, d.Star, d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E"), new Vector2(0, 310), 180, 32);
-            Ui.Label(t, d.Nick, 46, Pal.RedDeep, new Vector2(0, 230), new Vector2(700, 60), TextAnchor.MiddleCenter, Fonts.Brush);
-            Ui.Label(t, d.Hidden ? "隐" : "？", 200, Pal.Ink.A(0.25f), new Vector2(0, 80), new Vector2(400, 240), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.CloseX(shade, new Vector2(-400, 430), () => Destroy(shade.gameObject), 100);
+            if (d.Rank > 0) Ui.Tag(t, d.Star, d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E"), new Vector2(0, 350), 180, 32);
+            Ui.Label(t, d.Nick, 46, Pal.RedDeep, new Vector2(0, 270), new Vector2(700, 60), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.Label(t, d.Hidden ? "隐" : "？", 190, Pal.Ink.A(0.25f), new Vector2(0, 120), new Vector2(400, 220), TextAnchor.MiddleCenter, Fonts.Brush);
             int jc = ChapterDef.JoinChapter(d.Id);
             string body = d.Hidden ? "据说在某一回凑出他的名字……\n他卖的炊饼特别香。"
                 : $"第{BattleView.ToCn(jc + 1)}回「{ChapterDef.All[jc].Name}」\n赢下这一回，{d.Nick}便来入伙";
-            Ui.Label(t, body, 40, Pal.Ink, new Vector2(0, -135), new Vector2(700, 200));
+            Ui.Label(t, body, 38, Pal.Ink, new Vector2(0, -78), new Vector2(720, 150));
             if (bioGrp >= 0)
-                Ui.Label(t, $"入伙后开演「{d.Name}列传」折子戏（免体力 · 集三折钤{d.Star}金印）", 26, Pal.RedDeep, new Vector2(0, -258), new Vector2(720, 40)).fontStyle = FontStyle.Bold;
-            if (!d.Hidden && jc <= Save.D.unlocked) Ui.Label(t, "这一回已经解锁，去打吧！", 30, Pal.Willow, new Vector2(0, -315), new Vector2(700, 44));
+                Ui.Label(t, $"入伙后开演「{d.Name}列传」折子戏（免体力 · 集三折钤{d.Star}金印）", 25, Pal.RedDeep, new Vector2(0, -182), new Vector2(740, 40)).fontStyle = FontStyle.Bold;
+            if (!d.Hidden && jc <= Save.D.unlocked) Ui.Label(t, "这一回已经解锁，去打吧！", 28, Pal.Willow, new Vector2(0, -230), new Vector2(700, 40));
+
+            if (!d.Hidden && d.Rank > 0)
+            {
+                int sh = Save.HeroShards(d.Id);
+                if (Save.CanEarlyRecruit(d.Id))
+                {
+                    Ui.CartoonBtn(t, $"提前拜山入伙（耗 {MetaGrowth.EarlyRecruitShards} 残卷）", new Vector2(560, 96), new Vector2(0, -330), Ui.BtnRed, () =>
+                    {
+                        if (!Save.EarlyRecruitHero(d.Id, out var err)) { Nope(err); return; }
+                        Sfx.Play(Snd.Join);
+                        Toast($"{d.Nick}·{d.Name} 提前拜山入伙！");
+                        Destroy(shade.gameObject);
+                        Refresh();
+                        onChanged?.Invoke();
+                        HeroDetail(layer, d, true, onChanged);
+                    }, 36);
+                }
+                else
+                {
+                    Ui.Label(t, $"残卷 {sh}/{MetaGrowth.EarlyRecruitShards}（集满 20 片可跳过主线提前拜山）", 24, Pal.InkSoft, new Vector2(0, -284), new Vector2(740, 38)).fontStyle = FontStyle.Bold;
+                    Ui.CartoonBtn(t, "去忠义酒馆抽残卷", new Vector2(420, 82), new Vector2(0, -356), Ui.BtnOrange, () =>
+                    {
+                        Destroy(shade.gameObject);
+                        Destroy(layer.gameObject);
+                        ArtPack.Keep(Art.BattlePacks());
+                        ShowShopTab(2);
+                    }, 34);
+                }
+            }
             Tween.Pop(card.transform.parent, 0.22f);
         }
     }

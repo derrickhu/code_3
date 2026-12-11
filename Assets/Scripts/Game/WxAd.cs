@@ -40,6 +40,7 @@ namespace Rescue
                 case "battle_pass":
                 case "forge_reroll": return FreeItem;
                 case "lottery":
+                case "tavern_ten":
                 case "decree_reroll":
                 case "decree_both": return Lottery;
                 case "shovel":

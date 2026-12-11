@@ -6,35 +6,44 @@ using UnityEngine.UI;
 
 namespace Rescue
 {
-    /// <summary>神秘商人（孙二娘）：商店页三件货（最贵的一件看广告白拿），抽奖页九宫格转圈。</summary>
+    /// <summary>
+    /// 神秘商人（孙二娘）v1.3.0 三页签聚合中心（零新增首页图标）：
+    /// - Tab 0「商店」：每日三件货（最贵看广告白拿）+ 底部军资背包（宝物永久拥有不清空，显示 Lv.X）；
+    /// - Tab 1「镇寨宝物」：9 件永久被动宝物 Lv.1→Lv.10 铜钱养成 + 上阵切换；
+    /// - Tab 2「忠义酒馆」：纯 IAA 十连聚义抽好汉残卷（每日免费首抽 + 开局十连券 + 每日 3 次看视频免费高爆十连 + 10 抽硬保底）。
+    /// </summary>
     public sealed partial class HomeScreen
     {
-        static readonly string[] MerchantLines = { "诚信为本", "好货不等人", "客官里边请", "今日货今日用", "包子刚出笼", "童叟无欺" };
+        static readonly string[] MerchantLines = { "诚信为本", "好货不等人", "客官里边请", "宝物永久留存", "忠义酒馆开坛", "童叟无欺" };
         const int ActiveSlots = 4;
         const int BagCols = 7;
 
         static readonly Color ShopWood = Pal.Hex("8C6B4E");
         static readonly Color ShopFace = Pal.Hex("C9B48C");
-        static readonly Color LottoWood = Pal.Hex("8C6B4E");
-        static readonly Color LottoFace = Pal.Hex("D8C49C");
+        static readonly Color RelicFace = Pal.Hex("D2BE98");
+        static readonly Color TavernFace = Pal.Hex("D8C49C");
 
-        bool _lottoTab;
+        int _shopTab;
         Action _spinNow;
 
-        /// <summary>验收截图用：跳过广告直接转一把。</summary>
+        /// <summary>验收截图用：在忠义酒馆页直接演练一次十连开牌。</summary>
         public void DebugSpin() => _spinNow?.Invoke();
+
         Text _say;
         RectTransform _bubble;
 
         /// <summary>结算后自动弹出，也能从主界面点孙二娘进来。</summary>
-        public void ShowShop() => ShowShop(false);
+        public void ShowShop() => ShowShopTab(0);
 
-        public void ShowShop(bool lotto)
+        /// <summary>兼容旧调用：lotto=true 时直接打开「忠义酒馆」十连聚义页。</summary>
+        public void ShowShop(bool lotto) => ShowShopTab(lotto ? 2 : 0);
+
+        public void ShowShopTab(int tab)
         {
             Save.RefreshShopDay();
-            _lottoTab = lotto;
+            _shopTab = Mathf.Clamp(tab, 0, 2);
             if (_shop) Destroy(_shop.gameObject);
-            _shop = Ui.Fill(_root, Pal.Hex("120D0A").A(0.82f), true, "shop");
+            _shop = Ui.Fill(_root, Pal.Hex("120D0A").A(0.84f), true, "shop");
             var tl = Ui.Rect(_shop, "hud");
             Ui.Anchor(tl, 0f, 1f);
             BuildHud(tl, out _shopCoins, out _shopStamina, true);
@@ -44,33 +53,61 @@ namespace Rescue
             body.anchoredPosition = new Vector2(0, -40);
             var bust = Ui.Icon(body, "merchant_bust", 230, new Vector2(30, 700));
             Bob(bust.transform, 0f);
-            var bubble = Ui.Framed(body, new Vector2(230, 84), new Vector2(290, 760), Pal.Paper, Edge, 3f, "bubble");
+            var bubble = Ui.Framed(body, new Vector2(246, 84), new Vector2(298, 760), Pal.Paper, Edge, 3f, "bubble");
             _bubble = (RectTransform)bubble.transform.parent;
-            _say = Ui.Label(bubble.transform, MerchantLines[UnityEngine.Random.Range(0, MerchantLines.Length)], 32, Pal.Ink, Vector2.zero, new Vector2(220, 80));
+            _say = Ui.Label(bubble.transform, MerchantLines[UnityEngine.Random.Range(0, MerchantLines.Length)], 30, Pal.Ink, Vector2.zero, new Vector2(236, 78));
+            _say.resizeTextForBestFit = true;
+            _say.resizeTextMinSize = 22;
+            _say.resizeTextMaxSize = 30;
 
             var panelHolder = Ui.Rect(body, "panelHolder");
             var content = Ui.Rect(body, "content");
             Ui.Title(body, "神秘商人", new Vector2(0, 590));
-            Ui.CloseX(body, new Vector2(-445, 600), () => { if (_shop) Destroy(_shop.gameObject); _shop = null; _shopCoins = _shopStamina = null; });
+            Ui.CloseX(body, new Vector2(-445, 600), CloseShop);
+
+            Text tip = Ui.Label(_shop, "", 28, Pal.Paper, new Vector2(0, -640), new Vector2(980, 56));
+            tip.fontStyle = FontStyle.Bold;
+            tip.resizeTextForBestFit = true;
+            tip.resizeTextMinSize = 20;
+            tip.resizeTextMaxSize = 28;
 
             RectTransform panel = null;
             void Rebuild(string line)
             {
                 if (panel) Destroy(panel.gameObject);
-                panel = Ui.WoodPanel(panelHolder, new Vector2(940, 1110), new Vector2(0, 45), _lottoTab ? LottoWood : ShopWood, _lottoTab ? LottoFace : ShopFace);
+                Color faceCol = _shopTab == 0 ? ShopFace : _shopTab == 1 ? RelicFace : TavernFace;
+                panel = Ui.WoodPanel(panelHolder, new Vector2(940, 1110), new Vector2(0, 45), ShopWood, faceCol);
                 for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
                 if (line != null) Say(line);
                 BuildTabs(content, Rebuild);
-                if (_lottoTab) BuildLotto(content, Rebuild);
-                else BuildOffers(content, Rebuild);
-                BuildBag(content, Rebuild);
+                if (_shopTab == 0)
+                {
+                    BuildOffers(content, Rebuild);
+                    BuildBag(content, Rebuild);
+                    tip.text = "打完一局换新货 · 镇寨宝物永久拥有、跨零点永不清空";
+                }
+                else if (_shopTab == 1)
+                {
+                    BuildRelics(content, Rebuild);
+                    tip.text = "镇寨宝物永久生效 · 铜钱升级 Lv.1→10，一场最多上阵 4 件";
+                }
+                else
+                {
+                    BuildTavern(content, Rebuild);
+                    tip.text = "10 抽硬保底必出红金天罡绝品（8–10 残卷） · 优先定向已入伙好汉";
+                }
                 Refresh();
             }
             Rebuild(null);
-
-            var tip = Ui.Label(_shop, "打完一局换新货 · 跨零点保留「留」字底牌与一件主动，余货折铜钱", 32, Pal.Paper, new Vector2(0, -640), new Vector2(960, 60));
-            tip.fontStyle = FontStyle.Bold;
             Tween.Pop(body, 0.3f);
+        }
+
+        void CloseShop()
+        {
+            if (_shop) Destroy(_shop.gameObject);
+            _shop = null;
+            _shopCoins = _shopStamina = null;
+            Refresh();
         }
 
         void Say(string line)
@@ -82,21 +119,23 @@ namespace Rescue
 
         void BuildTabs(RectTransform content, Action<string> rebuild)
         {
-            void Tab(string text, float x, bool on, bool lotto)
+            void Tab(string text, float x, int idx, string greet, bool redDot)
             {
-                var face = Ui.Framed(content, new Vector2(170, 72), new Vector2(x, 500), on ? Ui.BtnYellow : Pal.Hex("A8865F"), Edge, 4f, "framedTab");
-                Ui.Stroke(Ui.Label(face.transform, text, 40, on ? Edge : Pal.Paper, new Vector2(0, 2), new Vector2(170, 72), TextAnchor.MiddleCenter, Fonts.Brush),
+                bool on = _shopTab == idx;
+                var face = Ui.Framed(content, new Vector2(246, 72), new Vector2(x, 500), on ? Ui.BtnYellow : Pal.Hex("A8865F"), Edge, 4f, "framedTab");
+                Ui.Stroke(Ui.Label(face.transform, text, text.Length >= 4 ? 36 : 40, on ? Edge : Pal.Paper, new Vector2(0, 2), new Vector2(236, 70), TextAnchor.MiddleCenter, Fonts.Brush),
                     on ? Pal.Hex("FFF2B8") : Pal.Hex("5E4532"), 1.5f);
+                if (redDot && !on)
+                {
+                    var dot = Ui.Box(content, new Vector2(28, 28), new Vector2(x + 114, 530), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                    dot.type = Image.Type.Simple;
+                }
                 if (on) return;
-                Ui.Tap(face, () => { _lottoTab = lotto; rebuild(lotto ? "手气旺不旺，转一把就知道" : "客官里边请"); });
+                Ui.Tap(face, () => { _shopTab = idx; rebuild(greet); });
             }
-            Tab("商店", -100, !_lottoTab, false);
-            Tab("抽奖", 100, _lottoTab, true);
-            if (Save.LottoLeft > 0 && !_lottoTab)
-            {
-                var dot = Ui.Box(content, new Vector2(30, 30), new Vector2(178, 528), Pal.Hex("E8392B"), Art.Circle, "redDot");
-                dot.type = Image.Type.Simple;
-            }
+            Tab("商店", -270, 0, "客官里边请，宝物买下永不清空", false);
+            Tab("镇寨宝物", 0, 1, "宝物越养越强，永久压寨！", Save.AnyRelicUpgradeable);
+            Tab("忠义酒馆", 270, 2, "开坛聚义，十连必出天罡绝品！", Save.TavernFreeLeft > 0 || Save.D.tavernTickets > 0);
         }
 
         /// <summary>今天三件货里最贵的那件，可以看广告白拿。</summary>
@@ -121,9 +160,12 @@ namespace Rescue
                 Ui.Box(t, new Vector2(138, 138), new Vector2(-322, 0), it.DiscColor, Art.Circle, "disc").type = Image.Type.Simple;
                 Ui.Icon(t, it.Icon, 104, new Vector2(-322, 0));
                 Ui.Stroke(Ui.Label(t, it.Rarity, 38, it.RarityColor, new Vector2(-350, 62), new Vector2(120, 50), TextAnchor.MiddleCenter, Fonts.Brush), Edge, 2.5f);
-                var name = Ui.Label(t, it.Name, 40, Pal.Ink, new Vector2(-60, 44), new Vector2(300, 56), TextAnchor.MiddleLeft);
+                var name = Ui.Label(t, it.Name + (it.Active ? "" : "（永久）"), 36, Pal.Ink, new Vector2(-56, 44), new Vector2(340, 54), TextAnchor.MiddleLeft);
                 name.fontStyle = FontStyle.Bold;
-                Ui.Label(t, (it.Active ? "主动:" : "被动:") + it.Desc, 28, Pal.Hex("4A3A2C"), new Vector2(-50, -24), new Vector2(320, 90), TextAnchor.UpperLeft)
+                name.resizeTextForBestFit = true;
+                name.resizeTextMinSize = 24;
+                name.resizeTextMaxSize = 36;
+                Ui.Label(t, (it.Active ? "主动:" : "镇寨宝物:") + it.Desc, 26, Pal.Hex("4A3A2C"), new Vector2(-50, -24), new Vector2(340, 90), TextAnchor.UpperLeft)
                     .lineSpacing = 1.05f;
 
                 bool sold = Save.D.shopSold.Contains(it.Id) || Save.D.shopFree.Contains(it.Id);
@@ -182,19 +224,19 @@ namespace Rescue
 
         static bool CanTake(ShopItem it)
         {
-            if (!it.Active && it.Owned()) { Nope("这件已经有了"); return false; }
+            if (!it.Active && it.Owned()) { Nope("这件永久宝物已经拥有了，去「镇寨宝物」升级吧"); return false; }
             if (it.Active && it.Count() == 0 && ActiveKinds() >= ActiveSlots) { Nope("背包里的主动道具最多四种"); return false; }
-            if (!it.Active && it.Count() == 0 && Save.PassiveKinds >= Save.MaxPassiveBag) { Nope("背包里的被动道具最多七种"); return false; }
+            if (!it.Active && it.Count() == 0 && Save.PassiveKinds >= Save.MaxPassiveBag) { Nope("背包里的镇寨宝物已满"); return false; }
             return true;
         }
 
         static string ItemKey(ShopItem it) => it.Icon + ":" + it.Id;
 
-        /// <summary>被动上场已满四个时，买之前先说清楚：买下只进背包，要带上得换下一个。</summary>
+        /// <summary>被动上场已满四个时，买之前先说清楚：买下永久收藏进背包，要带上得换下一个。</summary>
         void WarnPassiveFull(ShopItem it, Action go)
         {
             if (it.Active || Save.PassiveFieldCount < Save.MaxPassiveField) { go(); return; }
-            Confirm("被动已带满四个", $"「{it.Name}」买下先放背包，\n这场不生效。要带它，\n在背包里点掉一个再点它", "照样要", go);
+            Confirm("镇寨宝物已带满四件", $"「{it.Name}」买下后永久拥有、永不清空。\n要带上场，在「镇寨宝物」换下一件即可", "照样收下", go);
         }
 
         /// <summary>广告按钮上一道斜光来回扫，提醒「这个免费」。</summary>
@@ -212,145 +254,414 @@ namespace Rescue
             return n;
         }
 
-        // ─────────────────────────── 抽奖 ───────────────────────────
+        // ─────────────────────────── Tab 1：永久镇寨宝物（Lv.1 → Lv.10） ───────────────────────────
 
-        static readonly Vector2Int[] Ring =
+        void BuildRelics(RectTransform content, Action<string> rebuild)
         {
-            new Vector2Int(0, 0), new Vector2Int(1, 0), new Vector2Int(2, 0), new Vector2Int(2, 1),
-            new Vector2Int(2, 2), new Vector2Int(1, 2), new Vector2Int(0, 2), new Vector2Int(0, 1),
-        };
+            var head = Ui.Framed(content, new Vector2(820, 58), new Vector2(0, 418), Pal.Hex("2B1E16"), Pal.Hex("C89B42"), 3f, "relicSummary");
+            Ui.Label(head.transform,
+                $"已收藏 {Save.OwnedRelicCount}/{MetaGrowth.RelicIds.Length} 件  ·  已上阵 {Save.PassiveFieldCount}/{Save.MaxPassiveField} 件  ·  永久拥有永不清空",
+                25, Pal.Hex("FFE7A8"), Vector2.zero, new Vector2(800, 48)).fontStyle = FontStyle.Bold;
 
-        static Vector2 LottoPos(Vector2Int g) => new Vector2(-198 + g.x * 198, 368 - g.y * 198);
-
-        void BuildLotto(RectTransform content, Action<string> rebuild)
-        {
-            var pool = Save.LottoPool();
-            Ui.Framed(content, new Vector2(620, 620), new Vector2(0, 170), Pal.Hex("2A1C13"), Ui.GoldLine, 5f, "lottoBg");
-            var cells = new RectTransform[pool.Count];
-            for (int k = 0; k < pool.Count && k < Ring.Length; k++)
+            // 排序：已拥有（已上阵优先、等级高优先）排前面，未解锁排后面
+            var ids = new List<int>(MetaGrowth.RelicIds);
+            ids.Sort((a, b) =>
             {
-                var it = ShopItem.All[pool[k]];
-                var face = Ui.Framed(content, new Vector2(176, 176), LottoPos(Ring[k]), Color.Lerp(it.RarityColor, Pal.Hex("2A1C13"), 0.22f), Edge, 5f, "framedLotto");
-                face.pixelsPerUnitMultiplier = 1.2f;
-                Ui.Box(face.transform, new Vector2(160, 60), new Vector2(0, -50), Color.black.A(0.12f), null, "band").pixelsPerUnitMultiplier = 1.2f;
-                Ui.Icon(face.transform, it.Icon, 112, new Vector2(0, 16));
-                var nm = Ui.Label(face.transform, it.Name, it.Name.Length > 3 ? 26 : 32, Pal.Paper, new Vector2(0, -58), new Vector2(176, 44), TextAnchor.MiddleCenter, Fonts.Brush);
-                Ui.Stroke(nm, Edge, 2f);
-                Ui.Tap(face, () => Toast(it.Name + "：" + it.Desc));
-                cells[k] = (RectTransform)face.transform.parent;
-            }
-
-            var hl = Ui.Box(content, new Vector2(204, 204), LottoPos(Ring[0]), Pal.Hex("FFF27A"), Art.Frame, "highlight");
-            hl.pixelsPerUnitMultiplier = 0.5f;
-            hl.gameObject.SetActive(false);
-
-            int left = Save.LottoLeft;
-            var center = Ui.Framed(content, new Vector2(176, 176), LottoPos(new Vector2Int(1, 1)), left > 0 ? Ui.BtnRed : Pal.Hex("8E8A86"), Edge, 5f, "framedSpin");
-            center.pixelsPerUnitMultiplier = 1.2f;
-            Ui.Stroke(Ui.Label(center.transform, "抽奖", 52, Pal.Paper, new Vector2(0, 34), new Vector2(176, 70), TextAnchor.MiddleCenter, Fonts.Brush), Edge, 3f);
-            Ui.Icon(center.transform, "ui_video", 74, new Vector2(0, -26));
-            Ui.Label(center.transform, left > 0 ? $"今日剩{left}次" : "明日再来", 24, Pal.Paper, new Vector2(0, -70), new Vector2(176, 30)).fontStyle = FontStyle.Bold;
-            if (left > 0) Breathe(center.transform.parent);
-            _spinNow = () => Spin(content, cells, hl, pool, rebuild);
-            Ui.Tap(center, () =>
-            {
-                if (Save.LottoLeft <= 0) { Nope("今天的抽奖次数用完了，明天再来"); return; }
-                AdStub.Show("抽奖", () => Spin(content, cells, hl, pool, rebuild));
-            });
-
-            Ui.Label(content, "我的道具:", 34, Pal.Ink, new Vector2(-262, -186), new Vector2(300, 50), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-            for (int i = 0; i < ShopItem.Rarities.Length; i++)
-                Ui.Tag(content, ShopItem.Rarities[i], ShopItem.ColorOf(ShopItem.Rarities[i]), new Vector2(-50 + i * 116, -186), 96, 26);
-        }
-
-        void Spin(RectTransform content, RectTransform[] cells, Image hl, List<int> pool, Action<string> rebuild)
-        {
-            int total = 0;
-            foreach (var id in pool) total += ShopItem.All[id].Weight;
-            int roll = UnityEngine.Random.Range(0, total), target = 0;
-            for (int k = 0; k < pool.Count; k++)
-            {
-                roll -= ShopItem.All[pool[k]].Weight;
-                if (roll < 0) { target = k; break; }
-            }
-            Save.D.lottoUsed++;
-            Save.Write();
-
-            var block = Ui.Fill(_shop, Color.clear, true, "spinBlock");
-            hl.gameObject.SetActive(true);
-            int steps = 8 * 3 + target;
-            int last = -1;
-            Say("转起来咯！");
-            Tween.Run(hl, 2.8f, k =>
-            {
-                int idx = Mathf.Min(steps, Mathf.FloorToInt(Tween.OutCubic(k) * (steps + 0.999f)));
-                if (idx == last) return;
-                last = idx;
-                hl.rectTransform.anchoredPosition = LottoPos(Ring[idx % 8]);
-                Sfx.Play(Snd.Tap, 0.35f);
-            }, () =>
-            {
-                var it = ShopItem.All[pool[target]];
-                var cell = cells[target];
-                Tween.Punch(cell, 0.4f, 0.25f);
-                var rays = Ui.Icon(content, "ui_rays", 330, cell.anchoredPosition, "rays");
-                rays.color = Color.white.A(0.85f);
-                rays.transform.SetSiblingIndex(cell.GetSiblingIndex());
-                Ui.Spin(rays.transform, 90f);
-                Sfx.Play(Snd.Rain);
-                string got = GiveLotto(it);
-                Toast(got);
-                Tween.Run(block, 1.3f, k => { }, () =>
+                int la = Save.RelicLevel(a), lb = Save.RelicLevel(b);
+                bool oa = la > 0, ob = lb > 0;
+                if (oa != ob) return oa ? -1 : 1;
+                if (oa)
                 {
-                    if (block) Destroy(block.gameObject);
-                    rebuild(it.Rarity == "传说" || it.Rarity == "史诗" ? "哎哟，手气真旺！" : "恭喜客官！");
-                });
+                    bool fa = Save.PassiveFielded(a), fb = Save.PassiveFielded(b);
+                    if (fa != fb) return fa ? -1 : 1;
+                    if (la != lb) return lb.CompareTo(la);
+                }
+                return ShopItem.All[b].Price.CompareTo(ShopItem.All[a].Price);
             });
+
+            const float rowPitch = 178f;
+            float totalH = ids.Count * rowPitch + 18f;
+            var sc = Ui.Scroll(content, new Vector2(846, 818), new Vector2(0, -34), totalH, "relicScroll");
+            for (int i = 0; i < ids.Count; i++)
+            {
+                int id = ids[i];
+                var it = ShopItem.All[id];
+                int lv = Save.RelicLevel(id);
+                bool owned = lv > 0;
+                bool fielded = owned && Save.PassiveFielded(id);
+                var pos = Ui.Top(sc, 0, 10 + i * rowPitch + 83f);
+
+                Color cardBg = owned ? (fielded ? Pal.Hex("F8EED3") : Pal.Hex("EAE0C8")) : Pal.Hex("C8BFA9");
+                Color cardRim = owned ? (fielded ? Pal.Hex("C88A24") : Pal.Hex("6B5642")) : Pal.Hex("6A6054");
+                var card = Ui.Framed(sc, new Vector2(818, 166), pos, cardBg, cardRim, owned ? 5f : 3f, "relicCard");
+                var t = card.transform;
+
+                Ui.Box(t, new Vector2(118, 118), new Vector2(-334, 0), Edge, Art.Circle, "discEdge").type = Image.Type.Simple;
+                Ui.Box(t, new Vector2(108, 108), new Vector2(-334, 0), owned ? it.DiscColor : Pal.Hex("8A8276"), Art.Circle, "disc").type = Image.Type.Simple;
+                var ico = Ui.Icon(t, it.Icon, 86, new Vector2(-334, 0));
+                if (!owned) ico.color = new Color(0.25f, 0.22f, 0.20f, 0.65f);
+
+                if (fielded)
+                {
+                    var onTag = Ui.Box(t, new Vector2(68, 30), new Vector2(-334, 54), Pal.Hex("C0392B"), null, "fieldBadge");
+                    onTag.pixelsPerUnitMultiplier = 1.6f;
+                    Ui.Label(onTag.transform, "上阵中", 20, Pal.Paper, Vector2.zero, new Vector2(68, 28)).fontStyle = FontStyle.Bold;
+                }
+
+                string titleStr = owned ? $"{it.Name}  Lv.{lv}/{MetaGrowth.MaxRelicLevel}" : $"{it.Name}（未解锁）";
+                var nm = Ui.Label(t, titleStr, 30, owned ? Pal.Ink : Pal.Hex("4D453B"), new Vector2(-34, 46), new Vector2(444, 42), TextAnchor.MiddleLeft);
+                nm.fontStyle = FontStyle.Bold;
+
+                string curEff = MetaGrowth.RelicEffectText(id, owned ? lv : 1);
+                var effLbl = Ui.Label(t, owned ? "当前：" + curEff : "基础：" + curEff, 23, owned ? Pal.RedDeep : Pal.Hex("5A5044"), new Vector2(-34, 2), new Vector2(444, 36), TextAnchor.MiddleLeft);
+                effLbl.fontStyle = FontStyle.Bold;
+
+                string nextStr = !owned
+                    ? "在「商店」购买或免费领后永久收藏"
+                    : lv >= MetaGrowth.MaxRelicLevel
+                        ? "已达镇寨宗师满阶 Lv.10"
+                        : "下级 Lv." + (lv + 1) + "：" + MetaGrowth.RelicEffectText(id, lv + 1);
+                Ui.Label(t, nextStr, 20, Pal.Hex("5A4A3A"), new Vector2(-34, -40), new Vector2(444, 34), TextAnchor.MiddleLeft);
+
+                if (!owned)
+                {
+                    Ui.CartoonBtn(t, "去商店", new Vector2(180, 76), new Vector2(298, 0), Ui.BtnBlue, () =>
+                    {
+                        _shopTab = 0;
+                        rebuild("商店里买下或免费领即可永久收藏！");
+                    }, 32);
+                    continue;
+                }
+
+                // 上阵/卸下按钮（右上，高度 >= 56px 满足移动端触控热区标准）
+                var toggleFace = Ui.Framed(t, new Vector2(176, 56), new Vector2(296, 44), fielded ? Pal.Hex("3E6B32") : Pal.Hex("5A4636"), Edge, 3f, "toggleBtn");
+                Ui.Label(toggleFace.transform, fielded ? "已上阵·点卸" : "点击上阵", 23, Pal.Paper, Vector2.zero, new Vector2(168, 48)).fontStyle = FontStyle.Bold;
+                Ui.Tap(toggleFace, () =>
+                {
+                    if (!Save.TogglePassiveField(id, out var err)) { Nope(err); return; }
+                    Sfx.Play(Snd.Tap);
+                    rebuild(Save.PassiveFielded(id) ? $"「{it.Name}」已上阵助战！" : $"已暂卸「{it.Name}」");
+                });
+
+                // 铜钱快速升级钮（右下，支持连点零卡顿）
+                if (lv >= MetaGrowth.MaxRelicLevel)
+                {
+                    var maxed = Ui.Framed(t, new Vector2(196, 68), new Vector2(296, -32), Pal.Hex("6A5742"), Pal.Hex("C89B42"), 3f, "maxed");
+                    Ui.Label(maxed.transform, "已满级", 30, Pal.Hex("FFE7A8"), Vector2.zero, new Vector2(188, 60)).fontStyle = FontStyle.Bold;
+                }
+                else
+                {
+                    int cost = Save.RelicUpgradePrice(id);
+                    bool afford = Save.D.coins >= cost;
+                    var upBtn = Ui.Framed(t, new Vector2(196, 68), new Vector2(296, -32), afford ? Ui.BtnYellow : Pal.Hex("8A7E70"), Edge, 4f, "upgradeBtn");
+                    Ui.Icon(upBtn.transform, "coin", 44, new Vector2(-60, 0));
+                    var pl = Ui.Label(upBtn.transform, "升 " + cost, 28, afford ? Edge : Pal.Paper.A(0.85f), new Vector2(22, 0), new Vector2(126, 60));
+                    pl.fontStyle = FontStyle.Bold;
+                    Ui.Tap(upBtn, () =>
+                    {
+                        if (!Save.UpgradeRelic(id, out var err)) { Nope(err); return; }
+                        Sfx.Play(Snd.Merge);
+                        Toast($"「{it.Name}」升至 Lv.{Save.RelicLevel(id)}！{MetaGrowth.RelicEffectText(id, Save.RelicLevel(id))}");
+                        rebuild($"「{it.Name}」威力大增！");
+                    });
+                }
+            }
         }
 
-        /// <summary>抽中的发进背包；主动种类满了、被动已有或上场已带满四个，就折成铜钱。</summary>
-        static string GiveLotto(ShopItem it)
+        // ─────────────────────────── Tab 2：忠义酒馆十连聚义 ───────────────────────────
+
+        void BuildTavern(RectTransform content, Action<string> rebuild)
         {
-            bool full = it.Active && it.Count() == 0 && ActiveKinds() >= ActiveSlots;
-            bool dup = !it.Active && it.Owned();
-            bool fifth = !it.Active && !dup && (Save.PassiveFieldCount >= Save.MaxPassiveField || Save.PassiveKinds >= Save.MaxPassiveBag);
-            if (full || dup || fifth)
+            Save.EnsureTavernDay();
+            int freeLeft = Save.TavernFreeLeft;
+            int adLeft = Save.TavernAdTenLeft;
+            int tickets = Save.D.tavernTickets;
+            int pityLeft = Save.TavernPityLeft;
+
+            // 1. 顶部水墨鎏金酒馆横幅（y = 286，宽 820 高 306）
+            var banner = Ui.Framed(content, new Vector2(820, 306), new Vector2(0, 286), Pal.Hex("231710"), Pal.Hex("D9A344"), 5f, "tavernBanner");
+            var bt = banner.transform;
+            var glow = Ui.Box(bt, new Vector2(240, 240), new Vector2(-286, 4), Pal.Hex("F5C662").A(0.28f), Art.SoftDot, "gourdGlow");
+            glow.type = Image.Type.Simple;
+            var gourd = Ui.Icon(bt, "nav_gourd", 190, new Vector2(-286, 6), "gourdArt");
+            Bob(gourd.transform, 0.25f);
+
+            Ui.Stroke(Ui.Label(bt, "梁山忠义酒馆", 48, Pal.GoldBright, new Vector2(96, 98), new Vector2(540, 62), TextAnchor.MiddleLeft, Fonts.Brush), Edge, 2.5f);
+            var sub1 = Ui.Label(bt, "十连必出红金「天罡绝品」· 8–10 片好汉残卷", 26, Pal.Hex("FFEAB8"), new Vector2(96, 38), new Vector2(540, 38), TextAnchor.MiddleLeft);
+            sub1.fontStyle = FontStyle.Bold;
+            sub1.resizeTextForBestFit = true;
+            sub1.resizeTextMinSize = 20;
+            sub1.resizeTextMaxSize = 26;
+            Ui.Label(bt, "60% 优先定向已入伙好汉 · 满 20 残卷可提前拜山入伙", 22, Pal.Paper.A(0.86f), new Vector2(96, -6), new Vector2(540, 34), TextAnchor.MiddleLeft);
+
+            // 保底进度条
+            const float barW = 520f;
+            var pityBar = Ui.Framed(bt, new Vector2(barW, 40), new Vector2(88, -64), Pal.Hex("3E2A1E"), Pal.Hex("C89B42"), 3f, "pityBar");
+            float fillRatio = Mathf.Clamp01((MetaGrowth.PityThreshold - pityLeft) / (float)MetaGrowth.PityThreshold);
+            if (fillRatio > 0.01f)
             {
-                int coins = Economy.LottoRefund(it.Price);
-                Save.D.coins += coins;
-                Save.Write();
-                Analytics.ShopBuy(ItemKey(it), "lotto_coin", coins);
-                string why = full ? "主动道具已满" : dup ? "已经有了" : "被动已带满四个";
-                return $"抽中「{it.Name}」，{why}，折铜钱 {coins}";
+                float fillW = Mathf.Max(20f, barW * fillRatio);
+                var pf = Ui.Box(pityBar.transform, new Vector2(fillW, 34), new Vector2(-barW * 0.5f + fillW * 0.5f, 0), Pal.Hex("D84426"), null, "pityFill");
+                pf.pixelsPerUnitMultiplier = 1f;
             }
-            it.Give();
-            Save.Write();
-            Analytics.ShopBuy(ItemKey(it), "lotto", 0);
-            if (it.Active && !Save.ActiveFielded(it.Id)) return $"抽中「{it.Rarity}·{it.Name}」，上场已满，先放背包";
-            return $"抽中「{it.Rarity}·{it.Name}」！";
+            Ui.Stroke(Ui.Label(pityBar.transform, $"距必出红金天罡绝品还差 {pityLeft} 抽", 23, Pal.Paper, Vector2.zero, new Vector2(barW - 12, 36)), Edge, 1.8f).fontStyle = FontStyle.Bold;
+
+            var wallet = Ui.Label(bt, $"十连聚义券：{tickets} 张    ·    累计聚义：{Save.D.totalTavernPulls} 次", 23, Pal.Hex("F5D38E"), new Vector2(96, -118), new Vector2(540, 34), TextAnchor.MiddleLeft);
+            wallet.fontStyle = FontStyle.Bold;
+
+            // 2. 品质掉率公示带（y = 58，宽 820 高 102）
+            var odds = Ui.Framed(content, new Vector2(820, 102), new Vector2(0, 58), Pal.Hex("F2E7CA"), Pal.Hex("7A5D42"), 4f, "oddsStrip");
+            void OddCell(float x, string badge, Color col, string detail)
+            {
+                var tag = Ui.Box(odds.transform, new Vector2(218, 36), new Vector2(x, 18), col, null, "oddTag");
+                tag.pixelsPerUnitMultiplier = 1.4f;
+                Ui.Label(tag.transform, badge, 22, Pal.Paper, Vector2.zero, new Vector2(210, 34)).fontStyle = FontStyle.Bold;
+                Ui.Label(odds.transform, detail, 22, Pal.Ink, new Vector2(x, -24), new Vector2(244, 34)).fontStyle = FontStyle.Bold;
+            }
+            OddCell(-266, "红金 · 天罡绝品", Pal.Hex("C8281E"), "8–10 残卷 · 10抽必出");
+            OddCell(0, "赤金 · 天罡珍品", Pal.Hex("8A530B"), "3–5 残卷 · 27%");
+            OddCell(266, "紫印 · 地煞良品", Pal.Hex("7B48B2"), "2–3 残卷 · 65%");
+
+            void ExecPull(TavernPullMode mode)
+            {
+                if (!Save.DoTavernPull(mode, out var drops, out var err))
+                {
+                    Nope(err);
+                    return;
+                }
+                Sfx.Play(drops.Count >= 10 ? Snd.Rain : Snd.Merge);
+                Refresh();
+                ShowTavernReveal(drops, mode, () => rebuild("好酒配好汉，快去好汉谱升星吧！"));
+            }
+
+            _spinNow = () =>
+            {
+                if (Save.D.tavernTickets > 0) ExecPull(TavernPullMode.TicketTen);
+                else if (Save.TavernAdTenLeft > 0) ExecPull(TavernPullMode.AdTen);
+                else if (Save.D.coins >= MetaGrowth.TenCoinCost) ExecPull(TavernPullMode.CoinTen);
+                else ExecPull(TavernPullMode.FreeSingle);
+            };
+
+            // 3. 主推纯 IAA 按钮：看视频免费高爆十连（y = -94，宽 780 高 126）
+            string adLabel = adLeft > 0
+                ? $"免费十连 · 必出绝品（剩 {adLeft} 次）"
+                : "今日视频十连已用完";
+            var adBtn = Ui.CartoonBtn(content, adLabel, new Vector2(780, 126), new Vector2(0, -94),
+                adLeft > 0 ? Ui.BtnRed : Ui.BtnDark, () =>
+                {
+                    if (Save.TavernAdTenLeft <= 0) { Nope("今天的视频十连用完了，明天再来"); return; }
+                    AdStub.Show("酒馆十连", () => ExecPull(TavernPullMode.AdTen));
+                }, adLeft > 0 ? 32 : 30, "ui_video");
+            if (adLeft > 0) Shine(adBtn);
+
+            // 4. 次排两颗对称按钮：左单抽 / 右十连（y = -250，各宽 376 高 118）
+            bool hasFree = freeLeft > 0;
+            var singleBtn = Ui.CartoonBtn(content,
+                hasFree ? "今日免费单抽" : $"铜钱单抽 · {MetaGrowth.SingleCoinCost}",
+                new Vector2(376, 118), new Vector2(-202, -250),
+                hasFree ? Ui.BtnOrange : Ui.BtnYellow,
+                () => ExecPull(hasFree ? TavernPullMode.FreeSingle : TavernPullMode.CoinSingle),
+                34, hasFree ? null : "coin", hasFree ? Pal.Paper : Edge);
+            if (hasFree)
+            {
+                var dot = Ui.Box(singleBtn, new Vector2(28, 28), new Vector2(174, 48), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                dot.type = Image.Type.Simple;
+            }
+
+            bool hasTicket = tickets > 0;
+            var tenBtn = Ui.CartoonBtn(content,
+                hasTicket ? $"用券十连（{tickets}张）" : $"铜钱十连 · {MetaGrowth.TenCoinCost}",
+                new Vector2(376, 118), new Vector2(202, -250),
+                hasTicket ? Ui.BtnOrange : Ui.BtnYellow,
+                () => ExecPull(hasTicket ? TavernPullMode.TicketTen : TavernPullMode.CoinTen),
+                34, hasTicket ? null : "coin", hasTicket ? Pal.Paper : Edge);
+            if (hasTicket)
+            {
+                var dot = Ui.Box(tenBtn, new Vector2(28, 28), new Vector2(174, 48), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                dot.type = Image.Type.Simple;
+            }
+
+            // 5. 底部直达好汉谱升星引导条（y = -378，宽 780 高 78）
+            var goCodex = Ui.Framed(content, new Vector2(780, 78), new Vector2(0, -378), Pal.Hex("2E2018"), Pal.Hex("B8913C"), 3f, "codexBar");
+            var tipTxt = Ui.Label(goCodex.transform, "集齐残卷前往「好汉谱」升星（3★ 绝技提速 · 5★ 宗师爆发）", 23, Pal.Paper, new Vector2(-118, 0), new Vector2(510, 62), TextAnchor.MiddleLeft);
+            tipTxt.resizeTextForBestFit = true;
+            tipTxt.resizeTextMinSize = 18;
+            tipTxt.resizeTextMaxSize = 23;
+            Ui.CartoonBtn(goCodex.transform, "去升星", new Vector2(204, 56), new Vector2(268, 0), Ui.BtnBlue, () =>
+            {
+                CloseShop();
+                ShowCodex();
+            }, 30);
+        }
+
+        /// <summary>忠义酒馆开牌仪式弹窗：单抽大卡展陈 / 十连 2×5 错峰弹卡。</summary>
+        void ShowTavernReveal(List<TavernDrop> drops, TavernPullMode lastMode, Action onDone)
+        {
+            if (drops == null || drops.Count == 0) { onDone?.Invoke(); return; }
+            var old = _root.Find("tavernReveal");
+            if (old) Destroy(old.gameObject);
+
+            var layer = Ui.Fill(_root, Pal.Hex("120B07").A(0.92f), true, "tavernReveal");
+            var page = Ui.Rect(Ui.Fit(layer, 1840), "page");
+
+            var wash = Ui.Box(page, new Vector2(1620, 1380), new Vector2(0, 220), Pal.Hex("F5C662").A(0.28f), Art.SoftDot, "wash");
+            wash.type = Image.Type.Simple;
+            var core = Ui.Box(page, new Vector2(960, 820), new Vector2(0, 220), Pal.Hex("FFF4D0").A(0.20f), Art.SoftDot, "core");
+            core.type = Image.Type.Simple;
+
+            bool isTen = drops.Count >= 10;
+            var title = Ui.Title(page, isTen ? "忠义酒馆 · 十连聚义" : "忠义酒馆 · 聚义求卷", new Vector2(0, 760), 86, Pal.GoldBright);
+            Tween.Pop(title.transform, 0.35f);
+
+            int totalShards = 0;
+            int redGoldCount = 0;
+            foreach (var dr in drops)
+            {
+                totalShards += dr.Shards;
+                if (dr.Tier >= 2) redGoldCount++;
+            }
+
+            if (isTen)
+            {
+                const int cols = 5;
+                const float cw = 190f, ch = 356f;
+                for (int i = 0; i < drops.Count && i < 10; i++)
+                {
+                    var dr = drops[i];
+                    float x = -380f + (i % cols) * cw;
+                    float y = i < 5 ? 350f : -36f;
+                    BuildRevealCard(page, dr, new Vector2(176, 326), new Vector2(x, y), 0.045f * i, true);
+                }
+            }
+            else
+            {
+                BuildRevealCard(page, drops[0], new Vector2(460, 620), new Vector2(0, 120), 0.05f, false);
+            }
+
+            string sumText = redGoldCount > 0
+                ? $"红金大爆！共获残卷 {totalShards} 片（含 {redGoldCount} 份天罡绝品）· 距下次保底还差 {Save.TavernPityLeft} 抽"
+                : $"共获好汉残卷 {totalShards} 片 · 距必出红金天罡绝品还差 {Save.TavernPityLeft} 抽";
+            var sumBar = Ui.Framed(page, new Vector2(920, 64), new Vector2(0, -340), Pal.Hex("2A1D14"), Pal.Hex("D9A344"), 3f, "revealSummary");
+            var sumLbl = Ui.Label(sumBar.transform, sumText, 26, Pal.Hex("FFE7A8"), Vector2.zero, new Vector2(890, 52));
+            sumLbl.fontStyle = FontStyle.Bold;
+            sumLbl.resizeTextForBestFit = true;
+            sumLbl.resizeTextMinSize = 20;
+            sumLbl.resizeTextMaxSize = 26;
+
+            void CloseReveal()
+            {
+                if (layer) Destroy(layer.gameObject);
+                onDone?.Invoke();
+            }
+
+            Ui.CartoonBtn(page, "收下", new Vector2(260, 108), new Vector2(-310, -490), Ui.BtnDark, CloseReveal, 42);
+            Ui.CartoonBtn(page, "去好汉谱升星", new Vector2(310, 108), new Vector2(0, -490), Ui.BtnBlue, () =>
+            {
+                if (layer) Destroy(layer.gameObject);
+                CloseShop();
+                ShowCodex();
+            }, 36);
+
+            bool canAgain = (lastMode == TavernPullMode.TicketTen && Save.D.tavernTickets > 0)
+                || (lastMode == TavernPullMode.CoinTen && Save.D.coins >= MetaGrowth.TenCoinCost)
+                || (lastMode == TavernPullMode.CoinSingle && Save.D.coins >= MetaGrowth.SingleCoinCost)
+                || (lastMode == TavernPullMode.AdTen && Save.TavernAdTenLeft > 0);
+            if (canAgain)
+            {
+                string againTxt = lastMode == TavernPullMode.AdTen ? "再看视频十连"
+                    : lastMode == TavernPullMode.TicketTen ? "再用券十连"
+                    : lastMode == TavernPullMode.CoinTen ? "再十连 · 500" : "再单抽 · 60";
+                Ui.CartoonBtn(page, againTxt, new Vector2(280, 108), new Vector2(320, -490), Ui.BtnRed, () =>
+                {
+                    if (lastMode == TavernPullMode.AdTen)
+                    {
+                        AdStub.Show("酒馆十连", () =>
+                        {
+                            if (!Save.DoTavernPull(TavernPullMode.AdTen, out var nextDrops, out var err)) { Nope(err); return; }
+                            Sfx.Play(Snd.Rain);
+                            Refresh();
+                            ShowTavernReveal(nextDrops, lastMode, onDone);
+                        });
+                    }
+                    else
+                    {
+                        if (!Save.DoTavernPull(lastMode, out var nextDrops, out var err)) { Nope(err); return; }
+                        Sfx.Play(nextDrops.Count >= 10 ? Snd.Rain : Snd.Merge);
+                        Refresh();
+                        ShowTavernReveal(nextDrops, lastMode, onDone);
+                    }
+                }, 30, lastMode == TavernPullMode.AdTen ? "ui_video" : null);
+            }
+            else
+            {
+                Ui.CartoonBtn(page, "回酒馆", new Vector2(260, 108), new Vector2(310, -490), Ui.BtnOrange, CloseReveal, 40);
+            }
+        }
+
+        static void BuildRevealCard(RectTransform parent, TavernDrop dr, Vector2 size, Vector2 pos, float delay, bool compact)
+        {
+            var d = HeroDef.Get(dr.Hero);
+            Color rim = dr.Tier >= 2 ? Pal.Hex("D83020") : dr.Tier == 1 ? Pal.Hex("D69A2D") : Pal.Hex("8A54C0");
+            Color tagBg = dr.Tier >= 2 ? Pal.Hex("C8281E") : dr.Tier == 1 ? Pal.Hex("8A530B") : Pal.Hex("7B48B2");
+            Color bg = dr.Tier >= 2 ? Pal.Hex("FFF0C0") : dr.Tier == 1 ? Pal.Hex("F8ECD0") : Pal.Hex("EFE6F8");
+            string tierName = dr.Tier >= 2 ? "天罡绝品" : dr.Tier == 1 ? "天罡珍品" : "地煞良品";
+
+            var face = Ui.Framed(parent, size, pos, bg, rim, dr.Tier >= 2 ? 7f : 5f, "dropCard");
+            var t = face.transform;
+
+            if (dr.Tier >= 2)
+            {
+                var g = Ui.Box(t, new Vector2(size.x * 0.9f, size.x * 0.9f), new Vector2(0, compact ? 18 : 40), Pal.Hex("F5B82E").A(0.35f), Art.SoftDot, "goldGlow");
+                g.type = Image.Type.Simple;
+            }
+
+            var tag = Ui.Box(t, new Vector2(size.x - 16, compact ? 30 : 48), new Vector2(0, size.y * 0.5f - (compact ? 22 : 34)), tagBg, null, "tierTag");
+            tag.pixelsPerUnitMultiplier = 1.4f;
+            Ui.Label(tag.transform, tierName, compact ? 20 : 32, Pal.Paper, Vector2.zero, new Vector2(size.x - 20, compact ? 28 : 44)).fontStyle = FontStyle.Bold;
+
+            JoinPanel.Portrait(t, d.Id, new Vector2(0, compact ? 26 : 56), compact ? new Vector2(148, 144) : new Vector2(310, 300));
+
+            var nm = Ui.Label(t, d.Name, compact ? (d.Name.Length > 2 ? 26 : 32) : 58, Pal.Ink,
+                new Vector2(0, compact ? -68 : -144), new Vector2(size.x - 14, compact ? 40 : 72), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.Stroke(nm, Pal.Hex("FFF6E2"), compact ? 1.2f : 2f);
+
+            var pill = Ui.Box(t, new Vector2(size.x - 24, compact ? 38 : 64), new Vector2(0, compact ? -118 : -224),
+                dr.Tier >= 2 ? Pal.Hex("C8281E") : Pal.Hex("3B2A1E"), null, "shardPill");
+            pill.pixelsPerUnitMultiplier = 1.4f;
+            Ui.Label(pill.transform, $"残卷 ×{dr.Shards}", compact ? 23 : 38, Pal.GoldBright, Vector2.zero, new Vector2(size.x - 28, compact ? 36 : 58)).fontStyle = FontStyle.Bold;
+
+            bool readyUp = Save.CanUpgradeHeroStar(dr.Hero) || Save.CanEarlyRecruit(dr.Hero);
+            if (readyUp)
+            {
+                var up = Ui.Box(t, new Vector2(compact ? 74 : 130, compact ? 28 : 42),
+                    new Vector2(size.x * 0.5f - (compact ? 40 : 72), size.y * 0.5f - (compact ? 54 : 84)),
+                    Pal.Hex("2E7D32"), null, "upReady");
+                up.pixelsPerUnitMultiplier = 1.6f;
+                Ui.Label(up.transform, Save.CanEarlyRecruit(dr.Hero) ? "可入伙" : "可升星", compact ? 18 : 26, Pal.Paper, Vector2.zero, new Vector2(compact ? 70 : 124, compact ? 26 : 38)).fontStyle = FontStyle.Bold;
+            }
+
+            Tween.Pop(face.transform.parent, 0.28f, delay);
         }
 
         static string BoughtLine(ShopItem it)
         {
             if (it.Active && !Save.ActiveFielded(it.Id)) return it.Name + "已放进背包，上场已满两个";
-            if (!it.Active && !Save.PassiveFielded(it.Id)) return it.Name + "已放进背包，被动上场已满四个";
-            return "成功获得" + it.Name;
+            if (!it.Active && !Save.PassiveFielded(it.Id)) return it.Name + "已永久收藏进「镇寨宝物」，上场已满四个";
+            return it.Active ? "成功获得" + it.Name : "永久收藏镇寨宝物：" + it.Name;
         }
 
-        /// <summary>我的道具：主动一行（上场两件，背包四种）、被动一行（上场四件，背包七种）。点图标先看功能说明，说明里再决定带不带；今天买的可以点红减号退货。</summary>
+        /// <summary>我的道具：主动一行（上场两件，背包四种）、被动一行（永久镇寨宝物，显示 Lv.X，上场四件）。</summary>
         void BuildBag(RectTransform content, Action<string> rebuild)
         {
-            if (!_lottoTab)
-            {
-                Ui.Label(content, "我的道具 · 点图标看说明", 32, Pal.Ink, new Vector2(-190, -186), new Vector2(480, 50), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-                var count = Ui.Label(content, $"主动 {Save.D.activeOn.Count}/{Save.MaxActiveField}　被动 {Save.PassiveFieldCount}/{Save.MaxPassiveField}", 28, Pal.Hex("4A3A2C"),
-                    new Vector2(250, -186), new Vector2(320, 50), TextAnchor.MiddleRight);
-                count.fontStyle = FontStyle.Bold;
-            }
+            Ui.Label(content, "我的军资 · 点图标看说明/升级", 30, Pal.Ink, new Vector2(-190, -186), new Vector2(480, 50), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            var count = Ui.Label(content, $"主动 {Save.D.activeOn.Count}/{Save.MaxActiveField}　宝物 {Save.PassiveFieldCount}/{Save.MaxPassiveField}", 27, Pal.Hex("4A3A2C"),
+                new Vector2(250, -186), new Vector2(320, 50), TextAnchor.MiddleRight);
+            count.fontStyle = FontStyle.Bold;
+
             Ui.Framed(content, new Vector2(790, 248), new Vector2(26, -330), Pal.Hex("3A2A20"), Pal.Hex("5A4632"), 5f, "bag");
-            var side = _lottoTab ? Pal.Hex("3A2A20") : Pal.Hex("3A2A20");
+            var side = Pal.Hex("3A2A20");
             Ui.Label(content, "主\n动", 30, side, new Vector2(-400, -270), new Vector2(44, 90)).fontStyle = FontStyle.Bold;
-            Ui.Label(content, "被\n动", 30, side, new Vector2(-400, -390), new Vector2(44, 90)).fontStyle = FontStyle.Bold;
+            Ui.Label(content, "宝\n物", 30, side, new Vector2(-400, -390), new Vector2(44, 90)).fontStyle = FontStyle.Bold;
             for (int row = 0; row < 2; row++)
             {
                 var items = new List<ShopItem>();
@@ -369,37 +680,30 @@ namespace Rescue
                     bool fielded = it.Active ? Save.ActiveFielded(it.Id) : Save.PassiveFielded(it.Id);
                     var cell = Ui.Box(content, new Vector2(itemSize, itemSize), pos, fielded ? it.DiscColor : it.DiscColor.A(0.4f), null, "item");
                     cell.pixelsPerUnitMultiplier = 1.4f;
-                    var icon = Ui.Icon(cell.transform, it.Icon, itemSize * 0.82f, Vector2.zero);
+                    var icon = Ui.Icon(cell.transform, it.Icon, itemSize * 0.80f, Vector2.zero);
                     if (!fielded) icon.color = new Color(1f, 1f, 1f, 0.45f);
                     int n = it.Count();
-                    if (n > 1) Ui.Stroke(Ui.Label(cell.transform, "×" + n, 26, Pal.Paper, new Vector2(22, -30), new Vector2(60, 34)), Edge, 2f);
+                    if (it.Active && n > 1) Ui.Stroke(Ui.Label(cell.transform, "×" + n, 24, Pal.Paper, new Vector2(20, -28), new Vector2(56, 32)), Edge, 2f);
                     if (fielded)
                     {
-                        var tag = Ui.Box(cell.transform, new Vector2(40, 28), new Vector2(-28, 34), Pal.Hex("C0392B"), null, "on");
+                        var tag = Ui.Box(cell.transform, new Vector2(36, 26), new Vector2(-itemSize * 0.28f, itemSize * 0.34f), Pal.Hex("C0392B"), null, "on");
                         tag.pixelsPerUnitMultiplier = 1.4f;
-                        Ui.Label(tag.transform, "上", 22, Pal.Paper, Vector2.zero, new Vector2(40, 28));
+                        Ui.Label(tag.transform, "上", 20, Pal.Paper, Vector2.zero, new Vector2(36, 26));
                     }
                     if (!it.Active)
                     {
-                        bool kept = Save.D.heirloom == it.Id;
-                        var keepBadge = Ui.Box(cell.transform, new Vector2(42, 30), new Vector2(26, -32),
-                            kept ? Pal.Hex("E9B53A") : Pal.Hex("2E2119").A(0.65f), null, "heirloom");
-                        keepBadge.pixelsPerUnitMultiplier = 1.4f;
-                        keepBadge.raycastTarget = true;
-                        Ui.Label(keepBadge.transform, "留", 20, kept ? Edge : Pal.Paper.A(0.8f), Vector2.zero, new Vector2(42, 30)).fontStyle = FontStyle.Bold;
-                        Ui.Tap(keepBadge, () =>
-                        {
-                            Save.SetHeirloom(it.Id);
-                            Sfx.Play(Snd.Tap);
-                            Toast($"已设「{it.Name}」为压寨底牌，跨零点免费保留！");
-                            rebuild($"「{it.Name}」明日继续替客官压阵！");
-                        });
+                        int lv = Save.RelicLevel(it.Id);
+                        var lvBadge = Ui.Box(cell.transform, new Vector2(54, 26), new Vector2(itemSize * 0.16f, -itemSize * 0.34f), Pal.Hex("231710").A(0.88f), null, "lvBadge");
+                        lvBadge.pixelsPerUnitMultiplier = 1.5f;
+                        Ui.Label(lvBadge.transform, "Lv." + lv, 18, Pal.GoldBright, Vector2.zero, new Vector2(52, 24)).fontStyle = FontStyle.Bold;
                     }
                     Ui.Tap(cell, () => ShowBagItem(it, rebuild));
-                    if (!Save.D.shopSold.Contains(it.Id)) continue;
-                    var minus = Ui.Box(cell.transform, new Vector2(42, 42), new Vector2(42, 42), Pal.Hex("D7362B"), Art.Circle, "minus");
+                    // 仅允许退回当日刚买且未升级的货，避免误点丢失宝物升级铜钱
+                    bool canRefund = Save.D.shopSold.Contains(it.Id) && (it.Active || Save.RelicLevel(it.Id) <= 1);
+                    if (!canRefund) continue;
+                    var minus = Ui.Box(cell.transform, new Vector2(40, 40), new Vector2(itemSize * 0.42f, itemSize * 0.42f), Pal.Hex("D7362B"), Art.Circle, "minus");
                     minus.type = Image.Type.Simple;
-                    Ui.Box(minus.transform, new Vector2(22, 7), Vector2.zero, Color.white, Art.White, "bar").type = Image.Type.Simple;
+                    Ui.Box(minus.transform, new Vector2(20, 6), Vector2.zero, Color.white, Art.White, "bar").type = Image.Type.Simple;
                     Ui.Tap(minus, () =>
                     {
                         it.Take();
@@ -428,15 +732,15 @@ namespace Rescue
             plank.rectTransform.sizeDelta = new Vector2(width, Mathf.Min(110f, cellSize + 8f));
             plank.preserveAspect = false;
             if (width > cellSize * 1.6f) plank.rectTransform.localRotation = Quaternion.Euler(0, 0, -1.5f);
-            Ui.Tap(plank, () => Toast("点道具图标看功能。主动一场带两个，被动一场带四个"));
+            Ui.Tap(plank, () => Toast("点道具图标看功能。主动一场带两个，永久宝物一场带四个"));
         }
 
-        /// <summary>背包图标先打开说明，带不带在说明里再点，避免为了看字把已上场的卸掉。</summary>
+        /// <summary>背包图标先打开说明，带不带与升级都在说明里直观操作。</summary>
         void ShowBagItem(ShopItem it, Action<string> rebuild)
         {
             bool fielded = it.Active ? Save.ActiveFielded(it.Id) : Save.PassiveFielded(it.Id);
+            int lv = it.Active ? 0 : Save.RelicLevel(it.Id);
             var layer = Ui.Fill(_root, new Color(0, 0, 0, 0.72f), true, "itemRead");
-            // 漆框约 34。内容离外沿至少 72，关钮和底部按钮整颗落在宣纸里。
             const float cardW = 860f, cardH = 860f;
             var card = Ui.WoodPanel(layer, new Vector2(cardW, cardH), Vector2.zero);
             Ui.CloseX(card, new Vector2(cardW * 0.5f - 118f, cardH * 0.5f - 112f), () => { if (layer) Destroy(layer.gameObject); }, 92f);
@@ -447,37 +751,61 @@ namespace Rescue
             Ui.Icon(card, it.Icon, 104, new Vector2(iconX, iconY));
 
             const float nameL = -150f;
-            var name = Ui.Label(card, it.Name, 48, Pal.Ink, new Vector2(nameL + 170f, iconY + 34f), new Vector2(340, 60), TextAnchor.MiddleLeft, Fonts.Brush);
+            string headTitle = it.Active ? it.Name : $"{it.Name} Lv.{lv}";
+            var name = Ui.Label(card, headTitle, 44, Pal.Ink, new Vector2(nameL + 170f, iconY + 34f), new Vector2(360, 60), TextAnchor.MiddleLeft, Fonts.Brush);
             name.fontStyle = FontStyle.Bold;
             int n = it.Count();
             Ui.Tag(card, it.Rarity, it.RarityColor, new Vector2(nameL + 62f, iconY - 32f), 124, 28);
-            string kind = (it.Active ? "主动道具" : "被动道具") + (n > 1 ? "  ×" + n : "");
-            Ui.Label(card, kind, 30, Pal.Hex("4A3A2C"), new Vector2(nameL + 245f, iconY - 32f), new Vector2(210, 44), TextAnchor.MiddleLeft);
+            string kind = it.Active ? ("主动道具" + (n > 1 ? "  ×" + n : "")) : "永久镇寨宝物";
+            Ui.Label(card, kind, 28, Pal.Hex("4A3A2C"), new Vector2(nameL + 245f, iconY - 32f), new Vector2(230, 44), TextAnchor.MiddleLeft);
 
             var head = Ui.Label(card, "功能说明", 30, Pal.Hex("8A5649"), new Vector2(-270f, 72f), new Vector2(160, 40), TextAnchor.MiddleLeft);
             head.fontStyle = FontStyle.Bold;
-            Ui.Framed(card, new Vector2(700, 128), new Vector2(0, -22), Pal.Hex("F2E7CA"), Pal.Hex("5A4632"), 4f, "descPaper");
-            var desc = Ui.Label(card, it.Desc, 38, Pal.Ink, new Vector2(0, -22), new Vector2(620, 96), TextAnchor.MiddleCenter);
+            Ui.Framed(card, new Vector2(700, 140), new Vector2(0, -26), Pal.Hex("F2E7CA"), Pal.Hex("5A4632"), 4f, "descPaper");
+            string descStr = it.Active
+                ? it.Desc
+                : $"当前 Lv.{lv}：{MetaGrowth.RelicEffectText(it.Id, lv)}" +
+                  (lv < MetaGrowth.MaxRelicLevel ? $"\n下级 Lv.{lv + 1}：{MetaGrowth.RelicEffectText(it.Id, lv + 1)}" : "\n已达满阶 Lv.10");
+            var desc = Ui.Label(card, descStr, it.Active ? 36 : 30, Pal.Ink, new Vector2(0, -26), new Vector2(640, 118), TextAnchor.MiddleCenter);
             desc.lineSpacing = 1.15f;
 
             string state = fielded ? "这场已带上，进战斗就能用" : "这场还没带上，带上之后才生效";
-            Ui.Label(card, state, 32, fielded ? Pal.Hex("3E6B32") : Pal.Hex("8A5649"), new Vector2(0, -152), new Vector2(700, 44));
+            Ui.Label(card, state, 30, fielded ? Pal.Hex("3E6B32") : Pal.Hex("8A5649"), new Vector2(0, -154), new Vector2(700, 44));
             if (!it.Active)
-            {
-                bool kept = Save.D.heirloom == it.Id;
-                Ui.Label(card, kept ? "已标「留」，跨零点免费留下这一件" : "背包图标上的「留」，跨零点免费留下这一件", 28, Pal.Hex("6B5A48"),
-                    new Vector2(0, -202), new Vector2(700, 40));
-            }
+                Ui.Label(card, "镇寨宝物永久拥有、跨零点永不清空，可在「镇寨宝物」页持续升级", 25, Pal.Hex("6B5A48"), new Vector2(0, -204), new Vector2(720, 40));
 
-            Ui.CartoonBtn(card, fielded ? "这场不带" : "这场带上", new Vector2(340, 96), new Vector2(0, -300),
-                fielded ? Ui.BtnDark : Ui.BtnRed, () =>
-                {
-                    string err;
-                    bool ok = it.Active ? Save.ToggleActiveField(it.Id, out err) : Save.TogglePassiveField(it.Id, out err);
-                    if (!ok) { Nope(err); return; }
-                    if (layer) Destroy(layer.gameObject);
-                    rebuild(fielded ? it.Name + "这场不带" : it.Name + "这场带上");
-                }, 44);
+            if (!it.Active && lv < MetaGrowth.MaxRelicLevel)
+            {
+                int cost = Save.RelicUpgradePrice(it.Id);
+                Ui.CartoonBtn(card, fielded ? "这场不带" : "这场带上", new Vector2(280, 96), new Vector2(-175, -300),
+                    fielded ? Ui.BtnDark : Ui.BtnRed, () =>
+                    {
+                        if (!Save.TogglePassiveField(it.Id, out var err)) { Nope(err); return; }
+                        if (layer) Destroy(layer.gameObject);
+                        rebuild(fielded ? it.Name + "这场不带" : it.Name + "这场带上");
+                    }, 38);
+                Ui.CartoonBtn(card, $"升级 · {cost}", new Vector2(310, 96), new Vector2(175, -300),
+                    Save.D.coins >= cost ? Ui.BtnYellow : Ui.BtnDark, () =>
+                    {
+                        if (!Save.UpgradeRelic(it.Id, out var err)) { Nope(err); return; }
+                        Sfx.Play(Snd.Merge);
+                        Toast($"「{it.Name}」升至 Lv.{Save.RelicLevel(it.Id)}！");
+                        if (layer) Destroy(layer.gameObject);
+                        rebuild($"「{it.Name}」已升至 Lv.{Save.RelicLevel(it.Id)}！");
+                    }, 36, "coin", Save.D.coins >= cost ? Edge : Pal.Paper);
+            }
+            else
+            {
+                Ui.CartoonBtn(card, fielded ? "这场不带" : "这场带上", new Vector2(340, 96), new Vector2(0, -300),
+                    fielded ? Ui.BtnDark : Ui.BtnRed, () =>
+                    {
+                        string err;
+                        bool ok = it.Active ? Save.ToggleActiveField(it.Id, out err) : Save.TogglePassiveField(it.Id, out err);
+                        if (!ok) { Nope(err); return; }
+                        if (layer) Destroy(layer.gameObject);
+                        rebuild(fielded ? it.Name + "这场不带" : it.Name + "这场带上");
+                    }, 44);
+            }
             Tween.Pop(card, 0.25f);
         }
     }

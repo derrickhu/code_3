@@ -105,6 +105,7 @@ namespace Rescue
                     ? default
                     : Save.RollWeapon(r);
             if (!string.IsNullOrEmpty(loot.Text)) Analytics.WeaponDrop(HeroDef.Get(loot.Hero).Weapon, HeroDef.Get(loot.Hero).WGrade, !loot.IsWeapon);
+            bool gotShards = Save.GrantBattleShards(r, out var shardHero, out var shardCount);
             bool showWeapon = loot.IsWeapon;
             HeroId dropped = loot.Hero;
             if (preview is HeroId forced)
@@ -151,6 +152,7 @@ namespace Rescue
             if (camFirst) tags.Add(("破阵开锋 · 夺镇场兵器", Pal.Hex("B5651D")));
             if (showWeapon) tags.Add(("缴获 " + HeroDef.Get(dropped).Weapon, Ui.GradeColor(HeroDef.Get(dropped).WGrade)));
             else if (!string.IsNullOrEmpty(loot.Text)) tags.Add((loot.Text, Pal.Hex("8A54C0")));
+            if (gotShards) tags.Add(($"{HeroDef.Get(shardHero).Name}残卷×{shardCount}", Pal.Hex("B85D19")));
             if (joined.Count > 0) tags.Add(($"{joined.Count} 位好汉入伙", Pal.Hex("C0392B")));
             if (newlyOpenedCam >= 0)
             {

@@ -108,6 +108,22 @@ namespace Songjiang.TestHarness
                 Save.D.endlessRound = 12;
                 Save.D.endlessBest = 11;
             }
+            if (unlockedChapters >= 4)
+            {
+                Save.D.coins = 880;
+                ShopItem.All[0].Give(); // 生辰纲
+                ShopItem.All[1].Give(); // 替天行道旗
+                ShopItem.All[2].Give(); // 水泊
+                ShopItem.All[12].Give(); // 十字坡灶
+                Save.UpgradeRelic(1, out _);
+                Save.UpgradeRelic(1, out _);
+                Save.UpgradeRelic(0, out _);
+                Save.AddHeroShards(HeroId.ShiJin, 14, false);
+                Save.AddHeroShards(HeroId.LuZhiShen, 22, false);
+                Save.UpgradeHeroStar(HeroId.ShiJin, out _);
+                Save.AddHeroShards(HeroId.ShiJin, 20, false);
+                Save.D.tavernTickets = 1;
+            }
             Save.D.adDay = Save.Today;
             Save.D.adCount = new List<int> { 2 };
             Save.D.totalAdsWatched = 5;
@@ -188,7 +204,7 @@ namespace Songjiang.TestHarness
             new AuditScenario
             {
                 Id = "codex",
-                Label = "好汉谱（含亲兵点将快捷入口）",
+                Label = "好汉谱（含亲兵点将快捷入口与 1★–5★ 星阶标识）",
                 EnterRoutine = () => Enter(() =>
                 {
                     var h = OpenHomeWith(ChapterDef.StoryCount, false);
@@ -197,6 +213,35 @@ namespace Songjiang.TestHarness
                 }),
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
+            },
+            new AuditScenario
+            {
+                Id = "shop_relics",
+                Label = "神秘商人 Tab2 · 永久镇寨宝物（Lv.1→10 养成）",
+                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowShopTab(1)),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.40f,
+            },
+            new AuditScenario
+            {
+                Id = "shop_tavern",
+                Label = "神秘商人 Tab3 · 忠义酒馆十连聚义（纯 IAA + 硬保底）",
+                EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowShopTab(2)),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.40f,
+            },
+            new AuditScenario
+            {
+                Id = "tavern_reveal",
+                Label = "忠义酒馆 · 十连聚义开牌仪式（2×5 错峰弹卡）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    var h = OpenHomeWith(ChapterDef.StoryCount, false);
+                    h.ShowShopTab(2);
+                    h.DebugSpin();
+                }),
+                SettleFrames = 16,
+                ExtraWaitSec = 0.85f,
             },
             new AuditScenario
             {

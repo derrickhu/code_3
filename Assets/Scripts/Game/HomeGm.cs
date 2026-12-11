@@ -112,10 +112,10 @@ namespace Rescue
             ShopItem.All[14].Give(); // 萧让代笔
             ShopItem.All[4].Give();  // 蒙汗药
             Save.RolloverItemsForNewDay();
-            Save.ConsumeCarryNotice(out var kept, out var coins);
+            Save.ConsumeCarryNotice(out _, out _);
             Save.Write();
             Refresh();
-            Ui.Toast($"模拟跨零点完成：保留「{kept}」，旧货折银 +{coins}！", -640f);
+            Ui.Toast("跨零点校验：全部镇寨宝物与军资已永久保留不清空！", -640f);
         }
 
         void WipeAll()

@@ -387,6 +387,7 @@ namespace Rescue
             if (reason == "双倍俸禄") return "double_salary";
             if (reason == "离线粮饷") return "offline_double";
             if (reason == "抽奖") return "lottery";
+            if (reason == "酒馆十连") return "tavern_ten";
             if (reason == "鲁智深送铲子") return "shovel";
             if (reason == "公孙胜作法") return "rescue";
             if (reason == "重摇军令") return "decree_reroll";

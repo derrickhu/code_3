@@ -1,17 +1,14 @@
 #!/usr/bin/env node
 /**
- * 营救宋江：把微信导出的 StreamingAssets（角色图包 art/、曲子 Music/）增量传到云存储 songjiang/StreamingAssets。
- * 做法照搬 xiaochu2/scripts/upload_cdn.js：COS 签名 PUT，按远端 manifest.json 里的 sha1 比对只传变了的文件。
+ * 营救宋江（全局唯一共享 CDN 上传脚本）：
+ * - StreamingAssets（角色图包 art/、曲子 Music/）→ songjiang/StreamingAssets
+ * - 首包 {md5}.webgl.data.unityweb.bin.{txt,br} → songjiang/ 根目录，与 game.js 的 DATA_CDN 拼接
+ * - 按远端 manifest.json / datapack-manifest.json 的 sha1 增量上传，并自动执行 HTTP 200 验活
  *
  *   node tools/upload_cdn.mjs --dry-run   只列出要传什么
- *   node tools/upload_cdn.mjs             增量上传
+ *   node tools/upload_cdn.mjs             增量上传 + HTTP 200 校验
  *   node tools/upload_cdn.mjs --force     全量重传
- *   node tools/upload_cdn.mjs --prune     顺带删掉远端本地已没有的文件（默认保留，老版本客户端还要用）
- *
- * 密钥：tools/.cdn_secret（已 gitignore），没有就读 xiaochu2/scripts/.cdn_secret（同一个云开发环境共用一对）。
- *   TENCENTCLOUD_SECRET_ID=...
- *   TENCENTCLOUD_SECRET_KEY=...
- *   TENCENTCLOUD_REGION=ap-shanghai   （可选，不填自动查）
+ *   node tools/upload_cdn.mjs --prune     顺带删掉远端本地已没有的图包（首包默认保留供老版本平滑过渡）
  */
 import fs from 'fs';
 import path from 'path';
@@ -21,9 +18,11 @@ import { fileURLToPath } from 'url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOCAL = path.join(ROOT, 'wechat-minigame', 'webgl', 'StreamingAssets');
+const WEBGL = path.join(ROOT, 'wechat-minigame', 'webgl');
 const BUCKET = '726f-rosa-env-d7grf78r5dbd37323-1414200063';
 const BASE_URL = `https://${BUCKET}.tcb.qcloud.la`;
 const PREFIX = 'songjiang/StreamingAssets';
+const DATA_PREFIX = 'songjiang';
 const FORCE = process.argv.includes('--force');
 const DRY_RUN = process.argv.includes('--dry-run');
 const PRUNE = process.argv.includes('--prune');
@@ -60,7 +59,7 @@ function request({ method = 'GET', hostname, path: reqPath = '/', headers = {}, 
     const req = https.request({ hostname, path: reqPath, method, headers: { ...headers, ...(data ? { 'Content-Length': data.length } : {}) } }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve({ statusCode: res.statusCode || 0, body: Buffer.concat(chunks) }));
+      res.on('end', () => resolve({ statusCode: res.statusCode || 0, headers: res.headers || {}, body: Buffer.concat(chunks) }));
     });
     req.on('error', reject);
     req.setTimeout(timeoutMs, () => req.destroy(new Error(`timeout ${hostname}${reqPath}`)));
@@ -89,17 +88,31 @@ async function inferRegion() {
   return (REGION = m[1].trim());
 }
 
-async function cos(method, objectPath, body = null, headers = {}) {
+async function cos(method, objectPath, body = null, headers = {}, timeoutMs = 60000) {
   const host = `${BUCKET}.cos.${REGION}.myqcloud.com`;
   const uri = `/${encodePathname(objectPath)}`;
-  const res = await request({ method, hostname: host, path: uri, headers: { Host: host, Authorization: cosAuth(method, host, uri), ...headers }, body });
-  if (res.statusCode < 200 || (res.statusCode >= 300 && !(method === 'DELETE' && res.statusCode === 404)))
-    throw new Error(`${method} ${objectPath} 返回 ${res.statusCode}: ${res.body.toString('utf-8').slice(0, 200)}`);
+  let lastErr;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await request({ method, hostname: host, path: uri, headers: { Host: host, Authorization: cosAuth(method, host, uri), ...headers }, body, timeoutMs });
+      if (res.statusCode < 200 || (res.statusCode >= 300 && !(method === 'DELETE' && res.statusCode === 404)))
+        throw new Error(`${method} ${objectPath} 返回 ${res.statusCode}: ${res.body.toString('utf-8').slice(0, 200)}`);
+      return;
+    } catch (e) {
+      lastErr = e;
+      if (attempt < 4) await new Promise((r) => setTimeout(r, attempt * 1200));
+    }
+  }
+  throw lastErr;
 }
 
 function contentType(file) {
   const ext = path.extname(file).toLowerCase();
-  return ext === '.mp3' ? 'audio/mpeg' : ext === '.json' ? 'application/json' : 'application/octet-stream';
+  if (ext === '.mp3') return 'audio/mpeg';
+  if (ext === '.json') return 'application/json';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.png') return 'image/png';
+  return 'application/octet-stream';
 }
 
 function scan() {
@@ -118,8 +131,19 @@ function scan() {
   return files;
 }
 
-async function remoteManifest() {
-  const url = new URL(`${BASE_URL}/${PREFIX}/manifest.json?t=${Date.now()}`);
+function scanDataPacks() {
+  if (!fs.existsSync(WEBGL)) return [];
+  return fs.readdirSync(WEBGL)
+    .filter((name) => /\.webgl\.data\.unityweb\.bin\.(txt|br)$/.test(name))
+    .map((name) => {
+      const local = path.join(WEBGL, name);
+      const buf = fs.readFileSync(local);
+      return { name, local, hash: sha1Hex(buf), size: buf.length };
+    });
+}
+
+async function fetchManifest(remotePath) {
+  const url = new URL(`${BASE_URL}/${remotePath}?t=${Date.now()}`);
   try {
     const res = await request({ hostname: url.hostname, path: url.pathname + url.search });
     if (res.statusCode !== 200) return null;
@@ -128,6 +152,25 @@ async function remoteManifest() {
   } catch (_) {
     return null;
   }
+}
+
+async function verifyHttp200(publicUrl, expectedSize) {
+  const url = new URL(publicUrl);
+  let lastCode = 0;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    const res = await request({ method: 'HEAD', hostname: url.hostname, path: url.pathname, timeoutMs: 15000 });
+    lastCode = res.statusCode;
+    const len = Number(res.headers['content-length'] || 0);
+    if (res.statusCode === 200) {
+      if (expectedSize > 0 && len > 0 && len !== expectedSize) {
+        throw new Error(`CDN 字节数不匹配: ${publicUrl} 远端=${len} 本地=${expectedSize}`);
+      }
+      console.log(`  [HTTP 200 OK] ${publicUrl} (${(len / 1048576).toFixed(2)} MB)`);
+      return;
+    }
+    if (attempt < 6) await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error(`CDN HTTP 200 校验失败: ${publicUrl} 返回 ${lastCode}`);
 }
 
 async function pool(tasks, n) {
@@ -149,42 +192,85 @@ async function main() {
   if (!fs.existsSync(LOCAL)) throw new Error(`没有 ${LOCAL}，先导出微信小游戏`);
   const local = scan();
   const total = Object.values(local).reduce((a, f) => a + f.size, 0);
-  console.log(`本地 ${Object.keys(local).length} 个文件，共 ${mb(total)}  →  ${BASE_URL}/${PREFIX}/`);
-  const remote = FORCE ? null : await remoteManifest();
+  console.log(`图包曲子 ${Object.keys(local).length} 个文件，共 ${mb(total)}  →  ${BASE_URL}/${PREFIX}/`);
+  const remote = FORCE ? null : await fetchManifest(`${PREFIX}/manifest.json`);
   const old = remote?.files || {};
-  console.log(remote ? `云端清单 v${remote.version}，${Object.keys(old).length} 个文件` : '云端没有清单，全量上传');
+  console.log(remote ? `云端图包清单 v${remote.version}，${Object.keys(old).length} 个文件` : '云端没有图包清单，全量上传');
 
   const up = Object.keys(local).filter((rp) => FORCE || old[rp]?.hash !== local[rp].hash).sort();
   const del = PRUNE ? Object.keys(old).filter((rp) => !local[rp]).sort() : [];
   const upBytes = up.reduce((a, rp) => a + local[rp].size, 0);
-  console.log(`要上传 ${up.length} 个（${mb(upBytes)}），删除 ${del.length} 个，跳过 ${Object.keys(local).length - up.length} 个`);
+  console.log(`图包要上传 ${up.length} 个（${mb(upBytes)}），删除 ${del.length} 个，跳过 ${Object.keys(local).length - up.length} 个`);
   for (const rp of up) console.log(`  + ${rp} (${mb(local[rp].size)})`);
   for (const rp of del) console.log(`  - ${rp}`);
+
+  const packs = scanDataPacks();
+  const packRemote = FORCE ? null : await fetchManifest(`${DATA_PREFIX}/datapack-manifest.json`);
+  const packOld = packRemote?.files || {};
+  const packUp = packs.filter((f) => FORCE || packOld[f.name]?.hash !== f.hash);
+  console.log(`首包 ${packs.length} 个，要上传 ${packUp.length} 个 → ${BASE_URL}/${DATA_PREFIX}/`);
+  for (const f of packs) console.log(`  ${packUp.includes(f) ? '+' : '='} ${f.name} (${mb(f.size)})`);
+
   if (DRY_RUN) return console.log('dry-run：没有上传任何文件。');
   if (!secret.id || !secret.key) throw new Error(`缺 TENCENTCLOUD_SECRET_ID / KEY（读的是 ${secret.file}）`);
-  if (up.length === 0 && del.length === 0) return console.log('已是最新。');
 
-  console.log('region:', await inferRegion());
-  const failed = await pool(up.map((rp) => async () => {
-    try {
-      await cos('PUT', `${PREFIX}/${rp}`, fs.readFileSync(local[rp].local), { 'Content-Type': contentType(rp) });
-      console.log(`  [+] ${rp}`);
-    } catch (e) {
-      console.error(`  [x] ${rp}: ${e.message}`);
-      throw e;
+  if (up.length > 0 || del.length > 0 || packUp.length > 0) {
+    console.log('region:', await inferRegion());
+    if (up.length > 0) {
+      const failed = await pool(up.map((rp) => async () => {
+        try {
+          await cos('PUT', `${PREFIX}/${rp}`, fs.readFileSync(local[rp].local), { 'Content-Type': contentType(rp) });
+          console.log(`  [+] ${rp}`);
+        } catch (e) {
+          console.error(`  [x] ${rp}: ${e.message}`);
+          throw e;
+        }
+      }), CONCURRENCY);
+      if (failed) throw new Error(`${failed} 个图包上传失败，清单没更新，重跑即可续传`);
     }
-  }), CONCURRENCY);
-  if (failed) throw new Error(`${failed} 个文件上传失败，清单没更新，重跑即可续传`);
-  for (const rp of del) await cos('DELETE', `${PREFIX}/${rp}`);
+    for (const rp of del) await cos('DELETE', `${PREFIX}/${rp}`);
 
-  const files = PRUNE ? {} : { ...old };
-  for (const [rp, f] of Object.entries(local)) files[rp] = { hash: f.hash, size: f.size };
-  const manifest = { version: Number(remote?.version || 0) + 1, updated: new Date().toISOString(), files };
-  // 清单名含 json，微信插件不会缓存它；CDN 边缘也不许缓存，否则会拿到旧清单。
-  await cos('PUT', `${PREFIX}/manifest.json`, JSON.stringify(manifest, null, 1), {
-    'Content-Type': 'application/json', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
-  });
-  console.log(`完成：上传 ${up.length} 个，清单 v${manifest.version}`);
+    if (up.length > 0 || del.length > 0) {
+      const files = PRUNE ? {} : { ...old };
+      for (const [rp, f] of Object.entries(local)) files[rp] = { hash: f.hash, size: f.size };
+      const manifest = { version: Number(remote?.version || 0) + 1, updated: new Date().toISOString(), files };
+      await cos('PUT', `${PREFIX}/manifest.json`, JSON.stringify(manifest, null, 1), {
+        'Content-Type': 'application/json', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
+      });
+      console.log(`图包完成：上传 ${up.length} 个，清单 v${manifest.version}`);
+    }
+
+    let packFailed = 0;
+    for (const f of packUp) {
+      try {
+        await cos('PUT', `${DATA_PREFIX}/${f.name}`, fs.readFileSync(f.local), {
+          'Content-Type': 'application/octet-stream',
+          'Cache-Control': 'public, max-age=31536000',
+        }, 300000);
+        console.log(`  [+] ${f.name}`);
+      } catch (e) {
+        packFailed++;
+        console.error(`  [x] ${f.name}: ${e.message}`);
+      }
+    }
+    if (packFailed) throw new Error(`${packFailed} 个首包上传失败，重跑即可续传`);
+    if (packUp.length > 0) {
+      const files = { ...packOld };
+      for (const f of packs) files[f.name] = { hash: f.hash, size: f.size };
+      await cos('PUT', `${DATA_PREFIX}/datapack-manifest.json`, JSON.stringify({
+        version: Number(packRemote?.version || 0) + 1, updated: new Date().toISOString(), files,
+      }, null, 1), {
+        'Content-Type': 'application/json', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
+      });
+    }
+  } else {
+    console.log('已是最新。');
+  }
+
+  // 上传后自动 HTTP 200 验活每个首包文件，防止真机 404
+  for (const f of packs) {
+    await verifyHttp200(`${BASE_URL}/${DATA_PREFIX}/${f.name}`, f.size);
+  }
 }
 
 main().catch((e) => {
