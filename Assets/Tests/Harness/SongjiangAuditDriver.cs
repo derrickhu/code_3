@@ -480,7 +480,7 @@ namespace Songjiang.TestHarness
             var tl = home.Find("topLeft");
             if (tl != null)
             {
-                var activeLeft = new List<(string label, bool hasIcon, float y)>();
+                var activeLeft = new List<(string label, bool hasVisual, float y)>();
                 for (int i = 0; i < tl.childCount; i++)
                 {
                     var ch = tl.GetChild(i);
@@ -488,7 +488,9 @@ namespace Songjiang.TestHarness
                     var lbl = ch.Find("labelText")?.GetComponent<UnityEngine.UI.Text>()
                         ?? ch.Find("glyph")?.GetComponent<UnityEngine.UI.Text>();
                     var ico = ch.Find("icon")?.GetComponent<UnityEngine.UI.Image>();
-                    if (lbl != null) activeLeft.Add((lbl.text, ico != null && ico.sprite != null, ((RectTransform)ch).anchoredPosition.y));
+                    var gly = ch.Find("glyph")?.GetComponent<UnityEngine.UI.Text>();
+                    bool hasVis = (ico != null && ico.sprite != null) || (gly != null && !string.IsNullOrEmpty(gly.text));
+                    if (lbl != null) activeLeft.Add((lbl.text, hasVis, ((RectTransform)ch).anchoredPosition.y));
                 }
                 activeLeft.Sort((a, b) => b.y.CompareTo(a.y)); // 由上到下
                 string seq = string.Join("|", activeLeft.ConvertAll(x => x.label));
@@ -497,8 +499,8 @@ namespace Songjiang.TestHarness
                     issues.Add(ContractFail("LEFT_COLUMN_ORDER", $"左列入口序列异常: actual='{seq}' expected='{expectSeq}'", "Home/topLeft"));
                 foreach (var entry in activeLeft)
                 {
-                    if (!entry.hasIcon)
-                        issues.Add(ContractFail("HOME_NAV_ICON_MISSING", $"左列入口「{entry.label}」未加载水墨彩绘图标", "Home/topLeft"));
+                    if (!entry.hasVisual)
+                        issues.Add(ContractFail("HOME_NAV_VISUAL_MISSING", $"左列入口「{entry.label}」未渲染图标或毛笔印字", "Home/topLeft"));
                 }
             }
             return issues;

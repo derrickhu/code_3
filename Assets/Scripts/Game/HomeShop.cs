@@ -258,10 +258,10 @@ namespace Rescue
 
         void BuildRelics(RectTransform content, Action<string> rebuild)
         {
-            var head = Ui.Framed(content, new Vector2(820, 58), new Vector2(0, 418), Pal.Hex("2B1E16"), Pal.Hex("C89B42"), 3f, "relicSummary");
+            var head = Ui.Framed(content, new Vector2(820, 58), new Vector2(0, 418), Pal.Hex("EFE2C4"), Pal.Hex("B58640"), 3.5f, "relicSummary");
             Ui.Label(head.transform,
                 $"已收藏 {Save.OwnedRelicCount}/{MetaGrowth.RelicIds.Length} 件  ·  已上阵 {Save.PassiveFieldCount}/{Save.MaxPassiveField} 件  ·  永久拥有永不清空",
-                25, Pal.Hex("FFE7A8"), Vector2.zero, new Vector2(800, 48)).fontStyle = FontStyle.Bold;
+                25, Pal.Ink, Vector2.zero, new Vector2(800, 48)).fontStyle = FontStyle.Bold;
 
             // 排序：已拥有（已上阵优先、等级高优先）排前面，未解锁排后面
             var ids = new List<int>(MetaGrowth.RelicIds);
@@ -378,49 +378,51 @@ namespace Rescue
             int tickets = Save.D.tavernTickets;
             int pityLeft = Save.TavernPityLeft;
 
-            // 1. 顶部水墨鎏金酒馆横幅（y = 286，宽 820 高 306）
-            var banner = Ui.Framed(content, new Vector2(820, 306), new Vector2(0, 286), Pal.Hex("231710"), Pal.Hex("D9A344"), 5f, "tavernBanner");
+            // 1. 顶部温润宣纸酒馆展台（复用统一 Q 版粗描边手绘酒坛 it_wine，彻底告别死黑块与违和3D塑料葫芦）
+            var banner = Ui.Framed(content, new Vector2(820, 306), new Vector2(0, 286), Pal.Hex("FBF2DC"), Pal.Hex("B87E34"), 5f, "tavernBanner");
             var bt = banner.transform;
-            var glow = Ui.Box(bt, new Vector2(240, 240), new Vector2(-286, 4), Pal.Hex("F5C662").A(0.28f), Art.SoftDot, "gourdGlow");
-            glow.type = Image.Type.Simple;
-            var gourd = Ui.Icon(bt, "nav_gourd", 190, new Vector2(-286, 6), "gourdArt");
-            Bob(gourd.transform, 0.25f);
+            var discRim = Ui.Box(bt, new Vector2(188, 188), new Vector2(-286, 6), Edge, Art.Circle, "wineDiscEdge");
+            discRim.type = Image.Type.Simple;
+            var disc = Ui.Box(bt, new Vector2(174, 174), new Vector2(-286, 6), Pal.Hex("F2D59B"), Art.Circle, "wineDisc");
+            disc.type = Image.Type.Simple;
+            var wineArt = Ui.Icon(bt, "it_wine", 146, new Vector2(-286, 8), "wineArt");
+            Bob(wineArt.transform, 0.25f);
 
-            Ui.Stroke(Ui.Label(bt, "梁山忠义酒馆", 48, Pal.GoldBright, new Vector2(96, 98), new Vector2(540, 62), TextAnchor.MiddleLeft, Fonts.Brush), Edge, 2.5f);
-            var sub1 = Ui.Label(bt, "十连必出红金「天罡绝品」· 8–10 片好汉残卷", 26, Pal.Hex("FFEAB8"), new Vector2(96, 38), new Vector2(540, 38), TextAnchor.MiddleLeft);
+            Ui.Label(bt, "梁山忠义酒馆", 48, Pal.RedDeep, new Vector2(96, 98), new Vector2(540, 62), TextAnchor.MiddleLeft, Fonts.Brush);
+            var sub1 = Ui.Label(bt, "十连必出红金「天罡绝品」· 8–10 片好汉残卷", 26, Pal.Ink, new Vector2(96, 38), new Vector2(540, 38), TextAnchor.MiddleLeft);
             sub1.fontStyle = FontStyle.Bold;
             sub1.resizeTextForBestFit = true;
             sub1.resizeTextMinSize = 20;
             sub1.resizeTextMaxSize = 26;
-            Ui.Label(bt, "60% 优先定向已入伙好汉 · 满 20 残卷可提前拜山入伙", 22, Pal.Paper.A(0.86f), new Vector2(96, -6), new Vector2(540, 34), TextAnchor.MiddleLeft);
+            Ui.Label(bt, "60% 优先定向已入伙好汉 · 满 20 残卷可提前拜山入伙", 22, Pal.InkSoft, new Vector2(96, -6), new Vector2(540, 34), TextAnchor.MiddleLeft);
 
-            // 保底进度条
+            // 保底进度条（宣纸暖木底槽 + 朱砂红填充）
             const float barW = 520f;
-            var pityBar = Ui.Framed(bt, new Vector2(barW, 40), new Vector2(88, -64), Pal.Hex("3E2A1E"), Pal.Hex("C89B42"), 3f, "pityBar");
+            var pityBar = Ui.Framed(bt, new Vector2(barW, 40), new Vector2(88, -64), Pal.Hex("6B5642"), Edge, 3f, "pityBar");
             float fillRatio = Mathf.Clamp01((MetaGrowth.PityThreshold - pityLeft) / (float)MetaGrowth.PityThreshold);
             if (fillRatio > 0.01f)
             {
                 float fillW = Mathf.Max(20f, barW * fillRatio);
-                var pf = Ui.Box(pityBar.transform, new Vector2(fillW, 34), new Vector2(-barW * 0.5f + fillW * 0.5f, 0), Pal.Hex("D84426"), null, "pityFill");
+                var pf = Ui.Box(pityBar.transform, new Vector2(fillW, 34), new Vector2(-barW * 0.5f + fillW * 0.5f, 0), Pal.Hex("C83726"), null, "pityFill");
                 pf.pixelsPerUnitMultiplier = 1f;
             }
             Ui.Stroke(Ui.Label(pityBar.transform, $"距必出红金天罡绝品还差 {pityLeft} 抽", 23, Pal.Paper, Vector2.zero, new Vector2(barW - 12, 36)), Edge, 1.8f).fontStyle = FontStyle.Bold;
 
-            var wallet = Ui.Label(bt, $"十连聚义券：{tickets} 张    ·    累计聚义：{Save.D.totalTavernPulls} 次", 23, Pal.Hex("F5D38E"), new Vector2(96, -118), new Vector2(540, 34), TextAnchor.MiddleLeft);
+            var wallet = Ui.Label(bt, $"十连聚义券：{tickets} 张    ·    累计聚义：{Save.D.totalTavernPulls} 次", 23, Pal.Hex("8A530B"), new Vector2(96, -118), new Vector2(540, 34), TextAnchor.MiddleLeft);
             wallet.fontStyle = FontStyle.Bold;
 
-            // 2. 品质掉率公示带（y = 58，宽 820 高 102）
-            var odds = Ui.Framed(content, new Vector2(820, 102), new Vector2(0, 58), Pal.Hex("F2E7CA"), Pal.Hex("7A5D42"), 4f, "oddsStrip");
+            // 2. 品质掉率古卷签栏（去廉价红黄紫平涂塑料胶囊，改为宣纸典雅三列细线排版）
+            var odds = Ui.Framed(content, new Vector2(820, 102), new Vector2(0, 58), Pal.Hex("F2E6C8"), Pal.Hex("8C6B4E"), 3.5f, "oddsStrip");
+            Ui.Box(odds.transform, new Vector2(2, 62), new Vector2(-136, 0), Pal.Hex("8C6B4E").A(0.45f), Art.White, "sep1");
+            Ui.Box(odds.transform, new Vector2(2, 62), new Vector2(136, 0), Pal.Hex("8C6B4E").A(0.45f), Art.White, "sep2");
             void OddCell(float x, string badge, Color col, string detail)
             {
-                var tag = Ui.Box(odds.transform, new Vector2(218, 36), new Vector2(x, 18), col, null, "oddTag");
-                tag.pixelsPerUnitMultiplier = 1.4f;
-                Ui.Label(tag.transform, badge, 22, Pal.Paper, Vector2.zero, new Vector2(210, 34)).fontStyle = FontStyle.Bold;
-                Ui.Label(odds.transform, detail, 22, Pal.Ink, new Vector2(x, -24), new Vector2(244, 34)).fontStyle = FontStyle.Bold;
+                Ui.Label(odds.transform, badge, 26, col, new Vector2(x, 18), new Vector2(246, 36), TextAnchor.MiddleCenter, Fonts.Brush);
+                Ui.Label(odds.transform, detail, 21, Pal.InkSoft, new Vector2(x, -22), new Vector2(246, 32)).fontStyle = FontStyle.Bold;
             }
-            OddCell(-266, "红金 · 天罡绝品", Pal.Hex("C8281E"), "8–10 残卷 · 10抽必出");
-            OddCell(0, "赤金 · 天罡珍品", Pal.Hex("8A530B"), "3–5 残卷 · 27%");
-            OddCell(266, "紫印 · 地煞良品", Pal.Hex("7B48B2"), "2–3 残卷 · 65%");
+            OddCell(-268, "红金 · 天罡绝品", Pal.Hex("B8291E"), "8–10 残卷 · 10抽必出");
+            OddCell(0, "古金 · 天罡珍品", Pal.Hex("8A530B"), "3–5 残卷 · 27%");
+            OddCell(268, "墨青 · 地煞良品", Pal.Hex("3D545E"), "2–3 残卷 · 65%");
 
             void ExecPull(TavernPullMode mode)
             {
@@ -481,9 +483,10 @@ namespace Rescue
                 dot.type = Image.Type.Simple;
             }
 
-            // 5. 底部直达好汉谱升星引导条（y = -378，宽 780 高 78）
-            var goCodex = Ui.Framed(content, new Vector2(780, 78), new Vector2(0, -378), Pal.Hex("2E2018"), Pal.Hex("B8913C"), 3f, "codexBar");
-            var tipTxt = Ui.Label(goCodex.transform, "集齐残卷前往「好汉谱」升星（3★ 绝技提速 · 5★ 宗师爆发）", 23, Pal.Paper, new Vector2(-118, 0), new Vector2(510, 62), TextAnchor.MiddleLeft);
+            // 5. 底部直达好汉谱升星引导条（温润宣纸金边条，与整体木漆宣纸风一致）
+            var goCodex = Ui.Framed(content, new Vector2(780, 78), new Vector2(0, -378), Pal.Hex("EFE2C4"), Pal.Hex("B58640"), 3.5f, "codexBar");
+            var tipTxt = Ui.Label(goCodex.transform, "集齐残卷前往「好汉谱」升星（3★ 绝技提速 · 5★ 宗师爆发）", 23, Pal.Ink, new Vector2(-118, 0), new Vector2(510, 62), TextAnchor.MiddleLeft);
+            tipTxt.fontStyle = FontStyle.Bold;
             tipTxt.resizeTextForBestFit = true;
             tipTxt.resizeTextMinSize = 18;
             tipTxt.resizeTextMaxSize = 23;
@@ -601,17 +604,18 @@ namespace Rescue
         static void BuildRevealCard(RectTransform parent, TavernDrop dr, Vector2 size, Vector2 pos, float delay, bool compact)
         {
             var d = HeroDef.Get(dr.Hero);
-            Color rim = dr.Tier >= 2 ? Pal.Hex("D83020") : dr.Tier == 1 ? Pal.Hex("D69A2D") : Pal.Hex("8A54C0");
-            Color tagBg = dr.Tier >= 2 ? Pal.Hex("C8281E") : dr.Tier == 1 ? Pal.Hex("8A530B") : Pal.Hex("7B48B2");
-            Color bg = dr.Tier >= 2 ? Pal.Hex("FFF0C0") : dr.Tier == 1 ? Pal.Hex("F8ECD0") : Pal.Hex("EFE6F8");
+            // 统一水浒宣纸英雄帖色系：红金天罡绝品 / 古金天罡珍品 / 黛青宣纸地煞良品（彻底告别廉价紫框惨白卡）
+            Color rim = dr.Tier >= 2 ? Pal.Hex("B8291E") : dr.Tier == 1 ? Pal.Hex("B57C28") : Pal.Hex("52646E");
+            Color tagBg = dr.Tier >= 2 ? Pal.Hex("B8291E") : dr.Tier == 1 ? Pal.Hex("8A530B") : Pal.Hex("435660");
+            Color bg = dr.Tier >= 2 ? Pal.Hex("FFF0C4") : dr.Tier == 1 ? Pal.Hex("F8ECD0") : Pal.Hex("EFE7D4");
             string tierName = dr.Tier >= 2 ? "天罡绝品" : dr.Tier == 1 ? "天罡珍品" : "地煞良品";
 
-            var face = Ui.Framed(parent, size, pos, bg, rim, dr.Tier >= 2 ? 7f : 5f, "dropCard");
+            var face = Ui.Framed(parent, size, pos, bg, rim, dr.Tier >= 2 ? 7f : 4.5f, "dropCard");
             var t = face.transform;
 
             if (dr.Tier >= 2)
             {
-                var g = Ui.Box(t, new Vector2(size.x * 0.9f, size.x * 0.9f), new Vector2(0, compact ? 18 : 40), Pal.Hex("F5B82E").A(0.35f), Art.SoftDot, "goldGlow");
+                var g = Ui.Box(t, new Vector2(size.x * 0.92f, size.x * 0.92f), new Vector2(0, compact ? 18 : 40), Pal.Hex("F5B82E").A(0.32f), Art.SoftDot, "goldGlow");
                 g.type = Image.Type.Simple;
             }
 
@@ -619,14 +623,14 @@ namespace Rescue
             tag.pixelsPerUnitMultiplier = 1.4f;
             Ui.Label(tag.transform, tierName, compact ? 20 : 32, Pal.Paper, Vector2.zero, new Vector2(size.x - 20, compact ? 28 : 44)).fontStyle = FontStyle.Bold;
 
-            JoinPanel.Portrait(t, d.Id, new Vector2(0, compact ? 26 : 56), compact ? new Vector2(148, 144) : new Vector2(310, 300));
+            JoinPanel.Portrait(t, d.Id, new Vector2(0, compact ? 24 : 54), compact ? new Vector2(162, 158) : new Vector2(336, 326));
 
             var nm = Ui.Label(t, d.Name, compact ? (d.Name.Length > 2 ? 26 : 32) : 58, Pal.Ink,
                 new Vector2(0, compact ? -68 : -144), new Vector2(size.x - 14, compact ? 40 : 72), TextAnchor.MiddleCenter, Fonts.Brush);
             Ui.Stroke(nm, Pal.Hex("FFF6E2"), compact ? 1.2f : 2f);
 
             var pill = Ui.Box(t, new Vector2(size.x - 24, compact ? 38 : 64), new Vector2(0, compact ? -118 : -224),
-                dr.Tier >= 2 ? Pal.Hex("C8281E") : Pal.Hex("3B2A1E"), null, "shardPill");
+                dr.Tier >= 2 ? Pal.Hex("B8291E") : Pal.Hex("3B2A1E"), null, "shardPill");
             pill.pixelsPerUnitMultiplier = 1.4f;
             Ui.Label(pill.transform, $"残卷 ×{dr.Shards}", compact ? 23 : 38, Pal.GoldBright, Vector2.zero, new Vector2(size.x - 28, compact ? 36 : 58)).fontStyle = FontStyle.Bold;
 

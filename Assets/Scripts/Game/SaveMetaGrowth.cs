@@ -327,7 +327,8 @@ namespace Rescue
 
         public static int TavernPityLeft => D == null ? MetaGrowth.PityThreshold : Mathf.Max(1, MetaGrowth.PityThreshold - D.tavernPity);
 
-        public static bool HasShopBadge => D != null && (TavernFreeLeft > 0 || D.tavernTickets > 0 || AnyRelicUpgradeable);
+        // 红点严控可领态：仅免费单抽或持有十连券时提醒，不因铜钱够升级常亮骚扰
+        public static bool HasShopBadge => D != null && (TavernFreeLeft > 0 || D.tavernTickets > 0);
 
         static List<HeroId> TavernPreferredPool()
         {

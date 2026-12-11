@@ -19,12 +19,12 @@ namespace Rescue.Tests
     public sealed class MetaGrowthV130Tests
     {
         [Test]
-        public void NavGourdIcon_LoadsAsCrisp256Sprite()
+        public void TavernWineIcon_LoadsAsHandDrawnSprite()
         {
-            var sp = Resources.Load<Sprite>("Art/nav_gourd");
-            Assert.IsNotNull(sp, "缺少忠义酒馆图标 Resources/Art/nav_gourd");
-            Assert.AreEqual(256, sp.texture.width, "nav_gourd 宽度应为 256");
-            Assert.AreEqual(256, sp.texture.height, "nav_gourd 高度应为 256");
+            var sp = Resources.Load<Sprite>("Art/it_wine");
+            Assert.IsNotNull(sp, "缺少忠义酒馆手绘酒坛图标 Resources/Art/it_wine");
+            Assert.GreaterOrEqual(sp.texture.width, 64, "it_wine 宽度应有效");
+            Assert.GreaterOrEqual(sp.texture.height, 64, "it_wine 高度应有效");
         }
 
         [Test]

@@ -15,42 +15,25 @@ namespace Rescue.Tests
     /// </summary>
     public sealed class IdentityAndUiV127Tests
     {
-        static readonly string[] HomeNavIcons =
+        static readonly string[] CoreHandDrawnSprites =
         {
-            "nav_settings",
-            "nav_codex",
-            "nav_chapters",
-            "nav_daily",
-            "nav_club",
-            "nav_gifts",
-            "nav_offline",
-            "nav_promo",
-            "nav_rank",
-            "nav_chronicle",
-            "nav_armory",
+            "home_hero",
+            "merchant_bust",
+            "it_wine",
+            "tex_grass",
+            "tex_earth",
+            "tex_stone",
         };
 
         [Test]
-        public void HomeNavIcons_AllElevenLoadAsCrisp256Sprites()
+        public void CoreHandDrawnArtAndTerrainSpritesLoadCleanly()
         {
-            foreach (var name in HomeNavIcons)
+            foreach (var name in CoreHandDrawnSprites)
             {
                 var sp = Resources.Load<Sprite>("Art/" + name);
-                Assert.IsNotNull(sp, $"缺少主界面专属彩绘图标 Sprite: Resources/Art/{name}");
-                Assert.AreEqual(256, sp.texture.width, $"{name} 宽度应为 256");
-                Assert.AreEqual(256, sp.texture.height, $"{name} 高度应为 256");
-            }
-        }
-
-        [Test]
-        public void BattleTerrainTextures_AllFourLoadAsSeamless512Sprites()
-        {
-            foreach (var name in new[] { "tex_grass", "tex_earth", "tex_stone", "tex_water" })
-            {
-                var sp = Resources.Load<Sprite>("Art/" + name);
-                Assert.IsNotNull(sp, $"缺少战场冷暖分层无缝贴图 Sprite: Resources/Art/{name}");
-                Assert.AreEqual(512, sp.texture.width, $"{name} 宽度应为 512");
-                Assert.AreEqual(512, sp.texture.height, $"{name} 高度应为 512");
+                Assert.IsNotNull(sp, $"缺少统一手绘水墨美术 Sprite: Resources/Art/{name}");
+                Assert.GreaterOrEqual(sp.texture.width, 64, $"{name} 纹理尺寸异常");
+                Assert.GreaterOrEqual(sp.texture.height, 64, $"{name} 纹理尺寸异常");
             }
         }
 

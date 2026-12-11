@@ -23,7 +23,7 @@ namespace Rescue
             var slot = LiveConfig.CrossPromo;
             string glyph = string.IsNullOrEmpty(slot.badge) ? "新" : slot.badge;
             string caption = string.IsNullOrEmpty(slot.label) ? "梁山新作" : slot.label;
-            _crossPromoDot = MedalBtn(tr, glyph, caption, new Vector2(-88, -858), 108, ShowCrossPromo, "nav_promo");
+            _crossPromoDot = MedalBtn(tr, glyph, caption, new Vector2(-88, -858), 108, ShowCrossPromo);
             _crossPromoEntry = (RectTransform)_crossPromoDot.transform.parent;
             _crossPromoEntry.name = "crossPromoEntry";
             _crossPromoGlyph = _crossPromoEntry.Find("glyph")?.GetComponent<Text>();
@@ -59,8 +59,7 @@ namespace Rescue
             float y = showLiveOps ? (showOffline ? -858f : -696f) : -534f;
             _crossPromoEntry.anchoredPosition = new Vector2(-88f, y);
 
-            bool clickedBefore = PlayerPrefs.GetInt("rescue_matrix_seen_" + slot.creativeId, 0) != 0;
-            if (_crossPromoDot != null) _crossPromoDot.gameObject.SetActive(!clickedBefore);
+            if (_crossPromoDot != null) _crossPromoDot.gameObject.SetActive(false);
 
             if (!_crossPromoExposed)
             {
