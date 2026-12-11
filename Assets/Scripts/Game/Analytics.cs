@@ -185,6 +185,30 @@ namespace Rescue
             });
         }
 
+        public static void BattleGamble(int tier, int cost, bool hitPity)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("battle_gamble", new Dictionary<string, object>
+            {
+                ["tier"] = tier,
+                ["cost"] = cost,
+                ["pity"] = hitPity,
+                ["level_id"] = _levelId,
+            });
+        }
+
+        public static void BattleComboUlt(int comboId, string comboName, int hits)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("battle_combo_ult", new Dictionary<string, object>
+            {
+                ["combo_id"] = comboId,
+                ["combo_name"] = comboName ?? "",
+                ["hits"] = hits,
+                ["level_id"] = _levelId,
+            }, true);
+        }
+
         public static void LiveOpsClaim(string module, string rewardId, bool isAd)
         {
             if (Silent || !_sessionStarted) return;

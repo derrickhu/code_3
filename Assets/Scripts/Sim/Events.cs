@@ -27,6 +27,10 @@ namespace Rescue.Sim
         DecreeOffer,
         /// <summary>梁山军令生效：A 是 DecreeId（我方）或 RivalDecreeId（Flag=1 宿敌反制），Text 是军令名。</summary>
         DecreePicked,
+        /// <summary>v1.3.1 局内聚义豪赌：A=棋子Id，B=1表示触发3连保底，Flag=档位(0差一点/1小吉/2中吉/3大吉)，Val=返还炊饼，P.x=山寨槽位，Text=结果语。</summary>
+        Gamble,
+        /// <summary>v1.3.1 双将合体绝技：A=ComboDef.Id，B=主将HeroId，Flag=副将HeroId，P/Q=双将位置，Val=命中敌数，Text=合体绝技名。</summary>
+        ComboUlt,
     }
 
     /// <summary>A 通常是棋子 / 敌人 / 好汉的 Id；P、Q 是所在半区自己的格子坐标。</summary>

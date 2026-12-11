@@ -259,6 +259,8 @@ namespace Rescue
             if (!View.Paused && !M.Hold)
             {
                 float dt = Mathf.Min(Time.deltaTime, 0.1f) * View.Speed;
+                if (Autoplay && M.Player.ComboReady && M.Player.HasVisibleEnemy())
+                    M.Player.CastComboUlt();
                 _rival.Tick(dt);
                 _auto?.Tick(dt);
             }
@@ -583,6 +585,18 @@ namespace Rescue
                     Banner($"宿敌颁令 · {rd.Name}", rd.Desc, Pal.RedDeep, 1.15f);
                     break;
                 }
+                case Ev.Gamble when mine:
+                    Analytics.BattleGamble(ev.Flag, GambleRules.Cost, ev.B == 1);
+                    if (ev.Flag >= GambleRules.TierJackpot)
+                        Banner(ev.B == 1 ? "保底大吉！" : "欧皇爆将！", $"{ev.Text} · 额外返还 +{ev.Val:0} 炊饼！", Pal.Gold, 1.05f);
+                    break;
+                case Ev.ComboUlt when mine:
+                {
+                    var combo = ComboDef.Get(ev.A);
+                    Analytics.BattleComboUlt(combo.Id, combo.Name, Mathf.RoundToInt(ev.Val));
+                    ComboBanner(combo);
+                    break;
+                }
                 case Ev.End:
                     OnEnd(ev.A == 0);
                     break;
@@ -876,6 +890,41 @@ namespace Rescue
             }, 2.0f);
         }
 
+        void ComboBanner(ComboDef combo)
+        {
+            if (combo == null) return;
+            Enqueue(() =>
+            {
+                var accent = Pal.Hex(combo.ColorHex);
+                var layer = Ui.Rect(_bannerLayer, "comboBanner");
+                layer.anchoredPosition = new Vector2(0, 260);
+                var g = layer.gameObject.AddComponent<CanvasGroup>();
+                g.blocksRaycasts = false;
+                Ui.Box(layer, new Vector2(1020, 340), new Vector2(0, -12), Pal.Shadow.A(0.62f), null, "shadow");
+                Ui.Framed(layer, new Vector2(1000, 324), Vector2.zero, Pal.Hex("231710"), Pal.GoldBright, 7f, "frame");
+                Ui.Box(layer, new Vector2(22, 268), new Vector2(-478, 0), accent, null, "ribbonL").pixelsPerUnitMultiplier = 1f;
+                Ui.Box(layer, new Vector2(22, 268), new Vector2(478, 0), accent, null, "ribbonR").pixelsPerUnitMultiplier = 1f;
+
+                var pair = Ui.Label(layer, $"双将合体绝技 · {combo.PairLabel}", 34, Pal.GoldBright, new Vector2(0, 108), new Vector2(900, 46));
+                pair.fontStyle = FontStyle.Bold;
+                var title = Ui.Label(layer, combo.Name, 118, Pal.Hex("FFF6DC"), new Vector2(0, 12), new Vector2(920, 148), TextAnchor.MiddleCenter, Fonts.Brush);
+                Ui.Stroke(title, accent, 4f);
+                var desc = Ui.Label(layer, combo.Desc, 30, Pal.Hex("FFE7A8"), new Vector2(0, -104), new Vector2(920, 48));
+                desc.fontStyle = FontStyle.Bold;
+
+                var seal = Ui.Framed(layer, new Vector2(118, 118), new Vector2(390, 90), Pal.Hex("B83227"), Pal.GoldBright, 5f, "comboSeal");
+                Ui.Label(seal.transform, "合体\n绝技", 34, Pal.GoldBright, Vector2.zero, new Vector2(110, 110), TextAnchor.MiddleCenter, Fonts.Brush);
+                var sealRt = (RectTransform)seal.transform.parent;
+                sealRt.localRotation = Quaternion.Euler(0, 0, -12);
+                sealRt.localScale = Vector3.one * 2.4f;
+
+                Tween.Pop(title.transform, 0.32f);
+                Tween.Run(sealRt, 0.22f, k => sealRt.localScale = Vector3.one * Mathf.Lerp(2.4f, 1f, k * k), () => View.Shake(0.6f), 0.12f);
+                Tween.FadeGroup(g, 0, 1, 0.12f);
+                Tween.FadeGroup(g, 1, 0, 0.35f, () => Destroy(layer.gameObject), 1.45f);
+            }, 1.55f);
+        }
+
         void Banner(string title, string sub, Color color, float hold)
         {
             Enqueue(() =>
@@ -958,7 +1007,10 @@ namespace Rescue
         {
             var screen = View.HintScreenTop;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_overlay, screen, null, out var local))
-                _hint.anchoredPosition = new Vector2(0f, local.y - HintH * 0.5f);
+            {
+                float maxY = _overlay.rect.height * 0.5f - HintH * 0.5f - 32f;
+                _hint.anchoredPosition = new Vector2(0f, Mathf.Min(local.y - HintH * 0.5f, maxY));
+            }
         }
 
         void TickHint()

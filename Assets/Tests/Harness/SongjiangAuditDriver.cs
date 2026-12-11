@@ -351,6 +351,43 @@ namespace Songjiang.TestHarness
                 SettleFrames = 15,
                 ExtraWaitSec = 1.5f,
             },
+            new AuditScenario
+            {
+                Id = "battle_combo_gamble",
+                Label = "实机战斗 v1.3.1（豪赌聚义 + 4被动 + 史进朱武双将合体绝技）",
+                IsGameplayStage = true,
+                EnterRoutine = () => Enter(() =>
+                {
+                    SeedState(5, false);
+                    var b = GameFlow.AuditInstance.AuditOpenBattle(0);
+                    if (b != null)
+                    {
+                        b.ShotPlay();
+                        b.StopAuto();
+                        var s = b.M.Player;
+                        s.Buns = 68;
+                        s.GambleFailStreak = GambleRules.PityFails; // 展示「必出大吉」红金态
+                        // 放「史进」+「朱武」激活【少华龙蛇阵】
+                        int placed = 0;
+                        string[] names = { "史进", "朱武" };
+                        for (int r = 0; r < Board.Rows && placed < 2; r++)
+                            for (int c = 0; c + 2 <= Board.Cols && placed < 2; c++)
+                            {
+                                if (!s.Board.Placeable(c, r) || !s.Board.Placeable(c + 1, r)) continue;
+                                if (s.Board.Pieces[c, r] != null || s.Board.Pieces[c + 1, r] != null) continue;
+                                s.Board.Pieces[c, r] = Piece.Hero(names[placed][0], 2);
+                                s.Board.Pieces[c + 1, r] = Piece.Hero(names[placed][1], 2);
+                                placed++;
+                            }
+                        s.RecomputeHeroes();
+                        for (int k = 0; k < 3; k++)
+                            b.M.SpawnOn(s, EnemyKind.Jia, Tuning.SpawnCover + 0.9f + k * 0.5f);
+                        s.GambleRecruit();
+                    }
+                }),
+                SettleFrames = 14,
+                ExtraWaitSec = 0.75f,
+            },
         };
 
         static List<AuditIssue> AssertMatchToBattleAndUiFillContract()

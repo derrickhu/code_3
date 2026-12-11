@@ -999,5 +999,127 @@ namespace Rescue
                 }
             });
         }
+
+        /// <summary>v1.3.1 局内「聚义豪赌」四档爆奖特效：大吉顿帧金光爆散 + 返饼，小中吉清脆提示。</summary>
+        void PlayGambleFx(SimEvent ev)
+        {
+            int slot = Mathf.Clamp(Mathf.RoundToInt(ev.P.x), 0, Tuning.CampSlots - 1);
+            var at = CampWorld(slot);
+            var textAt = new Vector2(Mathf.Clamp(at.x, -1.55f, 1.55f), at.y + 0.72f);
+            if (ev.Flag >= GambleRules.TierJackpot)
+            {
+                HitStop(0.055f);
+                _shake = Mathf.Max(_shake, 0.85f);
+                Ring(at, 3.2f, Pal.GoldBright, 0.55f, 65);
+                Ink("fx_burst", FireCore, at, 2.2f, 0.45f, Rnd(0, 360), 64, 0.3f);
+                Ink("fx_lines", Pal.Red, at, 2.5f, 0.3f, Rnd(0, 360), 66, 0.45f);
+                InkDrops(at, 8);
+                if (ev.Val > 0f) BunFly(at, Mathf.RoundToInt(ev.Val));
+                FloatText(textAt, $"{ev.Text} +{ev.Val:0}饼!", Pal.GoldBright, 0.35f, 1.35f);
+                WallNotice(ev.B == 1 ? $"保底显灵！豪赌爆出 {ev.Text}" : $"手气逆天！豪赌爆出 {ev.Text}", 2.2f);
+                Sfx.Play(Snd.Join, 0.92f);
+            }
+            else if (ev.Flag == GambleRules.TierMedium)
+            {
+                Ring(at, 2.2f, Pal.Hex("F6C46B"), 0.42f, 62);
+                Ink("fx_burst", FireCore.A(0.8f), at, 1.4f, 0.32f, Rnd(0, 360), 63, 0.35f);
+                FloatText(textAt, ev.Text, Pal.GoldBright, 0.32f, 1.1f);
+                Sfx.Play(Snd.Merge, 0.9f, 1.15f);
+            }
+            else if (ev.Flag == GambleRules.TierSmall)
+            {
+                Ring(at, 1.5f, Ice, 0.35f, 60);
+                FloatText(textAt, ev.Text, Pal.Paper, 0.28f, 0.95f);
+                Sfx.Play(Snd.Merge, 0.7f);
+            }
+            else
+            {
+                Splat(at, 1.0f, Pal.InkSoft.A(0.45f), 0.45f);
+                if (ev.Val > 0f) BunFly(at, Mathf.RoundToInt(ev.Val));
+                FloatText(textAt, ev.Text, Pal.Paper.A(0.88f), 0.27f, 0.95f);
+                Sfx.Play(Snd.Tap, 0.8f, 0.75f);
+            }
+        }
+
+        /// <summary>v1.3.1 四组经典双将合体绝技 5 层全屏演绎：双将连携金光 + 特色清场连击 + 重击顿帧震屏。</summary>
+        void PlayComboUltFx(SimEvent ev)
+        {
+            var combo = ComboDef.Get(ev.A);
+            var posA = World(0, ev.P);
+            var posB = World(0, ev.Q);
+            var mid = (posA + posB) * 0.5f;
+            var arenaCenter = new Vector2(0f, MyBottom + Board.Rows * 0.5f);
+            var accent = Pal.Hex(combo.ColorHex);
+
+            // Layer 1: 双将连携共鸣线 + 重击顿帧震屏
+            HitStop(0.08f);
+            _shake = Mathf.Max(_shake, 1.25f);
+            Streak(posA, posB, 0.3f, 0.16f, accent, Pal.GoldBright, 0.45f, 62);
+            Ring(posA, 2.8f, Pal.GoldBright, 0.5f, 61);
+            Ring(posB, 2.8f, accent, 0.5f, 61);
+            Sfx.Play(Snd.Ult, 1.0f);
+            Sfx.Play(Snd.Hero, 0.85f);
+
+            // Layer 2-4: 按合体绝技特色分镜
+            switch (combo.Id)
+            {
+                case 0: // 少华龙蛇阵（史进+朱武）：双龙青金横扫 + 返饼
+                    Crescent(arenaCenter + new Vector2(-1.4f, 0.3f), Vector2.right, 3.8f, Pal.GoldBright, accent, false, 0.42f, 63);
+                    Crescent(arenaCenter + new Vector2(1.4f, -0.3f), Vector2.left, 3.8f, Pal.Hex("46C29E"), Pal.GoldBright, true, 0.42f, 63);
+                    Ring(arenaCenter, 6.4f, Pal.GoldBright, 0.55f, 60);
+                    BunFly(mid, 8);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float delay = 0.06f * k;
+                        var pt = arenaCenter + new Vector2(-2.2f + k * 1.1f, Mathf.Sin(k * 1.4f) * 1.2f);
+                        After(delay, () => Impact(pt, 1.5f, FireCore, accent, 4));
+                    }
+                    break;
+                case 1: // 野猪林断风雪（鲁智深+林冲）：禅杖震波 + 寒矛冰爆
+                    Ring(posA, 6.8f, Pal.GoldBright, 0.6f, 61);
+                    Splat(arenaCenter, 4.2f, Ice.A(0.45f), 0.9f);
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float delay = 0.05f * k;
+                        var from = posB + new Vector2(Rnd(-0.4f, 0.4f), Rnd(-0.3f, 0.3f));
+                        var to = arenaCenter + new Vector2(-2.4f + k * 0.95f, Rnd(-1.4f, 1.4f));
+                        After(delay, () =>
+                        {
+                            Streak(from, to, 0.4f, 0.14f, Ice, Color.white, 0.28f, 64);
+                            Impact(to, 1.4f, Ice, Pal.Hex("2E72B8"), 3);
+                        });
+                    }
+                    break;
+                case 2: // 血刃及时雨（武松+宋江）：双戒刀交叉血斩 + 及时雨回护
+                    Crescent(arenaCenter, new Vector2(1f, 0.7f), 4.6f, Pal.Red, Pal.GoldBright, false, 0.38f, 64);
+                    Crescent(arenaCenter, new Vector2(-1f, 0.7f), 4.6f, Pal.Red, Pal.GoldBright, true, 0.38f, 64);
+                    Ring(World(0, M.Player.Board.Goal.Center), 3.4f, Pal.Hex("4CC868"), 0.6f, 62);
+                    BunFly(mid, 12);
+                    After(0.12f, () => Impact(arenaCenter, 2.4f, Pal.Red, Pal.GoldBright, 8));
+                    break;
+                default: // 五雷破天阵（吴用+公孙胜）：五道九天紫金玄雷
+                    Ring(arenaCenter, 6.2f, Pal.Purple, 0.55f, 60);
+                    int bolt = 0;
+                    foreach (var pos in EnemiesWithin(0, new V2(Board.Cols * 0.5f, Board.Rows * 0.5f), 10f, 5))
+                    {
+                        var targetPt = pos;
+                        float delay = 0.07f * bolt++;
+                        After(delay, () =>
+                        {
+                            Streak(targetPt + Vector2.up * 4.4f, targetPt, 0.2f, 0.20f, Pal.GoldBright, Pal.Purple, 0.28f, 66);
+                            Impact(targetPt, 1.8f, Pal.Purple, Pal.GoldBright, 5);
+                        });
+                    }
+                    if (bolt == 0)
+                    {
+                        Streak(arenaCenter + Vector2.up * 4.4f, arenaCenter, 0.2f, 0.22f, Pal.GoldBright, Pal.Purple, 0.32f, 66);
+                        Impact(arenaCenter, 2.1f, Pal.Purple, Pal.GoldBright, 6);
+                    }
+                    break;
+            }
+
+            FloatText(arenaCenter + Vector2.up * 0.6f, $"合体 · {combo.Name}！", Pal.GoldBright, 0.44f, 1.5f);
+            WallNotice($"合体绝技【{combo.Name}】威震全场！", 2.8f);
+        }
     }
 }

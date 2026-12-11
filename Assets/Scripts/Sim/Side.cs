@@ -136,6 +136,12 @@ namespace Rescue.Sim
         float _pressureCd;
         bool _traitorDealt;
         bool _luLinTriggered;
+        /// <summary>v1.3.1 局内聚义豪赌：连未大吉保底计数与累计次数。</summary>
+        public int GambleFailStreak;
+        public int GamblesTotal;
+        /// <summary>v1.3.1 双将合体绝技：当前冷却与累计释放次数（首次双将同场即刻满能量就绪）。</summary>
+        public float ComboCd;
+        public int CombosCast;
 
         /// <summary>本局已选中的「梁山军令」。</summary>
         public readonly List<DecreeId> Decrees = new List<DecreeId>();
@@ -463,6 +469,229 @@ namespace Rescue.Sim
 
         /// <summary>玩家点聚义：整排丢掉重抽。每一格单独随机，不沿用原来的字，也不按场上的兵配对。</summary>
         public bool RefreshCamp() => Recruit(true);
+
+        /// <summary>v1.3.1 局内「聚义豪赌」：固定 15 炊饼赌单张极品（大吉直出缺字/2级金字+返5饼，3连未大吉必触发硬保底大吉）。</summary>
+        public bool CanGamble => !Dead && !M.Over && Buns >= GambleRules.Cost && EmptyCampSlots > 0;
+        public bool GamblePityReady => GambleFailStreak >= GambleRules.PityFails;
+
+        public bool GambleRecruit()
+        {
+            if (!CanGamble) return false;
+            int slot = -1;
+            for (int i = 0; i < Camp.Length; i++)
+                if (Camp[i] == null) { slot = i; break; }
+            if (slot < 0) return false;
+
+            Buns -= GambleRules.Cost;
+            GamblesTotal++;
+
+            bool hitPity = GambleFailStreak >= GambleRules.PityFails;
+            float roll = _rng.Next01();
+            int tier = (hitPity || roll < 0.15f) ? GambleRules.TierJackpot
+                : roll < 0.40f ? GambleRules.TierMedium
+                : roll < 0.75f ? GambleRules.TierSmall
+                : GambleRules.TierMiss;
+
+            Piece spawned;
+            int rebate = 0;
+            string label;
+            if (tier == GambleRules.TierJackpot)
+            {
+                GambleFailStreak = 0;
+                char hc = TryPickNeededHeroChar(out var need) ? need : RollChar();
+                spawned = Piece.Hero(hc, 2);
+                rebate = GambleRules.JackpotRebate;
+                Buns += rebate;
+                label = hitPity ? $"保底大吉·2级「{hc}」" : $"大吉爆将·2级「{hc}」";
+            }
+            else if (tier == GambleRules.TierMedium)
+            {
+                GambleFailStreak++;
+                if (_rng.Chance(0.65f))
+                {
+                    char hc = TryPickNeededHeroChar(out var need) ? need : RollChar();
+                    spawned = Piece.Hero(hc, 1);
+                    label = $"中吉·金字「{hc}」";
+                }
+                else
+                {
+                    var k = (UnitKind)_rng.Range(0, 4);
+                    spawned = Piece.Unit(k, 3);
+                    label = $"中吉·3级{UnitDef.Get(k).Glyph}";
+                }
+            }
+            else if (tier == GambleRules.TierSmall)
+            {
+                GambleFailStreak++;
+                var k = TryPickPairKind(out var pk) ? pk : (UnitKind)_rng.Range(0, 4);
+                spawned = Piece.Unit(k, 2);
+                label = $"小吉·2级{UnitDef.Get(k).Glyph}";
+            }
+            else
+            {
+                GambleFailStreak++;
+                var k = (UnitKind)_rng.Range(0, 4);
+                spawned = Piece.Unit(k, 1);
+                rebate = GambleRules.MissRebate;
+                Buns += rebate;
+                label = $"差一点·返{rebate}炊饼";
+            }
+
+            Camp[slot] = spawned;
+            Emit(new SimEvent
+            {
+                Type = Ev.Gamble,
+                A = spawned.Id,
+                B = hitPity ? 1 : 0,
+                Flag = tier,
+                Val = rebate,
+                P = new V2(slot, 0),
+                Text = label,
+            });
+            return true;
+        }
+
+        /// <summary>智能补字：扫描当前已持有 N-1（或至少 1 字）且尚未成名的好汉，精准狙击所缺金字。</summary>
+        bool TryPickNeededHeroChar(out char missingChar)
+        {
+            missingChar = '\0';
+            var held = new HashSet<char>();
+            foreach (var q in Camp) if (q != null && q.Type == PieceType.HeroChar) held.Add(q.Char);
+            var formedIds = new HashSet<HeroId>();
+            foreach (var h in Heroes) formedIds.Add(h.Def.Id);
+            for (int c = 0; c < Board.Cols; c++)
+                for (int r = 0; r < Board.Rows; r++)
+                {
+                    var q = Board.Pieces[c, r];
+                    if (q != null && q.Type == PieceType.HeroChar && HeroAt(c, r) == null) held.Add(q.Char);
+                }
+            if (held.Count == 0) return false;
+
+            int bestScore = -1;
+            var bestChars = new List<char>();
+            foreach (var hd in Pool)
+            {
+                if (hd == null || string.IsNullOrEmpty(hd.Name) || formedIds.Contains(hd.Id)) continue;
+                int matched = 0;
+                char miss = '\0';
+                for (int i = 0; i < hd.Name.Length; i++)
+                {
+                    if (held.Contains(hd.Name[i])) matched++;
+                    else if (miss == '\0') miss = hd.Name[i];
+                }
+                if (matched <= 0 || miss == '\0') continue;
+                int score = (hd.Name.Length - matched == 1 ? 100 : 20) + (M.Chapter.Boss != null && hd.Id == M.Chapter.Boss.Nemesis ? 40 : 0);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestChars.Clear();
+                    bestChars.Add(miss);
+                }
+                else if (score == bestScore) bestChars.Add(miss);
+            }
+            if (bestChars.Count == 0) return false;
+            missingChar = bestChars[_rng.Range(0, bestChars.Count)];
+            return true;
+        }
+
+        /// <summary>v1.3.1 双将合体绝技查询与手动释放。</summary>
+        public ComboDef ActiveCombo => ComboDef.FindActive(Heroes);
+        public bool ComboReady => !Dead && !M.Over && ActiveCombo != null && ComboCd <= 0f;
+
+        public bool HasVisibleEnemy()
+        {
+            for (int i = 0; i < Enemies.Count; i++)
+                if (!Enemies[i].Dead && !Enemies[i].InBrush) return true;
+            return false;
+        }
+
+        public bool CastComboUlt()
+        {
+            if (!ComboReady || !HasVisibleEnemy()) return false;
+            var combo = ActiveCombo;
+            var hA = FindHeroOnField(combo.A);
+            var hB = FindHeroOnField(combo.B);
+            if (hA == null || hB == null) return false;
+
+            float dmgA = HeroDamage(hA, AffixOf(hA.Def));
+            float dmgB = HeroDamage(hB, AffixOf(hB.Def));
+            float power = Math.Max(dmgA, dmgB);
+            int hits = 0;
+
+            switch (combo.Id)
+            {
+                case 0: // 少华龙蛇阵（史进+朱武）
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush) continue;
+                        Hit(e, power * 5.2f, hA.Def, true);
+                        hits++;
+                    }
+                    HasteAllT = Math.Max(HasteAllT, 3.5f);
+                    Buns += 8;
+                    break;
+                case 1: // 野猪林断风雪（鲁智深+林冲）
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush) continue;
+                        float mult = e.Boss != null ? 8.4f : 6.0f;
+                        Hit(e, power * mult, hB.Def, true);
+                        if (!e.Dead)
+                        {
+                            if (!e.IsBig) Knock(e, 1.4f);
+                            e.StunT = Math.Max(e.StunT, e.Boss != null ? 0.8f : 2.4f);
+                            if (e.Boss != null) e.SlowT = Math.Max(e.SlowT, 3.0f);
+                        }
+                        hits++;
+                    }
+                    break;
+                case 2: // 血刃及时雨（武松+宋江）
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush) continue;
+                        Hit(e, power * 5.8f, hA.Def, true);
+                        hits++;
+                    }
+                    if (Hp < MaxHp) Hp = Math.Min(MaxHp, Hp + Tuning.HeartHp);
+                    else ShieldT = Math.Max(ShieldT, 4.0f);
+                    Buns += 12;
+                    break;
+                case 3: // 五雷破天阵（吴用+公孙胜）
+                {
+                    var sorted = new List<Enemy>();
+                    foreach (var e in Enemies) if (!e.Dead && !e.InBrush) sorted.Add(e);
+                    sorted.Sort((x, y) => y.Hp.CompareTo(x.Hp));
+                    int strikes = Math.Min(5, sorted.Count);
+                    for (int i = 0; i < strikes; i++)
+                    {
+                        var t = sorted[i];
+                        if (t.Dead) continue;
+                        Hit(t, power * 7.5f, hB.Def, true);
+                        Splash(t, 1.6f, power * 2.5f, hA.Def);
+                        hits++;
+                    }
+                    EnemySlowT = Math.Max(EnemySlowT, 3.0f);
+                    break;
+                }
+            }
+
+            ComboCd = combo.Cooldown;
+            CombosCast++;
+            var mid = (hA.Pos + hB.Pos) * 0.5f;
+            TrySendPressure(EnemyKind.Jia, mid, combo.Name + "合体震阵");
+            Emit(new SimEvent
+            {
+                Type = Ev.ComboUlt,
+                A = combo.Id,
+                B = (int)combo.A,
+                Flag = (int)combo.B,
+                P = hA.Pos,
+                Q = hB.Pos,
+                Val = hits,
+                Text = combo.Name,
+            });
+            return true;
+        }
 
         public static readonly (string Name, string Title, HeroId Nemesis)[] Traitors =
         {
@@ -1610,6 +1839,7 @@ namespace Rescue.Sim
             PenCd = Math.Max(0, PenCd - dt);
             JieLiangCd = Math.Max(0, JieLiangCd - dt);
             WarDrumCd = Math.Max(0, WarDrumCd - dt);
+            if (ActiveCombo != null) ComboCd = Math.Max(0f, ComboCd - dt);
             if (_duelHaste.Count > 0)
             {
                 var keys = new List<HeroId>(_duelHaste.Keys);

@@ -72,6 +72,13 @@ namespace Rescue
         Transform _intelRoot, _speedRoot, _recipeRoot;
         SpriteRenderer _intelBg, _speedBg, _recipeBg;
         TextMesh _intelText, _speedText, _recipeText;
+        // v1.3.1 底部第三排：左「豪赌聚义」+ 右「双将合体绝技」（与中区被动严格分区零重叠）
+        Transform _gambleRoot, _comboRoot;
+        SpriteRenderer _gambleRimSr, _gambleBg, _comboRimSr, _comboBg, _comboFill;
+        TextMesh _gambleTitle, _gambleSub, _comboTitle, _comboSub;
+        bool _gambleDown, _comboDown;
+        bool _comboNotified;
+        static float Row3Y => ItemY + 0.06f;
         int _lastRecipeHash = int.MinValue;
         readonly HashSet<char> _nearChars = new HashSet<char>();
         bool _anyNear;
@@ -564,6 +571,29 @@ namespace Rescue
             _recipeText = Gfx.Text(_recipeRoot, "", Fonts.Kai, 0.19f, Pal.Ink, new Vector2(0f, -0.09f), 52);
             _recipeText.richText = true;
             _recipeText.lineSpacing = 1.08f;
+
+            // v1.3.1 第三排左：局内「豪赌聚义」（固定 15 饼，3 连保底大吉）
+            _gambleRoot = new GameObject("gambleBtn").transform;
+            _gambleRoot.SetParent(_low, false);
+            _gambleRoot.localPosition = new Vector2(-2.64f, Row3Y);
+            Gfx.Sprite(_gambleRoot, Art.Rounded, Pal.Hex("0F0906").A(0.85f), new Vector2(0.03f, -0.05f), new Vector2(2.26f, 0.74f), 48);
+            _gambleRimSr = Gfx.Sprite(_gambleRoot, Art.Rounded, BrassGold, Vector2.zero, new Vector2(2.24f, 0.72f), 49);
+            _gambleBg = Gfx.Sprite(_gambleRoot, Art.Rounded, Pal.Hex("4B2466"), Vector2.zero, new Vector2(2.12f, 0.62f), 50);
+            Gfx.Sprite(_gambleRoot, Art.Rounded, Color.white.A(0.14f), new Vector2(0f, 0.15f), new Vector2(1.92f, 0.16f), 51);
+            _gambleTitle = Gfx.Text(_gambleRoot, "豪赌聚义", Fonts.Brush, 0.29f, Pal.Hex("FFF4D2"), new Vector2(0f, 0.12f), 52);
+            _gambleSub = Gfx.Text(_gambleRoot, "15饼 · 赌极品", Fonts.Kai, 0.165f, Pal.Hex("FFE6A8"), new Vector2(0f, -0.17f), 52);
+
+            // v1.3.1 第三排右：双将「合体绝技」（与本回名谱右对齐，双将同场即满能释放）
+            _comboRoot = new GameObject("comboBtn").transform;
+            _comboRoot.SetParent(_low, false);
+            _comboRoot.localPosition = new Vector2(2.82f, Row3Y);
+            Gfx.Sprite(_comboRoot, Art.Rounded, Pal.Hex("0F0906").A(0.85f), new Vector2(0.03f, -0.05f), new Vector2(2.22f, 0.74f), 48);
+            _comboRimSr = Gfx.Sprite(_comboRoot, Art.Rounded, BrassGold.A(0.75f), Vector2.zero, new Vector2(2.20f, 0.72f), 49);
+            _comboBg = Gfx.Sprite(_comboRoot, Art.Rounded, Pal.Hex("231914"), Vector2.zero, new Vector2(2.08f, 0.62f), 50);
+            _comboFill = Gfx.Sprite(_comboRoot, Art.Progress, Pal.Hex("B83227"), Vector2.zero, new Vector2(2.08f, 0.62f), 51);
+            _comboFill.enabled = false;
+            _comboTitle = Gfx.Text(_comboRoot, "合体绝技", Fonts.Brush, 0.26f, Pal.Hex("F5D88B"), new Vector2(0f, 0.12f), 52);
+            _comboSub = Gfx.Text(_comboRoot, "双将同场解锁", Fonts.Kai, 0.16f, Pal.Hex("D8C5A0"), new Vector2(0f, -0.17f), 52);
         }
 
         static readonly float[] SpeedSteps = { 1f, 1.5f, 2f };
@@ -866,6 +896,7 @@ namespace Rescue
             SyncItem(7, _warDrumBtn, _warDrumText, p.Items.WarDrum, p.WarDrumCd, Tuning.CdWarDrum);
             PlaceItems();
             PlacePassives();
+            SyncGambleAndCombo(p);
 
             bool rescue = p.AtTheGate && !p.RescueUsed;
             if (!Paused) TickShovelOffer(Time.deltaTime, rescue);
@@ -1017,7 +1048,7 @@ namespace Rescue
             }
         }
 
-        /// <summary>被动挂在聚义正下方，点开只看说明，不会被消耗。</summary>
+        /// <summary>被动挂在聚义正下方中区（严格收口于 [-1.24, +1.48]，与左右豪赌/合体钮零碰撞）。</summary>
         void PlacePassives()
         {
             var owned = M.Player.Items;
@@ -1029,18 +1060,89 @@ namespace Rescue
                 if (on) n++;
             }
             if (n == 0) return;
-            float gap = n <= 1 ? 0f : Mathf.Min(0.78f, 2.5f / (n - 1));
-            float x0 = 0.2f - (n - 1) * gap * 0.5f;
-            float leftEdge = x0 - 0.34f;
-            if (leftEdge < -1.05f) x0 += -1.05f - leftEdge;
+            float gap = n <= 1 ? 0f : Mathf.Min(0.66f, 2.04f / (n - 1));
+            float x0 = 0.12f - (n - 1) * gap * 0.5f;
             int s = 0;
             for (int i = 0; i < _passiveBtns.Count; i++)
             {
                 if (!_passiveBtns[i].gameObject.activeSelf) continue;
                 bool down = _passiveDown == i;
-                _passiveBtns[i].transform.localPosition = new Vector2(x0 + s * gap, ItemY + (down ? -0.04f : 0f));
-                _passiveBtns[i].transform.localScale = Vector3.one * (down ? 0.58f : 0.64f);
+                _passiveBtns[i].transform.localPosition = new Vector2(x0 + s * gap, Row3Y + (down ? -0.04f : 0f));
+                _passiveBtns[i].transform.localScale = Vector3.one * (down ? 0.54f : 0.60f);
                 s++;
+            }
+        }
+
+        void SyncGambleAndCombo(Side p)
+        {
+            if (_gambleRoot != null)
+            {
+                bool can = p.CanGamble;
+                bool pity = p.GamblePityReady;
+                float pulse = can ? (pity ? 1.03f + Mathf.Sin(Time.time * 9f) * 0.035f : 1f + Mathf.Sin(Time.time * 5f) * 0.015f) : 1f;
+                float sink = _gambleDown ? -0.04f : 0f;
+                _gambleRoot.localPosition = new Vector2(-2.64f, Row3Y + sink);
+                _gambleRoot.localScale = Vector3.one * (pulse * (_gambleDown ? 0.94f : 1f));
+                _gambleRimSr.color = pity
+                    ? Color.Lerp(Pal.GoldBright, Pal.Red, 0.35f + 0.35f * Mathf.Sin(Time.time * 9f))
+                    : can ? Color.Lerp(BrassGold, Pal.Hex("FFE680"), 0.4f + 0.4f * Mathf.Sin(Time.time * 5f)) : Pal.Hex("6B5638");
+                _gambleBg.color = pity
+                    ? (can ? Pal.Hex("B83227") : Pal.Hex("6B241E"))
+                    : (can ? Pal.Hex("5B2A7A") : Pal.Hex("2B1E28"));
+                _gambleTitle.text = pity ? "必出大吉" : "豪赌聚义";
+                _gambleTitle.color = can ? Pal.Hex("FFF4D2") : Pal.Hex("B8A89A");
+                int leftToPity = Mathf.Max(1, GambleRules.PityFails - p.GambleFailStreak);
+                _gambleSub.text = pity ? "15饼 · 必爆2级金字" : $"15饼 · 差{leftToPity}必大吉";
+                _gambleSub.color = pity ? Pal.GoldBright : (can ? Pal.Hex("FFE6A8") : Pal.Hex("9A8B7E"));
+            }
+
+            if (_comboRoot != null)
+            {
+                var active = p.ActiveCombo;
+                bool ready = p.ComboReady;
+                float sink = _comboDown ? -0.04f : 0f;
+                float pulse = ready ? 1.03f + Mathf.Sin(Time.time * 8f) * 0.04f : 1f;
+                _comboRoot.localPosition = new Vector2(2.82f, Row3Y + sink);
+                _comboRoot.localScale = Vector3.one * (pulse * (_comboDown ? 0.94f : 1f));
+                if (active != null)
+                {
+                    if (!_comboNotified)
+                    {
+                        _comboNotified = true;
+                        WallNotice($"双将合体【{active.Name}】就绪，点右下释放！", 3.2f);
+                        Sfx.Play(Snd.Join, 0.7f);
+                    }
+                    var col = Pal.Hex(active.ColorHex);
+                    float ratio = active.Cooldown <= 0f ? 1f : Mathf.Clamp01(1f - p.ComboCd / active.Cooldown);
+                    _comboRimSr.color = ready
+                        ? Color.Lerp(Pal.GoldBright, Color.white, 0.35f + 0.35f * Mathf.Sin(Time.time * 9f))
+                        : BrassGold;
+                    _comboBg.color = Pal.Hex("2B1D16");
+                    _comboFill.enabled = ratio > 0.02f;
+                    if (_comboFill.enabled)
+                    {
+                        float w = Mathf.Max(0.28f, 2.08f * ratio);
+                        _comboFill.sprite = ready ? Art.Rounded : Art.Progress;
+                        _comboFill.size = new Vector2(w, 0.62f);
+                        _comboFill.transform.localPosition = new Vector2(-1.04f + w * 0.5f, 0f);
+                        _comboFill.color = ready ? Color.Lerp(col, Pal.Hex("B83227"), 0.30f + 0.22f * Mathf.Sin(Time.time * 8f)) : col * 0.65f;
+                    }
+                    _comboTitle.text = active.Name;
+                    _comboTitle.color = ready ? Pal.Hex("FFF9E2") : Pal.Hex("E8D5B0");
+                    _comboSub.text = ready ? "点此释放合体绝技!" : $"蓄力中 · {Mathf.CeilToInt(p.ComboCd)}秒";
+                    _comboSub.color = ready ? Pal.Hex("FFF6D0") : Pal.Hex("DFCFAF");
+                }
+                else
+                {
+                    _comboFill.enabled = false;
+                    _comboRimSr.color = BrassGold.A(0.55f);
+                    _comboBg.color = Pal.Hex("231914");
+                    var hint = ComboDef.FindInPool(p.Pool);
+                    _comboTitle.text = "合体绝技";
+                    _comboTitle.color = Pal.Hex("C9B080");
+                    _comboSub.text = hint != null ? $"凑 {hint.PairLabel}" : "双将同场解锁";
+                    _comboSub.color = Pal.Hex("A89476");
+                }
             }
         }
 
@@ -1494,6 +1596,12 @@ namespace Rescue
                         WallNotice($"梁山军令【{ev.Text}】已生效！", 2.4f);
                     }
                     break;
+                case Ev.Gamble:
+                    if (mine) PlayGambleFx(ev);
+                    break;
+                case Ev.ComboUlt:
+                    if (mine) PlayComboUltFx(ev);
+                    break;
             }
         }
 
@@ -1934,7 +2042,7 @@ namespace Rescue
 
         void ReleaseHeld()
         {
-            _recruitDown = _rescueDown = false;
+            _recruitDown = _rescueDown = _gambleDown = _comboDown = false;
             _passiveDown = -1;
             if (_pauseDown)
             {
@@ -1975,6 +2083,49 @@ namespace Rescue
                     {
                         Sfx.Play(Snd.Deny);
                         Tip(_recruitBtn.transform.localPosition + Vector3.up * 1.1f, "炊饼不够，多杀几个官兵");
+                    }
+                    return;
+                }
+                if (_gambleRoot != null && In(w, _gambleRoot.localPosition, new Vector2(2.30f, 0.78f)))
+                {
+                    _gambleDown = true;
+                    if (p.GambleRecruit()) Sfx.Play(Snd.Tap, 0.9f, 1.2f);
+                    else if (p.EmptyCampSlots <= 0)
+                    {
+                        Sfx.Play(Snd.Deny);
+                        Tip(_gambleRoot.localPosition + Vector3.up * 0.95f, "山寨已满，先拖一个上阵再豪赌");
+                    }
+                    else
+                    {
+                        Sfx.Play(Snd.Deny);
+                        Tip(_gambleRoot.localPosition + Vector3.up * 0.95f, $"需要 {GambleRules.Cost} 炊饼才能豪赌");
+                    }
+                    return;
+                }
+                if (_comboRoot != null && In(w, _comboRoot.localPosition, new Vector2(2.28f, 0.78f)))
+                {
+                    _comboDown = true;
+                    var activeCombo = p.ActiveCombo;
+                    if (activeCombo == null)
+                    {
+                        var hint = ComboDef.FindInPool(p.Pool);
+                        Sfx.Play(Snd.Tap, 0.6f);
+                        Tip(_comboRoot.localPosition + Vector3.up * 0.95f,
+                            hint != null ? $"同场凑齐「{hint.PairLabel}」解锁【{hint.Name}】" : "聚义厅同场凑齐经典双将即可解锁合体绝技");
+                    }
+                    else if (p.ComboCd > 0f)
+                    {
+                        Sfx.Play(Snd.Deny);
+                        Tip(_comboRoot.localPosition + Vector3.up * 0.95f, $"【{activeCombo.Name}】蓄力中，还差 {Mathf.CeilToInt(p.ComboCd)} 秒");
+                    }
+                    else if (!p.HasVisibleEnemy())
+                    {
+                        Sfx.Play(Snd.Deny);
+                        Tip(_comboRoot.localPosition + Vector3.up * 0.95f, "官兵未至，留待大军压境再放合体绝技");
+                    }
+                    else if (p.CastComboUlt())
+                    {
+                        Sfx.Play(Snd.Ult);
                     }
                     return;
                 }
