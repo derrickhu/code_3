@@ -67,12 +67,20 @@ namespace Rescue
         readonly SpriteRenderer[] _campSlots = new SpriteRenderer[Tuning.CampSlots];
 
         SpriteRenderer _recruitBtn, _recruitFill, _pauseBtn, _mengBtn, _shuBtn, _baoziBtn, _fuBtn, _trapBtn, _penBtn, _jieLiangBtn, _warDrumBtn, _rescueBtn;
-        SpriteRenderer _recruitRimSr;
+        SpriteRenderer _recruitRimSr, _recruitShineSr, _recipeRimSr;
         Transform _recruitRim, _recruitBun;
         Transform _intelRoot, _speedRoot, _recipeRoot;
         SpriteRenderer _intelBg, _speedBg, _recipeBg;
         TextMesh _intelText, _speedText, _recipeText;
         int _lastRecipeHash = int.MinValue;
+        readonly HashSet<char> _nearChars = new HashSet<char>();
+        bool _anyNear;
+        static readonly Color CoolGrassTint = Pal.Hex("B4CEBF");
+        static readonly Color CoolMarshTint = Pal.Hex("92B8B0");
+        static readonly Color PlazaStoneTint = Pal.Hex("FFF9EC");
+        static readonly Color LacquerDark = Pal.Hex("241811");
+        static readonly Color LacquerMid = Pal.Hex("362419");
+        static readonly Color BrassGold = Pal.Hex("C99B45");
         float _rivalSayT;
         bool _recruitDown, _pauseDown, _shovelDown, _rescueDown;
         int _passiveDown = -1;
@@ -184,9 +192,7 @@ namespace Rescue
             _fxRoot = new GameObject("Fx").transform;
             _fxRoot.SetParent(transform, false);
 
-            var paper = Gfx.Sprite(_root, Art.Paper, Pal.Paper, new Vector2(0, 0), new Vector2(30, 30), -10, "paper");
-            paper.drawMode = SpriteDrawMode.Tiled;
-            paper.size = new Vector2(30, 30);
+            var paper = Gfx.Sprite(_root, Art.White, LacquerDark, new Vector2(0, 0), new Vector2(30, 30), -10, "paper");
             paper.transform.localScale = Vector3.one;
 
             BuildFrame();
@@ -251,20 +257,26 @@ namespace Rescue
                 int row = 0;
                 for (float y = gapBottom + 0.5f; y < gapTop + 0.51f; y += 1f, row++)
                     for (int c = -2; c < Board.Cols + 2; c++)
-                        Gfx.Sprite(_frameRoot, Art.Ground("tex_grass", c, row), Color.white, new Vector2(Left + c + 0.5f, y), Vector2.one * 1.02f, 7, "gap");
+                        Gfx.Sprite(_frameRoot, Art.Ground("tex_grass", c, row), CoolGrassTint, new Vector2(Left + c + 0.5f, y), Vector2.one * 1.02f, 7, "gap");
             }
 
-            float stoneH = Mathf.Min(0.38f, gapH);
-            var wall = Gfx.Sprite(_frameRoot, Art.Img("tex_stone"), Color.white, new Vector2(0, mid), Vector2.one, 9, "wall");
+            float stoneH = Mathf.Min(0.42f, gapH);
+            // 城墙下方冷青投影，拉开上下两军楚河汉界立体层次
+            Gfx.Sprite(_frameRoot, Art.White, Pal.Hex("192924").A(0.36f), new Vector2(0, mid - stoneH * 0.5f - 0.08f), new Vector2(Board.Cols + 6f, 0.16f), 8);
+            var wall = Gfx.Sprite(_frameRoot, Art.Img("tex_stone"), Pal.Hex("8A7E6D"), new Vector2(0, mid), Vector2.one, 9, "wall");
             wall.drawMode = SpriteDrawMode.Tiled;
             wall.transform.localScale = Vector3.one;
-            wall.size = new Vector2(Board.Cols, stoneH);
-            Gfx.Sprite(_frameRoot, Art.White, Pal.Ink.A(0.75f), new Vector2(0, mid + stoneH * 0.5f), new Vector2(Board.Cols, 0.05f), 10);
-            Gfx.Sprite(_frameRoot, Art.White, Pal.Ink.A(0.75f), new Vector2(0, mid - stoneH * 0.5f), new Vector2(Board.Cols, 0.05f), 10);
+            wall.size = new Vector2(Board.Cols + 6f, stoneH);
+            // 城墙上下黑铜压顶 + 鎏金饰线
+            Gfx.Sprite(_frameRoot, Art.White, Pal.Hex("2B1E15"), new Vector2(0, mid + stoneH * 0.5f), new Vector2(Board.Cols + 6f, 0.06f), 10);
+            Gfx.Sprite(_frameRoot, Art.White, Pal.Hex("2B1E15"), new Vector2(0, mid - stoneH * 0.5f), new Vector2(Board.Cols + 6f, 0.06f), 10);
+            Gfx.Sprite(_frameRoot, Art.White, BrassGold.A(0.72f), new Vector2(0, mid + stoneH * 0.5f - 0.045f), new Vector2(Board.Cols + 6f, 0.024f), 10);
+            Gfx.Sprite(_frameRoot, Art.White, BrassGold.A(0.55f), new Vector2(0, mid - stoneH * 0.5f + 0.045f), new Vector2(Board.Cols + 6f, 0.022f), 10);
             for (float x = Left + 0.25f; x < -Left; x += 0.5f)
             {
-                Gfx.Sprite(_frameRoot, Art.White, Pal.InkSoft.A(0.85f), new Vector2(x, mid + stoneH * 0.5f + 0.06f), new Vector2(0.26f, 0.1f), 10);
-                Gfx.Sprite(_frameRoot, Art.White, Pal.InkSoft.A(0.85f), new Vector2(x, mid - stoneH * 0.5f - 0.06f), new Vector2(0.26f, 0.1f), 10);
+                Gfx.Sprite(_frameRoot, Art.White, Pal.Hex("4F4438"), new Vector2(x, mid + stoneH * 0.5f + 0.055f), new Vector2(0.28f, 0.095f), 10);
+                Gfx.Sprite(_frameRoot, Art.White, Pal.Hex("DFD3BC").A(0.85f), new Vector2(x, mid + stoneH * 0.5f + 0.085f), new Vector2(0.24f, 0.028f), 10);
+                Gfx.Sprite(_frameRoot, Art.White, Pal.Hex("4F4438"), new Vector2(x, mid - stoneH * 0.5f - 0.055f), new Vector2(0.28f, 0.095f), 10);
             }
             DecorateWall(mid, stoneH);
         }
@@ -317,21 +329,22 @@ namespace Rescue
                     PathEdges(t, side, b, c, r);
                     break;
                 case Cell.Grass:
+                    Gfx.Sprite(t, Art.Ground("tex_grass", c, r), CoolGrassTint, Vector2.zero, full, 8);
+                    break;
                 case Cell.Marsh:
-                    Gfx.Sprite(t, Art.Ground("tex_grass", c, r), Color.white, Vector2.zero, full, 8);
+                    Gfx.Sprite(t, Art.Ground("tex_grass", c, r), CoolMarshTint, Vector2.zero, full, 8);
                     break;
                 case Cell.Tile:
-                    // 开好的地铺成石板院子，相邻几格连成一片，不再一格一块白方砖。
-                    Gfx.Sprite(t, Art.Ground("tex_stone", c, r), Pal.Hex("F4E9D2"), Vector2.zero, full, 8);
+                    // 素玉回纹庭院阵盘：高明度暖白石板与外围冷青松草地形成明确视觉靶心，微雕格位角标一眼看清可放格
+                    Gfx.Sprite(t, Art.Ground("tex_stone", c, r), PlazaStoneTint, Vector2.zero, full, 8);
+                    Gfx.Sprite(t, Art.Frame, Pal.Hex("9B8258").A(0.26f), Vector2.zero, new Vector2(0.88f, 0.88f), 9);
                     PaveEdges(t, side, b, c, r);
                     break;
                 case Cell.Water:
-                    Gfx.Sprite(t, Art.White, Pal.Water, Vector2.zero, full, 8);
-                    for (int i = 0; i < 3; i++)
-                        Gfx.Sprite(t, Art.Stroke, Color.white.A(0.5f), new Vector2(0, 0.22f - i * 0.22f), new Vector2(0.72f, 0.18f), 9);
+                    Gfx.Sprite(t, Art.Ground("tex_water", c, r), Color.white, Vector2.zero, full, 8);
                     break;
                 case Cell.Rock:
-                    Gfx.Sprite(t, Art.Ground("tex_grass", c, r), Color.white, Vector2.zero, full, 8);
+                    Gfx.Sprite(t, Art.Ground("tex_grass", c, r), CoolGrassTint, Vector2.zero, full, 8);
                     break;
             }
             Decorate(t, side, kind, c, r);
@@ -343,13 +356,13 @@ namespace Rescue
         {
             if (c != 0 && c != Board.Cols - 1) return;
             int outward = (side == 0 ? 1 : -1) * (c == 0 ? -1 : 1);
-            var sprite = kind == Cell.Water ? Art.White : Art.Ground(kind == Cell.Path ? "tex_earth" : "tex_grass", c, r);
-            var color = kind == Cell.Water ? Pal.Water : Color.white;
+            var sprite = kind == Cell.Water ? Art.Ground("tex_water", c, r) : Art.Ground(kind == Cell.Path ? "tex_earth" : "tex_grass", c, r);
+            var color = kind == Cell.Water || kind == Cell.Path ? Color.white : (kind == Cell.Marsh ? CoolMarshTint : CoolGrassTint);
             for (int i = 1; i <= 3; i++)
                 Gfx.Sprite(t, sprite, color, new Vector2(outward * i, 0f), new Vector2(1.01f, 1.01f), 8);
         }
 
-        /// <summary>石板院子只在挨着草地、土路的那一边描一道边，院子里面不画格线。</summary>
+        /// <summary>素玉石板阵盘外缘立体台沿：冷青落地影 + 青铜古金镶边，让可放格区域立住。</summary>
         void PaveEdges(Transform t, int side, Board b, int c, int r)
         {
             var self = CellWorld(side, c, r);
@@ -358,36 +371,45 @@ namespace Rescue
                 int nc = c + d.c, nr = r + d.r;
                 if (Board.InBounds(nc, nr) && b.Cells[nc, nr] == Cell.Tile) continue;
                 var delta = (CellWorld(side, nc, nr) - self) * 0.5f;
-                var edge = Gfx.Sprite(t, Art.Stroke, Pal.PathEdge.A(0.55f), delta * 0.96f, new Vector2(1.0f, 0.06f), 9);
-                edge.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Abs(delta.x) > 0.01f ? 90 : 0);
+                float rot = Mathf.Abs(delta.x) > 0.01f ? 90f : 0f;
+                var sh = Gfx.Sprite(t, Art.White, Pal.Hex("233730").A(0.32f), delta * 1.03f, new Vector2(1.04f, 0.10f), 9);
+                sh.transform.localRotation = Quaternion.Euler(0, 0, rot);
+                var edge = Gfx.Sprite(t, Art.White, Pal.Hex("967A52").A(0.9f), delta * 0.96f, new Vector2(1.02f, 0.065f), 10);
+                edge.transform.localRotation = Quaternion.Euler(0, 0, rot);
             }
         }
 
         void PathEdges(Transform t, int side, Board b, int c, int r)
         {
             var self = CellWorld(side, c, r);
-            int salt = 0;
             foreach (var d in new[] { new CellPos(1, 0), new CellPos(-1, 0), new CellPos(0, 1), new CellPos(0, -1) })
             {
-                salt++;
                 int nc = c + d.c, nr = r + d.r;
                 if (Board.InBounds(nc, nr) && b.Cells[nc, nr] == Cell.Path) continue;
                 var delta = (CellWorld(side, nc, nr) - self) * 0.5f;
-                var edge = Gfx.Sprite(t, Art.Stroke, Pal.PathEdge.A(0.8f), delta * 0.94f, new Vector2(1.0f, 0.07f), 9);
-                edge.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Abs(delta.x) > 0.01f ? 90 : 0);
-                PathPebbles(t, delta, side, c, r, salt);
+                PathCurb(t, delta);
             }
         }
 
         void BuildCamp()
         {
-            Gfx.Sprite(_low, Art.Rounded, Pal.Ink.A(0.85f), new Vector2(-0.52f, CampY), new Vector2(6.88f, 1.22f), 1);
-            Gfx.Sprite(_low, Art.Rounded, Pal.PaperDark, new Vector2(-0.52f, CampY), new Vector2(6.76f, 1.1f), 2);
-            Gfx.Text(_low, "山寨", Fonts.Brush, 0.4f, Pal.RedDeep, new Vector2(-3.43f, CampY), 5);
+            // v1.2.8 鎏金黑漆木纹底部战术操作台（随 _low 一起适配全面屏，彻底告别素米色纸底）
+            Gfx.Sprite(_low, Art.White, LacquerDark, new Vector2(0f, MyBottom - 3.30f), new Vector2(14f, 6.60f), 0, "consoleDeck");
+            Gfx.Sprite(_low, Art.White, LacquerMid.A(0.85f), new Vector2(0f, MyBottom - 0.52f), new Vector2(14f, 0.96f), 1, "consoleBand");
+            Gfx.Sprite(_low, Art.White, BrassGold, new Vector2(0f, MyBottom - 0.02f), new Vector2(14f, 0.065f), 11, "consoleGoldRail");
+            Gfx.Sprite(_low, Art.White, Pal.Hex("120B07").A(0.75f), new Vector2(0f, MyBottom - 0.07f), new Vector2(14f, 0.04f), 11);
+
+            // 山寨五格备战木槽：严格递增 sortingOrder (2→3→4→5→6→7→8) 杜绝同层 Z 序反转
+            Gfx.Sprite(_low, Art.Rounded, Pal.Hex("120B07"), new Vector2(-0.52f, CampY), new Vector2(6.96f, 1.24f), 2);
+            Gfx.Sprite(_low, Art.Rounded, BrassGold.A(0.92f), new Vector2(-0.52f, CampY), new Vector2(6.86f, 1.15f), 3);
+            Gfx.Sprite(_low, Art.Rounded, Pal.Hex("2E1F16"), new Vector2(-0.52f, CampY), new Vector2(6.74f, 1.04f), 4);
+            Gfx.Text(_low, "山寨", Fonts.Brush, 0.4f, Pal.Hex("F6D682"), new Vector2(-3.43f, CampY), 8);
             for (int i = 0; i < _campSlots.Length; i++)
             {
-                _campSlots[i] = Gfx.Sprite(_low, Art.Rounded, Pal.Paper.A(0.9f), CampWorld(i), new Vector2(0.98f, 0.98f), 4, "slot");
-                _campPlus[i] = Gfx.Text(_low, "", Fonts.Kai, 0.48f, Pal.InkSoft, CampWorld(i), 6);
+                Gfx.Sprite(_low, Art.Rounded, Pal.Hex("1A110C"), CampWorld(i), new Vector2(0.99f, 0.99f), 5);
+                _campSlots[i] = Gfx.Sprite(_low, Art.Rounded, Pal.Hex("EFE3C8"), CampWorld(i), new Vector2(0.91f, 0.91f), 6, "slot");
+                Gfx.Sprite(_low, Art.Frame, Pal.Hex("B89763").A(0.60f), CampWorld(i), new Vector2(0.91f, 0.91f), 7);
+                _campPlus[i] = Gfx.Text(_low, "", Fonts.Kai, 0.48f, Pal.InkSoft, CampWorld(i), 8);
             }
 
             _rescueRoot = new GameObject("rescue").transform;
@@ -472,14 +494,21 @@ namespace Rescue
 
         void BuildHud()
         {
-            Gfx.Sprite(_low, Art.Rounded, Pal.Shadow, new Vector2(0.2f, ButtonY - 0.09f), new Vector2(RecruitW, RecruitH), 48);
-            _recruitRimSr = Gfx.Sprite(_low, Art.Rounded, Pal.Ink, new Vector2(0.2f, ButtonY), new Vector2(RecruitW + 0.16f, RecruitH + 0.16f), 49, "recruitRim");
+            // v1.2.8 顶部鎏金黑漆木梁（覆盖胶囊安全区与标题区，底边贴齐敌方棋盘上沿 6.13f，层次清晰不遮敌宋江）
+            Gfx.Sprite(_root, Art.White, LacquerDark, new Vector2(0f, 8.13f), new Vector2(14f, 4.0f), 9, "topHeaderBg");
+            Gfx.Sprite(_root, Art.White, Pal.Hex("120B07").A(0.45f), new Vector2(0f, 6.07f), new Vector2(14f, 0.12f), 10);
+            Gfx.Sprite(_root, Art.White, BrassGold, new Vector2(0f, 6.13f), new Vector2(14f, 0.06f), 11, "topHeaderGoldRail");
+
+            // 居中朱红鎏金立体「聚 义」主按钮
+            Gfx.Sprite(_low, Art.Rounded, Pal.Hex("0F0906").A(0.85f), new Vector2(0.2f, ButtonY - 0.08f), new Vector2(RecruitW + 0.18f, RecruitH + 0.16f), 48);
+            _recruitRimSr = Gfx.Sprite(_low, Art.Rounded, BrassGold, new Vector2(0.2f, ButtonY), new Vector2(RecruitW + 0.16f, RecruitH + 0.16f), 49, "recruitRim");
             _recruitRim = _recruitRimSr.transform;
-            _recruitBtn = Gfx.Sprite(_low, Art.Rounded, Pal.Hex("3A342C"), new Vector2(0.2f, ButtonY), new Vector2(RecruitW, RecruitH), 50, "recruit");
-            _recruitFill = Gfx.Sprite(_low, Art.Progress, Pal.Hex("C4894A"), new Vector2(0.2f, ButtonY), new Vector2(RecruitW, RecruitH), 51, "recruitFill");
+            _recruitBtn = Gfx.Sprite(_low, Art.Rounded, Pal.Hex("382118"), new Vector2(0.2f, ButtonY), new Vector2(RecruitW, RecruitH), 50, "recruit");
+            _recruitFill = Gfx.Sprite(_low, Art.Progress, Pal.Hex("C43524"), new Vector2(0.2f, ButtonY), new Vector2(RecruitW, RecruitH), 51, "recruitFill");
             _recruitFill.enabled = false;
-            _recruitLabel = Gfx.Text(_low, "聚  义", Fonts.Brush, 0.5f, Pal.Paper, new Vector2(0.2f, ButtonY + 0.14f), 52);
-            _recruitCost = Gfx.Text(_low, "", Fonts.Kai, 0.26f, Pal.Paper, new Vector2(0.32f, ButtonY - 0.27f), 52);
+            _recruitShineSr = Gfx.Sprite(_low, Art.Rounded, Color.white.A(0.16f), new Vector2(0.2f, ButtonY + 0.24f), new Vector2(RecruitW - 0.28f, 0.24f), 51, "recruitShine");
+            _recruitLabel = Gfx.Text(_low, "聚  义", Fonts.Brush, 0.5f, Pal.Hex("FFF4D2"), new Vector2(0.2f, ButtonY + 0.14f), 52);
+            _recruitCost = Gfx.Text(_low, "", Fonts.Kai, 0.26f, Pal.Hex("FFE6A8"), new Vector2(0.32f, ButtonY - 0.27f), 52);
             _recruitBun = Gfx.Sprite(_low, Art.Img("bun"), Color.white, new Vector2(-0.06f, ButtonY - 0.27f), Vector2.one * 0.26f, 52).transform;
 
             _mengBtn = ItemButton(0, ItemSlot(0), "it_menghan", "蒙汗药", Pal.Hex("C9A6EE"), out _mengText);
@@ -494,43 +523,44 @@ namespace Rescue
 
             _pauseBtn = Gfx.Sprite(_root, Art.Img("ui_pause"), Color.white, new Vector2(-3.55f, TopY), new Vector2(0.74f, 0.74f), 50, "pause");
 
-            Gfx.Sprite(_root, Art.Rounded, Pal.Ink.A(0.85f), new Vector2(-2.30f, TopY), new Vector2(1.50f, 0.60f), 49);
+            Gfx.Sprite(_root, Art.Rounded, BrassGold.A(0.85f), new Vector2(-2.30f, TopY), new Vector2(1.56f, 0.64f), 48);
+            Gfx.Sprite(_root, Art.Rounded, Pal.Hex("170F0A"), new Vector2(-2.30f, TopY), new Vector2(1.48f, 0.56f), 49);
             _bunIcon = Gfx.Sprite(_root, Art.Img("bun"), Color.white, new Vector2(-2.82f, TopY), Vector2.one * 0.50f, 51, "bun").transform;
-            _bunsText = Gfx.Text(_root, "0", Fonts.Kai, 0.38f, Pal.Paper, new Vector2(-2.06f, TopY), 52);
+            _bunsText = Gfx.Text(_root, "0", Fonts.Kai, 0.38f, Pal.Hex("FFE7A8"), new Vector2(-2.06f, TopY), 52);
 
-            // 右上角留给微信胶囊，标题与波次上下拉开间距杜绝重叠。
-            _titleText = Gfx.Text(_root, M.Chapter.Name, Fonts.Brush, 0.36f, Pal.Ink, new Vector2(-0.12f, TopY + 0.17f), 52);
-            _waveText = Gfx.Text(_root, "", Fonts.Kai, 0.21f, Pal.InkSoft, new Vector2(-0.12f, TopY - 0.17f), 52);
+            // 右上角留给微信胶囊，鎏金标题与暖白波次字在黑漆木梁上高反差呈现，底部留足安全距离避开金线。
+            _titleText = Gfx.Text(_root, M.Chapter.Name, Fonts.Brush, 0.37f, Pal.Hex("F8D98A"), new Vector2(-0.12f, TopY + 0.21f), 52);
+            _waveText = Gfx.Text(_root, "", Fonts.Kai, 0.21f, Pal.Hex("E4D5B8"), new Vector2(-0.12f, TopY - 0.11f), 52);
 
-            _midInk = Gfx.Sprite(_root, Art.Rounded, Pal.Ink.A(0.85f), new Vector2(0, WallY), new Vector2(3.3f, 0.34f), 11);
-            _midPaper = Gfx.Sprite(_root, Art.Rounded, Pal.Paper, new Vector2(0, WallY), new Vector2(3.2f, 0.28f), 12);
+            _midInk = Gfx.Sprite(_root, Art.Rounded, BrassGold.A(0.92f), new Vector2(0, WallY), new Vector2(3.34f, 0.37f), 11);
+            _midPaper = Gfx.Sprite(_root, Art.Rounded, Pal.Hex("FAF0D7"), new Vector2(0, WallY), new Vector2(3.22f, 0.29f), 12);
             _midText = Gfx.Text(_root, "", Fonts.Kai, 0.26f, Pal.Ink, new Vector2(0, WallY), 13);
 
-            // 城墙左右两侧：左「军情」入口，右「1×/1.5×/2×」倍速切换（避开右上角微信胶囊且拇指顺手）
+            // 城墙左右两侧：左「军情」入口，右「1×/1.5×/2×」倍速切换（鎏金黑漆描边统一视觉语言）
             _intelRoot = new GameObject("intelBtn").transform;
             _intelRoot.SetParent(_root, false);
             _intelRoot.localPosition = new Vector2(-2.95f, WallY);
-            Gfx.Sprite(_intelRoot, Art.Rounded, Pal.Ink.A(0.9f), Vector2.zero, new Vector2(1.36f, 0.40f), 49);
-            _intelBg = Gfx.Sprite(_intelRoot, Art.Rounded, Pal.Hex("F2E3BE"), Vector2.zero, new Vector2(1.28f, 0.33f), 50);
+            Gfx.Sprite(_intelRoot, Art.Rounded, BrassGold.A(0.92f), Vector2.zero, new Vector2(1.38f, 0.42f), 49);
+            _intelBg = Gfx.Sprite(_intelRoot, Art.Rounded, Pal.Hex("FAF0D7"), Vector2.zero, new Vector2(1.28f, 0.33f), 50);
             _intelText = Gfx.Text(_intelRoot, "军情密报", Fonts.Kai, 0.21f, Pal.RedDeep, Vector2.zero, 51);
 
             _speedRoot = new GameObject("speedBtn").transform;
             _speedRoot.SetParent(_root, false);
             _speedRoot.localPosition = new Vector2(2.95f, WallY);
-            Gfx.Sprite(_speedRoot, Art.Rounded, Pal.Ink.A(0.9f), Vector2.zero, new Vector2(1.36f, 0.40f), 49);
-            _speedBg = Gfx.Sprite(_speedRoot, Art.Rounded, Pal.Hex("3E352B"), Vector2.zero, new Vector2(1.28f, 0.33f), 50);
-            _speedText = Gfx.Text(_speedRoot, "1× 速", Fonts.Kai, 0.22f, Pal.Paper, Vector2.zero, 51);
+            Gfx.Sprite(_speedRoot, Art.Rounded, BrassGold.A(0.92f), Vector2.zero, new Vector2(1.38f, 0.42f), 49);
+            _speedBg = Gfx.Sprite(_speedRoot, Art.Rounded, Pal.Hex("2E2017"), Vector2.zero, new Vector2(1.28f, 0.33f), 50);
+            _speedText = Gfx.Text(_speedRoot, "1× 速", Fonts.Kai, 0.22f, Pal.Hex("FFE7A8"), Vector2.zero, 51);
             ApplySavedSpeed();
 
-            // 聚义按钮右侧：常驻「本回名谱」拼字速查条（实时高亮已持金字与缺字、标注★克星）
+            // 聚义按钮右侧：鎏金框「本回名谱」拼字速查卷轴（差一字合将时金边脉冲呼吸）
             _recipeRoot = new GameObject("recipeBar").transform;
             _recipeRoot.SetParent(_low, false);
             _recipeRoot.localPosition = new Vector2(2.82f, ButtonY);
-            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Shadow, new Vector2(0.03f, -0.06f), new Vector2(2.16f, 1.04f), 48);
-            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Ink.A(0.88f), Vector2.zero, new Vector2(2.16f, 1.04f), 49);
-            _recipeBg = Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("F4E7C7"), Vector2.zero, new Vector2(2.06f, 0.94f), 50);
-            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("9E2B20"), new Vector2(0f, 0.36f), new Vector2(1.26f, 0.24f), 51);
-            Gfx.Text(_recipeRoot, "本回名谱", Fonts.Kai, 0.16f, Pal.Paper, new Vector2(0f, 0.36f), 52);
+            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("0F0906").A(0.85f), new Vector2(0.03f, -0.06f), new Vector2(2.20f, 1.08f), 48);
+            _recipeRimSr = Gfx.Sprite(_recipeRoot, Art.Rounded, BrassGold, Vector2.zero, new Vector2(2.20f, 1.08f), 49);
+            _recipeBg = Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("FAF0D7"), Vector2.zero, new Vector2(2.08f, 0.96f), 50);
+            Gfx.Sprite(_recipeRoot, Art.Rounded, Pal.Hex("A8281D"), new Vector2(0f, 0.36f), new Vector2(1.30f, 0.25f), 51);
+            Gfx.Text(_recipeRoot, "本回名谱", Fonts.Kai, 0.16f, Pal.Hex("FFE8A3"), new Vector2(0f, 0.36f), 52);
             _recipeText = Gfx.Text(_recipeRoot, "", Fonts.Kai, 0.19f, Pal.Ink, new Vector2(0f, -0.09f), 52);
             _recipeText.richText = true;
             _recipeText.lineSpacing = 1.08f;
@@ -608,6 +638,7 @@ namespace Rescue
             var nem = M.Chapter.Boss != null ? M.Chapter.Boss.Nemesis : (HeroId)(-1);
 
             var sb = new System.Text.StringBuilder();
+            _nearChars.Clear();
             bool anyNear = false;
             int perRow = visible.Count <= 4 ? 2 : 3;
             for (int i = 0; i < visible.Count && i < 6; i++)
@@ -623,7 +654,12 @@ namespace Rescue
                 int have = 0;
                 for (int k = 0; k < d.Name.Length; k++) if (held.Contains(d.Name[k])) have++;
                 bool near = have > 0 && have == d.Name.Length - 1;
-                if (near) anyNear = true;
+                if (near)
+                {
+                    anyNear = true;
+                    for (int k = 0; k < d.Name.Length; k++)
+                        if (held.Contains(d.Name[k])) _nearChars.Add(d.Name[k]);
+                }
                 if (isNem) sb.Append("<color=#C0392B>★</color>");
                 for (int k = 0; k < d.Name.Length; k++)
                 {
@@ -636,9 +672,11 @@ namespace Rescue
                         sb.Append("<color=#6A5A46>").Append(ch).Append("</color>");
                 }
             }
+            _anyNear = anyNear;
             _recipeText.text = sb.ToString();
             Gfx.SetHeight(_recipeText, visible.Count > 4 ? 0.165f : 0.195f);
-            if (_recipeBg != null) _recipeBg.color = anyNear ? Pal.Hex("FFF0BE") : Pal.Hex("F4E7C7");
+            if (_recipeBg != null) _recipeBg.color = anyNear ? Pal.Hex("FFF2C4") : Pal.Hex("FAF0D7");
+            if (_recipeRimSr != null && !anyNear) _recipeRimSr.color = BrassGold;
         }
 
         /// <summary>圆形道具钮：稀有度色圆底 + 图标 + 右上角红色数量角标 + 底部名字条，外圈金环。</summary>
@@ -777,13 +815,21 @@ namespace Rescue
             if (_recruitRimSr != null)
             {
                 _recruitRimSr.size = new Vector2(RecruitW + 0.16f, RecruitH + 0.16f) * pulse * squash;
-                _recruitRimSr.color = half ? Color.Lerp(Pal.GoldBright, Pal.Red, 0.35f + 0.35f * Mathf.Sin(Time.time * 9f)) : Pal.Ink;
+                _recruitRimSr.color = half
+                    ? Color.Lerp(Pal.Hex("FFE678"), Pal.Red, 0.35f + 0.35f * Mathf.Sin(Time.time * 9f))
+                    : can ? Color.Lerp(BrassGold, Pal.Hex("FFE680"), 0.35f + 0.35f * Mathf.Sin(Time.time * 5f)) : Pal.Hex("7C6238");
+            }
+            if (_recruitShineSr != null)
+            {
+                _recruitShineSr.enabled = !over && (can || _recruitShown > 0.3f);
+                _recruitShineSr.transform.localPosition = new Vector2(0.2f, ButtonY + 0.24f * pulse * squash + sink);
+                _recruitShineSr.size = new Vector2((RecruitW - 0.28f) * pulse * squash, 0.22f * pulse * squash);
             }
             _recruitLabel.transform.localPosition = new Vector2(0.2f, ButtonY + 0.14f + sink);
             _recruitCost.transform.localPosition = new Vector2(0.32f, ButtonY - 0.27f + sink);
             _recruitBun.localPosition = new Vector2(-0.06f, ButtonY - 0.27f + sink);
             _recruitBtn.size = new Vector2(RecruitW, RecruitH) * pulse * squash;
-            var face = over ? Pal.Ink : Pal.Hex("3A342C");
+            var face = over ? Pal.Ink : Pal.Hex("382118");
             _recruitBtn.color = _recruitDown ? face * 0.82f : face;
             _recruitFill.enabled = !over && _recruitShown > 0.02f;
             if (_recruitFill.enabled)
@@ -795,11 +841,15 @@ namespace Rescue
                 float left = 0.2f - RecruitW * pulse * squash * 0.5f;
                 _recruitFill.size = new Vector2(w, h);
                 _recruitFill.transform.localPosition = new Vector2(left + w * 0.5f, ButtonY + sink);
-                var body = half ? Pal.Hex("B8791E") : Pal.Hex("8A5649");
-                var ready = half ? Pal.Hex("D68910") : Pal.Hex("BD6247");
-                var hot = half ? Pal.Hex("FFD54F") : Pal.Hex("E88862");
+                var body = half ? Pal.Hex("B8791E") : Pal.Hex("7D2B22");
+                var ready = half ? Pal.Hex("D68910") : Pal.Hex("C43524");
+                var hot = half ? Pal.Hex("FFD54F") : Pal.Hex("E85838");
                 float breathe = can ? 0.5f + 0.5f * Mathf.Sin(Time.time * (half ? 9f : 4.5f)) : 0f;
                 _recruitFill.color = full ? Color.Lerp(ready, hot, Mathf.Max(_recruitFlash, breathe)) : body;
+            }
+            if (_recipeRimSr != null && _anyNear)
+            {
+                _recipeRimSr.color = Color.Lerp(BrassGold, Pal.Hex("FFF08C"), 0.5f + 0.5f * Mathf.Sin(Time.time * 7f));
             }
             _recruitLabel.text = over ? "遣散" : half ? "半价聚义" : "聚  义";
             _recruitLabel.color = half ? Pal.Hex("FFF4B8") : Pal.Paper;
@@ -1008,6 +1058,7 @@ namespace Rescue
                     var hero = side.HeroAt(c, r);
                     v.Hero = hero;
                     v.SetStun(piece.StunT > 0);
+                    v.SetNearHero(s == 0 && hero == null && piece.Type == PieceType.HeroChar && _nearChars.Contains(piece.Char));
                     if (v != _drag) v.Target = CellWorld(s, c, r);
                     if (snap) v.Root.localPosition = v.Target;
                 }
@@ -1041,6 +1092,7 @@ namespace Rescue
                 var v = GetPiece(piece, 0);
                 v.Hero = null;
                 v.SetStun(piece.StunT > 0);
+                v.SetNearHero(piece.Type == PieceType.HeroChar && _nearChars.Contains(piece.Char));
                 if (v != _drag) v.Target = CampWorld(i);
                 if (fresh) v.Root.localPosition = v.Target;
                 if (_rowRefresh && v != _drag) v.PopStagger(i * 0.075f);
@@ -3528,9 +3580,21 @@ namespace Rescue
 
             public void Punch(float amount) => _punch = Mathf.Max(_punch, amount);
 
-            SpriteRenderer _chainA, _chainB, _stunBg;
+            SpriteRenderer _chainA, _chainB, _stunBg, _nearRing;
             TextMesh _stunMark;
-            bool _stunned;
+            bool _stunned, _nearHero;
+
+            /// <summary>v1.2.8 差一字即可拼出大将时的金丝呼吸光环：不遮字面、零 GC。</summary>
+            public void SetNearHero(bool on)
+            {
+                if (on == _nearHero) return;
+                _nearHero = on;
+                if (on && _nearRing == null)
+                {
+                    _nearRing = Gfx.Sprite(Root, Art.Ring, Pal.Hex("FFE066").A(0.88f), new Vector2(0, _figure ? -0.10f : 0f), new Vector2(1.06f, 1.06f), _baseOrder + 1, "nearRing");
+                }
+                if (_nearRing != null) _nearRing.enabled = on;
+            }
 
             /// <summary>被头目定身：两道铁链交叉锁住，角上一枚红「定」字，字发灰。</summary>
             public void SetStun(bool on)
@@ -3625,6 +3689,13 @@ namespace Rescue
                 {
                     _lastLevel = key;
                     Refresh();
+                }
+                if (_nearHero && _nearRing != null)
+                {
+                    float p = 0.5f + 0.5f * Mathf.Sin(Time.time * 7f);
+                    float sc = Mathf.Lerp(0.98f, 1.12f, p);
+                    _nearRing.transform.localScale = new Vector3(sc, sc, 1f);
+                    _nearRing.color = Color.Lerp(Pal.Hex("F2B830").A(0.65f), Pal.Hex("FFF29C").A(0.95f), p);
                 }
                 if (_popDelay > 0f)
                 {

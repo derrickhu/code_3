@@ -43,6 +43,18 @@ namespace Rescue.Tests
         }
 
         [Test]
+        public void BattleTerrainTextures_AllFourLoadAsSeamless512Sprites()
+        {
+            foreach (var name in new[] { "tex_grass", "tex_earth", "tex_stone", "tex_water" })
+            {
+                var sp = Resources.Load<Sprite>("Art/" + name);
+                Assert.IsNotNull(sp, $"缺少战场冷暖分层无缝贴图 Sprite: Resources/Art/{name}");
+                Assert.AreEqual(512, sp.texture.width, $"{name} 宽度应为 512");
+                Assert.AreEqual(512, sp.texture.height, $"{name} 高度应为 512");
+            }
+        }
+
+        [Test]
         public void PublishAnalytics_SetUserId_BackfillsPendingEmptyUserIdEvents()
         {
             var client = new PublishAnalyticsClient();

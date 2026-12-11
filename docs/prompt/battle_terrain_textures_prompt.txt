@@ -1,0 +1,10 @@
+# 《营救宋江》v1.2.8 冷暖分层水墨战场 4 张无缝地表材质 Prompt 存档
+
+遵循 `game-art-pipeline/references/visual-hierarchy-and-color-layering.md`：
+- L0 地表压低饱和度、去高频杂讯、调冷青松绿/青瓷水色，彻底拉开前景暖金好汉与官兵剪影的图底分离度（目标 STAGE_FLAT_CONTRAST >= 0.30）；
+- 4 张独立 1:1 全分辨率生成后经 Python 边界无缝融合校验输出 512×512 RGBA PNG 入库 `Assets/Resources/Art/`。
+
+1. `tex_grass`: Seamless top-down 2D game ground texture of a calm cool-toned Song Dynasty watercolor sage-pine meadow (#6D8D79 to #7EA18B), soft misty celadon green watercolor gouache washes, very low visual noise, smooth painterly brushstrokes, flat overhead camera, edge-to-edge uniform illumination. NO TEXT, no flowers, no trees, no borders, no objects.
+2. `tex_earth`: Seamless top-down 2D game road texture of a clean smooth ancient Chinese packed sandstone mountain path (#D8C5A2 to #C8B18B), gentle soft warm-beige watercolor wash and subtle fine mineral grain, calm low-noise surface for high-contrast game character readability, flat overhead camera, uniform lighting. NO TEXT, no large rocks, no pebbles, no borders, no shadows.
+3. `tex_stone`: Seamless top-down 2D game courtyard floor texture of clean luminous warm ivory-limestone Song Dynasty carved paving slabs (#EFE6D2 to #E2D6BA), tidy regular subtle beveled flagstone seams in soft warm taupe, calm smooth low-noise stone face with delicate matte luster, flat overhead camera, uniform lighting. NO TEXT, no cracks, no moss, no borders, no dark outlines.
+4. `tex_water`: Seamless top-down 2D game water texture of tranquil celadon-teal Song Dynasty ink-wash river water (#5A8B9C to #73A4B4), soft flowing horizontal watercolor currents and delicate pale jade ripple highlights, calm painterly 2D game art style, flat overhead camera, uniform illumination. NO TEXT, no boats, no lotus, no fish, no borders.

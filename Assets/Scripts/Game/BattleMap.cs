@@ -42,7 +42,7 @@ namespace Rescue
             _sways.Add(new Sway { T = t, Phase = Random.Range(0f, 6.28f), Amp = amp, Speed = speed, BaseScale = t.localScale, Stretch = stretch });
         }
 
-        /// <summary>按格子类型撒点缀；用格子坐标做种子，每局同一张图摆放一致。</summary>
+        /// <summary>按格子类型撒点缀；用格子坐标做种子，每局同一张图摆放一致。v1.2.8 压低草地高频杂讯，让前景角色更跳出。</summary>
         void Decorate(Transform t, int side, Cell kind, int c, int r)
         {
             switch (kind)
@@ -52,31 +52,31 @@ namespace Rescue
                 {
                     float roll = Hash01(side, c, r, 1);
                     var corner = new Vector2(Hash01(side, c, r, 2) < 0.5f ? -0.3f : 0.3f, Hash01(side, c, r, 3) < 0.5f ? -0.3f : 0.28f);
-                    if (roll < 0.34f)
+                    if (roll < 0.22f)
                     {
-                        var g = Gfx.Sprite(t, Art.Img("map_grass"), Color.white, corner, Vector2.one * (0.3f + Hash01(side, c, r, 4) * 0.12f), 9, "tuft");
-                        AddSway(g.transform, 6f, 1.6f);
+                        var g = Gfx.Sprite(t, Art.Img("map_grass"), Pal.Hex("DDECE2"), corner, Vector2.one * (0.28f + Hash01(side, c, r, 4) * 0.1f), 9, "tuft");
+                        AddSway(g.transform, 5f, 1.5f);
                     }
-                    else if (roll < 0.46f)
+                    else if (roll < 0.30f)
                     {
-                        var f = Gfx.Sprite(t, Art.Img("map_flowers"), Color.white, corner, Vector2.one * 0.34f, 9, "flower");
-                        AddSway(f.transform, 5f, 1.3f);
+                        var f = Gfx.Sprite(t, Art.Img("map_flowers"), Color.white.A(0.92f), corner, Vector2.one * 0.30f, 9, "flower");
+                        AddSway(f.transform, 4f, 1.3f);
                     }
-                    else if (roll < 0.54f)
-                        Gfx.Sprite(t, Art.Img("map_pebbles"), Color.white, corner, Vector2.one * 0.26f, 9, "pebble");
-                    else if (roll < 0.58f)
-                        Gfx.Sprite(t, Art.Img("map_stump"), Color.white, corner, Vector2.one * 0.36f, 9, "stump");
-                    if (kind == Cell.Marsh && Hash01(side, c, r, 5) < 0.6f)
+                    else if (roll < 0.35f)
+                        Gfx.Sprite(t, Art.Img("map_pebbles"), Pal.Hex("D8DED8"), corner, Vector2.one * 0.24f, 9, "pebble");
+                    else if (roll < 0.38f)
+                        Gfx.Sprite(t, Art.Img("map_stump"), Pal.Hex("E6DDD0"), corner, Vector2.one * 0.34f, 9, "stump");
+                    if (kind == Cell.Marsh && Hash01(side, c, r, 5) < 0.52f)
                     {
-                        var reed = Gfx.Sprite(t, Art.Img("map_reeds"), Color.white, -corner * 0.9f, Vector2.one * 0.42f, 9, "reed");
-                        AddSway(reed.transform, 7f, 1.2f);
+                        var reed = Gfx.Sprite(t, Art.Img("map_reeds"), Pal.Hex("D2E6DC"), -corner * 0.9f, Vector2.one * 0.40f, 9, "reed");
+                        AddSway(reed.transform, 6f, 1.2f);
                     }
                     break;
                 }
                 case Cell.Water:
-                    if (Hash01(side, c, r, 6) < 0.45f)
+                    if (Hash01(side, c, r, 6) < 0.42f)
                     {
-                        var p = new Vector2(Hash01(side, c, r, 7) - 0.5f, Hash01(side, c, r, 8) - 0.5f) * 0.5f;
+                        var p = new Vector2(Hash01(side, c, r, 7) - 0.5f, Hash01(side, c, r, 8) - 0.5f) * 0.48f;
                         var lotus = Gfx.Sprite(t, Art.Img("map_lotus"), Color.white, p, Vector2.one * 0.34f, 10, "lotus");
                         AddSway(lotus.transform, 4f, 0.8f);
                     }
@@ -87,19 +87,20 @@ namespace Rescue
             }
         }
 
-        /// <summary>路边一溜卵石，比一根线更像原作的石子路沿。</summary>
-        void PathPebbles(Transform t, Vector2 delta, int side, int c, int r, int salt)
+        /// <summary>v1.2.8 立体石坎路沿（替代旧版灰圆点串）：外侧冷青赛璐璐投影 + 中层暖砂石沿 + 内侧细亮棱，干净利落。</summary>
+        void PathCurb(Transform t, Vector2 delta)
         {
             bool vertical = Mathf.Abs(delta.x) > 0.01f;
-            var along = vertical ? Vector2.up : Vector2.right;
-            for (int i = 0; i < 4; i++)
-            {
-                float u = -0.39f + i * 0.26f + (Hash01(side, c, r, salt * 10 + i) - 0.5f) * 0.08f;
-                float s = 0.09f + Hash01(side, c, r, salt * 10 + i + 5) * 0.05f;
-                var p = delta * 0.93f + along * u;
-                Gfx.Sprite(t, Art.Circle, Pal.InkSoft.A(0.85f), p + new Vector2(0.01f, -0.015f), new Vector2(s * 1.25f, s), 10);
-                Gfx.Sprite(t, Art.Circle, Pal.Hex("B9AE9C"), p, new Vector2(s * 1.05f, s * 0.8f), 10);
-            }
+            float rot = vertical ? 90f : 0f;
+            // 草地侧冷青接地投影（微偏外侧，拉开官道立体层差）
+            var sh = Gfx.Sprite(t, Art.White, Pal.Hex("243B34").A(0.32f), delta * 1.03f, new Vector2(1.04f, 0.11f), 9);
+            sh.transform.localRotation = Quaternion.Euler(0, 0, rot);
+            // 暖砂岩路沿石坎
+            var curb = Gfx.Sprite(t, Art.White, Pal.Hex("A68B64").A(0.92f), delta * 0.95f, new Vector2(1.02f, 0.075f), 10);
+            curb.transform.localRotation = Quaternion.Euler(0, 0, rot);
+            // 路沿内侧浅玉高光棱
+            var hi = Gfx.Sprite(t, Art.White, Pal.Hex("F2E7CF").A(0.62f), delta * 0.89f, new Vector2(1.0f, 0.032f), 10);
+            hi.transform.localRotation = Quaternion.Euler(0, 0, rot);
         }
 
         /// <summary>出兵口：草丛后插一面迎风飘的官军战旗。</summary>
