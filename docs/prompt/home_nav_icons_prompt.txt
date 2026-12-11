@@ -1,0 +1,23 @@
+A clean 4-column by 3-row uniform game UI icon sprite sheet containing 12 separate standalone ancient Chinese Water Margin cartoon game icons, arranged cleanly in an invisible 4x3 grid with generous empty space around every single icon, placed on a completely flat uniform pale gray studio background (#E6EAEF).
+
+Art style: Charming Chinese cartoon ink-illustration mobile game UI icon style matching bold hand-drawn dark charcoal-brown outer ink contours, crisp cel-shaded lighting, rich warm saturation, plump chunky silhouettes readable at small sizes, subtle warm top-left specular highlights.
+
+Row 1 (left to right):
+1. Chunky antique copper-bronze mechanical gear wheel with bright coin-yellow brass rivets and chestnut wood center hub.
+2. Thick ancient Chinese thread-bound hero manual book tilted in 3/4 view, deep indigo-blue fabric cover, cream parchment page edges, bright coin-yellow metal corners, and a red-envelope crimson bookmark tassel.
+3. Partially unrolled cream parchment calligraphy scroll with chestnut wood rollers, bright coin-yellow end caps, and a bamboo-and-ink brush resting diagonally across the scroll.
+4. Plump round red-envelope crimson Chinese war drum studded with bright coin-yellow brass tacks, wooden stand base, and two crossed chestnut drumsticks resting on top.
+
+Row 2 (left to right):
+5. Heroic triangular red-envelope crimson silk war banner flag fluttering dynamically on a gleaming bright coin-yellow spear pole with a flowing crimson tassel.
+6. Ornate open red-envelope crimson and chestnut lacquer treasure chest trimmed with bright coin-yellow gold bands, overflowing with gleaming bright yellow coins and tiny warm sparkles.
+7. Plump bulging cream-burlap military grain and silver supply pouch tightly cinched with a red-envelope crimson silk bow, overflowing at the top with shiny coin-yellow gold ingots.
+8. Festive ornate Chinese palace lantern glowing warmly from inside, red-envelope crimson silk panels, bright coin-yellow frame trim, jade-green beads, and a flowing crimson tassel below.
+
+Row 3 (left to right):
+9. Prestigious chunky bright coin-yellow imperial champion trophy cup with curled dragon handles, draped with a red-envelope crimson ribbon and a round jade-green gem centerpiece.
+10. Diagonal unrolled cream parchment ancient battle map scroll with subtle inked mountains, stamped with a round red-envelope crimson wax seal and a tiny bright coin-yellow pennant pin.
+11. Crossed silver-steel Chinese broadsword (dadao with red silk sash) and gleaming silver-steel halberd spear behind a chunky round chestnut wood and copper-bronze shield.
+12. Plump glossy amber-orange martial arts wine gourd tied around the waist with a red-envelope crimson cord and topped with a wooden cork stopper.
+
+Strict layout & hygiene: Each of the 12 icons is completely isolated inside its own cell with wide empty pale gray margin on all four sides, zero touching between adjacent icons, zero grid lines, zero borders, zero frames, zero drop shadows on the background. NO TEXT, no Chinese characters, no letters, no numbers, no labels, no captions, no watermarks anywhere in the image.

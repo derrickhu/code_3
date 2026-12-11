@@ -258,10 +258,10 @@ namespace Songjiang.TestHarness
             new AuditScenario
             {
                 Id = "team",
-                Label = "聚义厅备战（自动阶梯升压横幅）",
+                Label = "聚义厅备战（108将水墨立绘点将+自动阶梯升压横幅）",
                 EnterRoutine = () => Enter(() => OpenHomeWith(ChapterDef.StoryCount, false).ShowTeam()),
-                SettleFrames = 10,
-                ExtraWaitSec = 0.40f,
+                SettleFrames = 14,
+                ExtraWaitSec = 0.65f,
             },
             new AuditScenario
             {
@@ -368,19 +368,26 @@ namespace Songjiang.TestHarness
             var tl = home.Find("topLeft");
             if (tl != null)
             {
-                var activeLeft = new List<(string glyph, float y)>();
+                var activeLeft = new List<(string label, bool hasIcon, float y)>();
                 for (int i = 0; i < tl.childCount; i++)
                 {
                     var ch = tl.GetChild(i);
                     if (!ch.gameObject.activeInHierarchy || ch.name != "medal") continue;
-                    var g = ch.Find("glyph")?.GetComponent<UnityEngine.UI.Text>();
-                    if (g != null) activeLeft.Add((g.text, ((RectTransform)ch).anchoredPosition.y));
+                    var lbl = ch.Find("labelText")?.GetComponent<UnityEngine.UI.Text>()
+                        ?? ch.Find("glyph")?.GetComponent<UnityEngine.UI.Text>();
+                    var ico = ch.Find("icon")?.GetComponent<UnityEngine.UI.Image>();
+                    if (lbl != null) activeLeft.Add((lbl.text, ico != null && ico.sprite != null, ((RectTransform)ch).anchoredPosition.y));
                 }
                 activeLeft.Sort((a, b) => b.y.CompareTo(a.y)); // 由上到下
-                string seq = string.Join("", activeLeft.ConvertAll(x => x.glyph));
-                string expectSeq = fullUnlocked ? "设谱回战圈" : "设谱回圈";
+                string seq = string.Join("|", activeLeft.ConvertAll(x => x.label));
+                string expectSeq = fullUnlocked ? "设置|好汉谱|回目讲堂|每日一战|游戏圈" : "设置|好汉谱|回目讲堂|游戏圈";
                 if (seq != expectSeq)
                     issues.Add(ContractFail("LEFT_COLUMN_ORDER", $"左列入口序列异常: actual='{seq}' expected='{expectSeq}'", "Home/topLeft"));
+                foreach (var entry in activeLeft)
+                {
+                    if (!entry.hasIcon)
+                        issues.Add(ContractFail("HOME_NAV_ICON_MISSING", $"左列入口「{entry.label}」未加载水墨彩绘图标", "Home/topLeft"));
+                }
             }
             return issues;
         }

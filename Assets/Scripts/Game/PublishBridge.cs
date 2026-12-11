@@ -41,11 +41,17 @@ namespace Rescue
                 IsDevtoolsProvider = () => Gm.IsDevEnv,
                 IsWeChatProvider = () => WxSession.InWeChat,
                 PlatformNameProvider = DetectPlatformName,
-                UserIdProvider = () => Backend.UserId,
-                OpenIdProvider = () => Backend.OpenId,
+                UserIdProvider = () => Backend.KnownUserId,
+                OpenIdProvider = () => Backend.KnownOpenId,
                 UnionIdProvider = () => Backend.UnionId,
                 EnsureIdentityAsync = EnsureIdentityForManageAsync,
             });
+
+            string cachedUid = Backend.WarmupCachedUserId();
+            if (!string.IsNullOrEmpty(cachedUid))
+            {
+                Analytics.SeedCachedUser(cachedUid);
+            }
 
             if (!Application.isEditor && !Application.isBatchMode)
             {
@@ -83,6 +89,7 @@ namespace Rescue
 
             PublishAuthClient.SyncSession(session, persist: true);
             PublishAuthClient.LogIdentity(string.IsNullOrEmpty(source) ? "login" : source, session);
+            Analytics.SyncResolvedUser(userId);
 
             if (!Save.Volatile && !Application.isBatchMode)
             {

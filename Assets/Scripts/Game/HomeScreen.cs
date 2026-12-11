@@ -137,15 +137,15 @@ namespace Rescue
             var tl = Corner(0f, 1f, "topLeft");
             BuildHud(tl, out _coins, out _stamina, true);
 
-            // v1.2.2 数据驱动精简：左列保留老玩家原序高频与战略推广入口（只将极低频「公告」收进设置）
-            MedalBtn(tl, "设", "设置", new Vector2(80, -228), 88, ShowSettings);
-            _codexDot = MedalBtn(tl, "谱", "好汉谱", new Vector2(80, -384), 108, ShowCodex);
+            // v1.2.7 卖相升级：左列 5 入口全部换装水墨鎏金专属彩绘图标（保留原位原序）
+            MedalBtn(tl, "设", "设置", new Vector2(80, -228), 88, ShowSettings, "nav_settings");
+            _codexDot = MedalBtn(tl, "谱", "好汉谱", new Vector2(80, -384), 108, ShowCodex, "nav_codex");
             _codexEntry = (RectTransform)_codexDot.transform.parent;
-            _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -546), 108, ShowChapters);
+            _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -546), 108, ShowChapters, "nav_chapters");
             _chaptersEntry = (RectTransform)_chaptersDot.transform.parent;
-            _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -708), 108, ShowDailyBattle);
+            _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -708), 108, ShowDailyBattle, "nav_daily");
             _dailyEntry = (RectTransform)_dailyDot.transform.parent;
-            _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -870), 108, ShowGameClub);
+            _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -870), 108, ShowGameClub, "nav_club");
             _clubEntry = (RectTransform)_clubDot.transform.parent;
             GameClubService.EnsureBackgroundHook();
             GameClubService.Synced -= Refresh;
@@ -162,10 +162,10 @@ namespace Rescue
             Ui.Tap(shopFace, ShowShop);
             MedalLabel(_shopEntry, "神秘商人", new Vector2(-88, -332));
 
-            _liveOpsDot = MedalBtn(tr, "礼", "聚义豪礼", new Vector2(-88, -534), 108, () => ShowLiveOps());
+            _liveOpsDot = MedalBtn(tr, "礼", "聚义豪礼", new Vector2(-88, -534), 108, () => ShowLiveOps(), "nav_gifts");
             _liveOpsEntry = (RectTransform)_liveOpsDot.transform.parent;
             // 离线粮饷按需浮现：仅当可领时亮出气泡，领完隐身减少视觉噪音
-            _offlineDot = MedalBtn(tr, "饷", "离线粮饷", new Vector2(-88, -696), 108, ShowOfflineBox);
+            _offlineDot = MedalBtn(tr, "饷", "离线粮饷", new Vector2(-88, -696), 108, ShowOfflineBox, "nav_offline");
             _offlineEntry = (RectTransform)_offlineDot.transform.parent;
             BuildCrossPromo(tr);
             BuildGm(tr);
@@ -185,12 +185,12 @@ namespace Rescue
             Ui.Tap(_loadout, () => { if (Save.GuestOpen) ShowGuestPicker(); else if (Save.D.unlocked >= 1) ShowArmory(); });
             BuildStart(bottom);
 
-            // 底栏三锚 100% 保留老玩家原位原序：左「排行榜」、中「列传名役」、右「武器背包」
-            var rankDot = SideBigIcon(Corner(0f, 0f, "rankEntry"), "榜", "排行榜", new Vector2(130, 200), ShowBoard);
+            // 底栏三锚 100% 保留老玩家原位原序，全面换装水墨鎏金专属彩绘图标
+            var rankDot = SideBigIcon(Corner(0f, 0f, "rankEntry"), "榜", "排行榜", new Vector2(130, 200), ShowBoard, "nav_rank");
             _rankEntry = (RectTransform)rankDot.transform.parent;
-            _chronicleDot = SideBigIcon(Corner(0.5f, 0f, "chronicleEntry"), "传", "列传名役", new Vector2(0, 200), () => ShowChronicles());
+            _chronicleDot = SideBigIcon(Corner(0.5f, 0f, "chronicleEntry"), "传", "列传名役", new Vector2(0, 200), () => ShowChronicles(), "nav_chronicle");
             _chronicleEntry = (RectTransform)_chronicleDot.transform.parent;
-            var bagDot = SideBigIcon(Corner(1f, 0f, "bagEntry"), "兵", "武器背包", new Vector2(-130, 200), ShowArmory);
+            var bagDot = SideBigIcon(Corner(1f, 0f, "bagEntry"), "兵", "武器背包", new Vector2(-130, 200), ShowArmory, "nav_armory");
             _bagEntry = (RectTransform)bagDot.transform.parent;
 
             Refresh();
@@ -322,13 +322,25 @@ namespace Rescue
             Ui.Skin(parent, Ui.SkinSlot, new Vector2(w, h), c, Color.white, name);
         }
 
-        /// <summary>金边黑漆圆章入口：章心一个金字，下面挂一块小漆牌写全名。返回右上角的小红点，默认藏着。</summary>
-        Image MedalBtn(RectTransform parent, string glyph, string label, Vector2 pos, float size, Action onClick)
+        /// <summary>金边黑漆圆章入口：优先挂载水墨鎏金专属彩绘图标（若缺图回退金字），下面挂一块小漆牌写全名。返回右上角小红点，默认藏着。</summary>
+        Image MedalBtn(RectTransform parent, string glyph, string label, Vector2 pos, float size, Action onClick, string iconName = null)
         {
             var medal = Ui.Medal(parent, size, pos);
             Ui.Tap(medal, onClick);
-            var g = Ui.Label(medal.transform, glyph, Mathf.RoundToInt(size * 0.5f), Ui.GoldText, new Vector2(0, 2), Vector2.one * size, TextAnchor.MiddleCenter, Fonts.Brush, "glyph");
-            g.gameObject.AddComponent<Shadow>().effectColor = Color.black.A(0.6f);
+            var sp = !string.IsNullOrEmpty(iconName) ? Art.Img(iconName) : null;
+            if (sp != null)
+            {
+                var glow = Ui.Box(medal.transform, Vector2.one * (size * 0.90f), new Vector2(0, 2), Pal.Hex("F5D38E").A(0.32f), Art.SoftDot, "iconGlow");
+                glow.type = Image.Type.Simple;
+                glow.raycastTarget = false;
+                var ico = Ui.Icon(medal.transform, iconName, size * 0.96f, new Vector2(0, 5), "icon");
+                ico.raycastTarget = false;
+            }
+            else
+            {
+                var g = Ui.Label(medal.transform, glyph, Mathf.RoundToInt(size * 0.5f), Ui.GoldText, new Vector2(0, 2), Vector2.one * size, TextAnchor.MiddleCenter, Fonts.Brush, "glyph");
+                g.gameObject.AddComponent<Shadow>().effectColor = Color.black.A(0.6f);
+            }
             if (label != null) MedalLabel(medal.transform, label, new Vector2(0, -size * 0.5f - 4));
             var dot = Ui.Box(medal.transform, new Vector2(30, 30), new Vector2(size * 0.36f, size * 0.36f), Pal.Hex("E8392B"), Art.Circle, "redDot");
             dot.type = Image.Type.Simple;
@@ -347,12 +359,24 @@ namespace Rescue
         Image _codexDot, _chaptersDot, _dailyDot, _clubDot, _liveOpsDot, _offlineDot, _chronicleDot;
         RectTransform _codexEntry, _chaptersEntry, _dailyEntry, _clubEntry, _shopEntry, _liveOpsEntry, _offlineEntry, _rankEntry, _chronicleEntry, _bagEntry, _rankPlateRoot;
 
-        Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick)
+        Image SideBigIcon(RectTransform parent, string glyph, string text, Vector2 pos, Action onClick, string iconName = null)
         {
             var medal = Ui.Medal(parent, 150, pos);
             Ui.Tap(medal, onClick);
-            var g = Ui.Label(medal.transform, glyph, 78, Ui.GoldText, new Vector2(0, 3), new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush, "glyph");
-            g.gameObject.AddComponent<Shadow>().effectColor = Color.black.A(0.6f);
+            var sp = !string.IsNullOrEmpty(iconName) ? Art.Img(iconName) : null;
+            if (sp != null)
+            {
+                var glow = Ui.Box(medal.transform, new Vector2(138f, 138f), new Vector2(0, 2), Pal.Hex("F5D38E").A(0.34f), Art.SoftDot, "iconGlow");
+                glow.type = Image.Type.Simple;
+                glow.raycastTarget = false;
+                var ico = Ui.Icon(medal.transform, iconName, 142f, new Vector2(0, 6), "icon");
+                ico.raycastTarget = false;
+            }
+            else
+            {
+                var g = Ui.Label(medal.transform, glyph, 78, Ui.GoldText, new Vector2(0, 3), new Vector2(150, 150), TextAnchor.MiddleCenter, Fonts.Brush, "glyph");
+                g.gameObject.AddComponent<Shadow>().effectColor = Color.black.A(0.6f);
+            }
             MedalLabel(medal.transform, text, new Vector2(0, -84), 32);
             var dot = Ui.Box(medal.transform, new Vector2(36, 36), new Vector2(54f, 54f), Pal.Hex("E8392B"), Art.Circle, "redDot");
             dot.type = Image.Type.Simple;

@@ -25,7 +25,29 @@ namespace Rescue
 
         static bool Silent => Application.isEditor || Application.isBatchMode || Save.Volatile;
 
-        public static void Begin() => BindUser("");
+        public static void Begin() => BindUser(Backend.KnownUserId);
+
+        /// <summary>冷启动零毫秒同步注入本地缓存 OpenID，提前回填首个归因事件，避免 user_id 为空。</summary>
+        public static void SeedCachedUser(string userId)
+        {
+            if (Silent || string.IsNullOrEmpty(userId)) return;
+            Ensure();
+            if (string.IsNullOrEmpty(_userId))
+            {
+                _userId = userId;
+                PublishSdk.Analytics.SetUserId(_userId, trackLogin: false, flushImmediately: false);
+            }
+        }
+
+        /// <summary>任意异步登录/重连/后台补登拿到真实 userId 后立刻回填经分，杜绝匿名会话残留。</summary>
+        public static void SyncResolvedUser(string userId)
+        {
+            if (Silent || string.IsNullOrEmpty(userId)) return;
+            Ensure();
+            if (_userId == userId) return;
+            _userId = userId;
+            PublishSdk.Analytics.SetUserId(_userId, trackLogin: _sessionStarted, flushImmediately: _sessionStarted);
+        }
 
         /// <summary>云登录结束后调用：严格遵守 SetUserId → TrackSessionStart 时序。</summary>
         public static void BindUser(string userId)
@@ -37,9 +59,10 @@ namespace Rescue
                 return;
             }
 
-            if (!string.IsNullOrEmpty(userId) && string.IsNullOrEmpty(_userId))
+            string effectiveId = !string.IsNullOrEmpty(userId) ? userId : Backend.KnownUserId;
+            if (!string.IsNullOrEmpty(effectiveId) && _userId != effectiveId)
             {
-                _userId = userId;
+                _userId = effectiveId;
                 PublishSdk.Analytics.SetUserId(_userId, trackLogin: true, flushImmediately: false);
             }
             if (_sessionStarted)

@@ -463,28 +463,33 @@ namespace Rescue
                 var list = new List<HeroDef>();
                 foreach (var d in HeroDef.All) if (Save.Joined(d.Id) && !d.Hidden) list.Add(d);
                 list.Sort((a, b) => a.Rank.CompareTo(b.Rank));
-                const int cols = 5;
-                const float cw = 180f, ch = 166f;
+                const int cols = 4;
+                const float cw = 228f, ch = 270f;
                 float scrollH = cur >= 0 ? 1020f : 1120f;
                 float scrollY = cur >= 0 ? -70f : -20f;
-                var content = Ui.Scroll(body, new Vector2(920, scrollH), new Vector2(0, scrollY), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "guestList");
+                var content = Ui.Scroll(body, new Vector2(940, scrollH), new Vector2(0, scrollY), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "guestList");
                 for (int i = 0; i < list.Count; i++)
                 {
                     var d = list[i];
                     bool on = (int)d.Id == cur;
-                    var pos = Ui.Top(content, -360 + (i % cols) * cw, 10 + (i / cols) * ch + ch * 0.5f);
+                    var pos = Ui.Top(content, -342 + (i % cols) * cw, 10 + (i / cols) * ch + ch * 0.5f);
                     Color tone = d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E");
-                    var face = Ui.Framed(content, new Vector2(168, 154), pos, on ? Pal.Hex("FFE58A") : Pal.Hex("F3E6C6"), on ? Pal.Hex("C0392B") : tone, on ? 6f : 3f, "guest_" + i);
+                    Color bg = on ? Pal.Hex("FFE694") : (d.Disha ? Pal.Hex("ECE2F7") : Pal.TileHero);
+                    var face = Ui.Framed(content, new Vector2(216, 258), pos, bg, on ? Pal.Hex("C0392B") : tone, on ? 6f : 4f, "guest_" + i);
                     var t = face.transform;
-                    Ui.Label(t, d.Name, d.Name.Length > 2 ? 38 : 48, Pal.Ink, new Vector2(0, 18), new Vector2(164, 76), TextAnchor.MiddleCenter, Fonts.Brush);
-                    Ui.Label(t, d.Nick, 21, Pal.RedDeep, new Vector2(0, -34), new Vector2(164, 28));
-                    string extra = Save.HeroBioFull(d.Id) ? "金印 " + d.TypeLabel : d.TypeLabel;
-                    Ui.Label(t, extra, 18, Save.HeroBioFull(d.Id) ? Pal.Hex("B5651D") : Pal.InkSoft, new Vector2(0, -60), new Vector2(164, 26));
+                    Ui.Tag(t, d.Rank > 0 ? d.Star : "好汉", tone, new Vector2(0, 104), 110, 19);
+                    JoinPanel.Portrait(t, d.Id, new Vector2(0, 18), new Vector2(182, 128));
+                    var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 34 : 42, Pal.Ink, new Vector2(0, -69), new Vector2(198, 42), TextAnchor.MiddleCenter, Fonts.Brush);
+                    Ui.Stroke(nm, Pal.Hex("FFF6E2"), 1.5f);
+                    string extra = Save.HeroBioFull(d.Id) ? $"<color=#B5651D>金印·{d.TypeLabel}</color>" : $"<color=#6B5744>{d.TypeLabel}</color>";
+                    var sub = Ui.Label(t, $"<color=#9B2418><b>{d.Nick}</b></color> {extra}", 20, Pal.InkSoft, new Vector2(0, -108), new Vector2(204, 30), TextAnchor.MiddleCenter);
+                    sub.supportRichText = true;
+                    sub.horizontalOverflow = HorizontalWrapMode.Overflow;
                     if (on)
                     {
-                        var dot = Ui.Box(t, new Vector2(44, 44), new Vector2(64, 56), Pal.Hex("C0392B"), Art.Circle, "on");
+                        var dot = Ui.Box(t, new Vector2(38, 38), new Vector2(84, 104), Pal.Hex("C0392B"), Art.Circle, "on");
                         dot.type = Image.Type.Simple;
-                        Ui.Label(dot.transform, "亲", 24, Pal.Paper, Vector2.zero, new Vector2(44, 44), TextAnchor.MiddleCenter, Fonts.Brush);
+                        Ui.Label(dot.transform, "亲", 21, Pal.Paper, Vector2.zero, new Vector2(38, 38), TextAnchor.MiddleCenter, Fonts.Brush);
                     }
                     int id = (int)d.Id;
                     Ui.Tap(face, () =>
@@ -520,14 +525,14 @@ namespace Rescue
 
         void TeamBody(RectTransform layer, RectTransform body, System.Action refill)
         {
-            Ui.Label(body, $"第{BattleView.ToCn(Save.D.endlessRound)}阵　最好战绩 {Save.D.endlessBest} 阵　败一阵从头再来", 30, Pal.InkSoft,
-                new Vector2(0, 730), new Vector2(900, 46)).fontStyle = FontStyle.Bold;
+            Ui.Label(body, $"第{BattleView.ToCn(Save.D.endlessRound)}阵　最好战绩 {Save.D.endlessBest} 阵　败一阵从头再来", 28, Pal.InkSoft,
+                new Vector2(0, 744), new Vector2(900, 40)).fontStyle = FontStyle.Bold;
 
             // 聚义厅自动阶梯升压预告（替代原 0 点击隐藏开关：第 1–5 阵常规，第 6–10 阵铁卫，第 11+ 阵自动双军令反制+1.5×重赏）
             int roundNow = Save.D.endlessRound;
             bool highTier = roundNow >= 11;
             bool midTier = roundNow >= 6 && roundNow < 11;
-            var tierBar = Ui.Framed(body, new Vector2(886, 66), new Vector2(0, 670),
+            var tierBar = Ui.Framed(body, new Vector2(886, 58), new Vector2(0, 684),
                 highTier ? Pal.Hex("5A1912") : midTier ? Pal.Hex("EFE0BE") : Pal.Hex("E9D9B8"),
                 highTier ? Pal.Hex("F2B83A") : Edge, highTier ? 4f : 3f, "endlessTierBar");
             string tierLine = highTier
@@ -535,21 +540,26 @@ namespace Rescue
                 : midTier
                     ? $"★ 铁卫升压段（第{roundNow}阵）：敌军逐阶加压，第 11 阵起开启双反制 1.5×重赏"
                     : $"本周主题【{WeeklyThemeDef.Current(LiveConfig.Now).Name}】· 每过 5 阵自动升压反制";
-            Ui.Label(tierBar.transform, tierLine, 23, highTier ? Pal.Hex("FFE699") : Pal.RedDeep, Vector2.zero, new Vector2(860, 56)).fontStyle = FontStyle.Bold;
+            Ui.Label(tierBar.transform, tierLine, 22, highTier ? Pal.Hex("FFE699") : Pal.RedDeep, Vector2.zero, new Vector2(860, 50)).fontStyle = FontStyle.Bold;
 
             for (int i = 0; i < ChapterDef.TeamSize; i++)
             {
-                var pos = new Vector2(-376 + i * 188, 546);
+                var pos = new Vector2(-376 + i * 188, 542);
                 bool has = i < _team.Count;
                 var d = has ? HeroDef.Get(_team[i]) : null;
                 Color tone = !has ? Pal.Hex("8C8478") : d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E");
-                var face = Ui.Framed(body, new Vector2(172, 178), pos, has ? Pal.TileHero : Pal.Hex("5E5246"), tone, has ? 6f : 4f, "framedSlot");
+                Color bg = !has ? Pal.Hex("5E5246") : d.Disha ? Pal.Hex("ECE2F7") : Pal.TileHero;
+                var face = Ui.Framed(body, new Vector2(174, 208), pos, bg, tone, has ? 6f : 4f, "framedSlot");
                 var t = face.transform;
                 if (has)
                 {
-                    Ui.Label(t, d.Name, d.Name.Length > 2 ? 44 : 54, Pal.Ink, new Vector2(0, 20), new Vector2(166, 92), TextAnchor.MiddleCenter, Fonts.Brush);
-                    Ui.Label(t, d.Nick, 23, Pal.RedDeep, new Vector2(0, -44), new Vector2(166, 32)).fontStyle = FontStyle.Bold;
-                    Ui.Label(t, d.TypeLabel, 19, Pal.InkSoft, new Vector2(0, -72), new Vector2(166, 26));
+                    Ui.Tag(t, d.Disha ? "地煞" : "天罡", tone, new Vector2(0, 81), 86, 18);
+                    JoinPanel.Portrait(t, d.Id, new Vector2(0, 12), new Vector2(140, 98));
+                    var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 30 : 36, Pal.Ink, new Vector2(0, -58), new Vector2(164, 38), TextAnchor.MiddleCenter, Fonts.Brush);
+                    Ui.Stroke(nm, Pal.Hex("FFF6E2"), 1.5f);
+                    var sub = Ui.Label(t, $"<color=#9B2418><b>{d.Nick}</b></color> <color=#6B5744>{d.TypeLabel}</color>", 19, Pal.InkSoft, new Vector2(0, -89), new Vector2(166, 26), TextAnchor.MiddleCenter);
+                    sub.supportRichText = true;
+                    sub.horizontalOverflow = HorizontalWrapMode.Overflow;
                     var id = d.Id;
                     Ui.Tap(face, () => { _team.Remove(id); refill(); });
                 }
@@ -565,13 +575,13 @@ namespace Rescue
             }
             int letters = 0;
             foreach (var id in _team) letters += HeroDef.Get(id).Name.Length;
-            var info = Ui.Label(body, (bonds.Count > 0 ? "羁绊：" + string.Join("　", bonds) : "羁绊：无（同场凑齐有渊源的好汉可加伤害）") + $"\n池里共 {letters} 个金字，越少越好凑", 25,
-                bonds.Count > 0 ? Pal.Hex("B5651D") : Pal.InkSoft, new Vector2(0, 412), new Vector2(900, 74));
+            var info = Ui.Label(body, (bonds.Count > 0 ? "羁绊：" + string.Join("　", bonds) : "羁绊：无（同场凑齐有渊源的好汉可加伤害）") + $"\n池里共 {letters} 个金字，越少越好凑", 24,
+                bonds.Count > 0 ? Pal.Hex("B5651D") : Pal.InkSoft, new Vector2(0, 386), new Vector2(900, 64));
             info.fontStyle = FontStyle.Bold;
 
-            Ui.CartoonBtn(body, "随机五将", new Vector2(270, 86), new Vector2(-310, 324), Ui.BtnBlue, () => { _team = Save.RandomTeam(); refill(); }, 38);
-            Ui.CartoonBtn(body, "羁绊推荐", new Vector2(270, 86), new Vector2(0, 324), Ui.BtnOrange, () => { _team = BondTeam(); refill(); }, 38);
-            Ui.CartoonBtn(body, "出征", new Vector2(270, 86), new Vector2(310, 324), Ui.BtnRed, () =>
+            Ui.CartoonBtn(body, "随机五将", new Vector2(270, 78), new Vector2(-310, 304), Ui.BtnBlue, () => { _team = Save.RandomTeam(); refill(); }, 36);
+            Ui.CartoonBtn(body, "羁绊推荐", new Vector2(270, 78), new Vector2(0, 304), Ui.BtnOrange, () => { _team = BondTeam(); refill(); }, 36);
+            Ui.CartoonBtn(body, "出征", new Vector2(270, 78), new Vector2(310, 304), Ui.BtnRed, () =>
             {
                 if (_team.Count < ChapterDef.TeamSize) { Nope($"要点满{ChapterDef.TeamSize}位好汉"); return; }
                 int fighters = 0;
@@ -584,30 +594,35 @@ namespace Rescue
                 _selected = ChapterDef.StoryCount;
                 RefreshChapter();
                 Fight();
-            }, 42, "ui_bolt");
+            }, 40, "ui_bolt");
 
             var list = new List<HeroDef>();
             foreach (var d in HeroDef.All) if (Save.Joined(d.Id) && !d.Hidden) list.Add(d);
             list.Sort((a, b) => a.Rank.CompareTo(b.Rank));
-            const int cols = 5;
-            const float cw = 182f, ch = 168f;
-            var content = Ui.Scroll(body, new Vector2(940, 1010), new Vector2(0, -264), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "joined");
+            const int cols = 4;
+            const float cw = 228f, ch = 270f;
+            var content = Ui.Scroll(body, new Vector2(940, 1082), new Vector2(0, -292), Mathf.Ceil(list.Count / (float)cols) * ch + 20, "joined");
             for (int i = 0; i < list.Count; i++)
             {
                 var d = list[i];
                 bool on = _team.Contains(d.Id);
-                var pos = Ui.Top(content, -364 + (i % cols) * cw, 10 + (i / cols) * ch + ch * 0.5f);
+                var pos = Ui.Top(content, -342 + (i % cols) * cw, 10 + (i / cols) * ch + ch * 0.5f);
                 Color tone = d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E");
-                var face = Ui.Framed(content, new Vector2(170, 156), pos, on ? Pal.Hex("FFE58A") : Pal.Hex("F3E6C6"), on ? Pal.Hex("D9822B") : tone, on ? 6f : 3f, "framedPick");
+                Color bg = on ? Pal.Hex("FFE694") : (d.Disha ? Pal.Hex("ECE2F7") : Pal.TileHero);
+                var face = Ui.Framed(content, new Vector2(216, 258), pos, bg, on ? Pal.Hex("D96B27") : tone, on ? 6f : 4f, "framedPick");
                 var t = face.transform;
-                Ui.Label(t, d.Name, d.Name.Length > 2 ? 40 : 50, Pal.Ink, new Vector2(0, 18), new Vector2(166, 80), TextAnchor.MiddleCenter, Fonts.Brush);
-                Ui.Label(t, d.Nick, 22, Pal.RedDeep, new Vector2(0, -36), new Vector2(166, 30));
-                Ui.Label(t, d.Rank108 + " " + d.TypeLabel, 18, Pal.InkSoft, new Vector2(0, -62), new Vector2(166, 26));
+                Ui.Tag(t, d.Rank > 0 ? d.Star : "好汉", tone, new Vector2(0, 104), 110, 19);
+                JoinPanel.Portrait(t, d.Id, new Vector2(0, 18), new Vector2(182, 128));
+                var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 34 : 42, Pal.Ink, new Vector2(0, -69), new Vector2(198, 42), TextAnchor.MiddleCenter, Fonts.Brush);
+                Ui.Stroke(nm, Pal.Hex("FFF6E2"), 1.5f);
+                var sub = Ui.Label(t, $"<color=#9B2418><b>{d.Nick}</b></color> <color=#6B5744>{d.Rank108}·{d.TypeLabel}</color>", 20, Pal.InkSoft, new Vector2(0, -108), new Vector2(204, 30), TextAnchor.MiddleCenter);
+                sub.supportRichText = true;
+                sub.horizontalOverflow = HorizontalWrapMode.Overflow;
                 if (on)
                 {
-                    var dot = Ui.Box(t, new Vector2(40, 40), new Vector2(66, 58), Pal.Hex("D7362B"), Art.Circle, "on");
+                    var dot = Ui.Box(t, new Vector2(38, 38), new Vector2(84, 104), Pal.Hex("D7362B"), Art.Circle, "on");
                     dot.type = Image.Type.Simple;
-                    Ui.Label(dot.transform, "点", 22, Pal.Paper, Vector2.zero, new Vector2(40, 40), TextAnchor.MiddleCenter, Fonts.Brush);
+                    Ui.Label(dot.transform, "阵", 21, Pal.Paper, Vector2.zero, new Vector2(38, 38), TextAnchor.MiddleCenter, Fonts.Brush);
                 }
                 var id = d.Id;
                 Ui.Tap(face, () =>

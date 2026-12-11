@@ -23,11 +23,11 @@ namespace Rescue
             var slot = LiveConfig.CrossPromo;
             string glyph = string.IsNullOrEmpty(slot.badge) ? "新" : slot.badge;
             string caption = string.IsNullOrEmpty(slot.label) ? "梁山新作" : slot.label;
-            _crossPromoDot = MedalBtn(tr, glyph, caption, new Vector2(-88, -858), 108, ShowCrossPromo);
+            _crossPromoDot = MedalBtn(tr, glyph, caption, new Vector2(-88, -858), 108, ShowCrossPromo, "nav_promo");
             _crossPromoEntry = (RectTransform)_crossPromoDot.transform.parent;
             _crossPromoEntry.name = "crossPromoEntry";
             _crossPromoGlyph = _crossPromoEntry.Find("glyph")?.GetComponent<Text>();
-            _crossPromoCaption = _crossPromoEntry.Find("caption")?.GetComponent<Text>();
+            _crossPromoCaption = _crossPromoEntry.Find("labelText")?.GetComponent<Text>();
             LiveConfig.Refreshed -= OnCrossPromoConfigRefreshed;
             LiveConfig.Refreshed += OnCrossPromoConfigRefreshed;
         }

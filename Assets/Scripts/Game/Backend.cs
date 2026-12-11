@@ -88,11 +88,44 @@ namespace Rescue
         }
 
         static StoredToken _tok;
+        static string _cachedUserId = "";
+        static string _cachedOpenId = "";
         static bool _identitySynced;
+        static bool _loggingIn;
 
         public static string UserId => _tok != null ? _tok.userId : "";
         public static string OpenId => _tok != null && !string.IsNullOrEmpty(_tok.openId) ? _tok.openId : StripPrefix(UserId);
+        public static string KnownUserId => !string.IsNullOrEmpty(UserId) ? UserId : _cachedUserId;
+        public static string KnownOpenId => !string.IsNullOrEmpty(OpenId) ? OpenId : (!string.IsNullOrEmpty(_cachedOpenId) ? _cachedOpenId : StripPrefix(_cachedUserId));
         public static string UnionId => _tok != null ? (_tok.unionId ?? "") : "";
+
+        /// <summary>
+        /// 启动零毫秒同步预热已持久化身份（即使 JWT 已过期，WeChat OpenID 永久不变）：
+        /// 供埋点 SDK 在首个 attribution_touchpoint 入队前绑定真实 user_id，彻底消除 OpenID 覆盖率偏低告警。
+        /// </summary>
+        public static string WarmupCachedUserId()
+        {
+            if (!string.IsNullOrEmpty(UserId))
+            {
+                _cachedUserId = UserId;
+                _cachedOpenId = OpenId;
+                return _cachedUserId;
+            }
+            var cached = LoadToken();
+            if (cached != null && !string.IsNullOrEmpty(cached.userId))
+            {
+                _cachedUserId = cached.userId;
+                _cachedOpenId = !string.IsNullOrEmpty(cached.openId) ? cached.openId : StripPrefix(cached.userId);
+                return _cachedUserId;
+            }
+            if (!string.IsNullOrEmpty(PublishAuthClient.UserId))
+            {
+                _cachedUserId = PublishAuthClient.UserId;
+                _cachedOpenId = !string.IsNullOrEmpty(PublishAuthClient.OpenId) ? PublishAuthClient.OpenId : StripPrefix(_cachedUserId);
+                return _cachedUserId;
+            }
+            return "";
+        }
 
         static bool UseWx => !Application.isEditor && WxType() != null;
         static string PlatformCode => UseWx ? "wx" : "anon";
@@ -102,9 +135,16 @@ namespace Rescue
         public static IEnumerator EnsureToken(Action<string> done, bool forceRefresh = false)
         {
             PublishBridge.Init();
+            if (!forceRefresh && _loggingIn)
+            {
+                float waitUntil = Time.realtimeSinceStartup + CloudConfig.RequestTimeoutSec;
+                while (_loggingIn && Time.realtimeSinceStartup < waitUntil) yield return null;
+            }
             long now = NowMs();
             if (!forceRefresh && _tok != null && _tok.expiresAt - now > 60000L)
             {
+                _cachedUserId = _tok.userId ?? _cachedUserId;
+                _cachedOpenId = OpenId;
                 if (!_identitySynced)
                 {
                     _identitySynced = true;
@@ -116,6 +156,11 @@ namespace Rescue
             if (!forceRefresh)
             {
                 StoredToken cached = LoadToken();
+                if (cached != null && !string.IsNullOrEmpty(cached.userId))
+                {
+                    _cachedUserId = cached.userId;
+                    _cachedOpenId = !string.IsNullOrEmpty(cached.openId) ? cached.openId : StripPrefix(cached.userId);
+                }
                 if (cached != null && cached.expiresAt - now > 60000L)
                 {
                     _tok = cached;
@@ -126,48 +171,61 @@ namespace Rescue
                 }
             }
 
-            var body = new LoginBody { platform = PlatformCode };
-            if (UseWx)
+            _loggingIn = true;
+            try
             {
-                string code = null, fail = null;
-                bool back = false;
-                WxLogin(c => { code = c; back = true; }, e => { fail = e; back = true; });
-                float until = Time.realtimeSinceStartup + CloudConfig.RequestTimeoutSec;
-                while (!back && Time.realtimeSinceStartup < until) yield return null;
-                if (string.IsNullOrEmpty(code))
+                var body = new LoginBody { platform = PlatformCode };
+                if (UseWx)
                 {
-                    done("wx.login gave no code: " + (fail ?? "timeout"));
+                    string code = null, fail = null;
+                    bool back = false;
+                    WxLogin(c => { code = c; back = true; }, e => { fail = e; back = true; });
+                    float until = Time.realtimeSinceStartup + CloudConfig.RequestTimeoutSec;
+                    while (!back && Time.realtimeSinceStartup < until) yield return null;
+                    if (string.IsNullOrEmpty(code))
+                    {
+                        done("wx.login gave no code: " + (fail ?? "timeout"));
+                        yield break;
+                    }
+                    body.code = code;
+                }
+                else body.anonId = AnonId();
+
+                long status = 0;
+                CloudReply reply = null;
+                yield return Post(CloudConfig.LoginPath, JsonUtility.ToJson(body), null, (s, r) => { status = s; reply = r; });
+                if (status != 200 || reply == null || !reply.ok || reply.data == null || string.IsNullOrEmpty(reply.data.token))
+                {
+                    done(Describe(status, reply));
                     yield break;
                 }
-                body.code = code;
+                string uid = reply.data.userId ?? "";
+                string oid = !string.IsNullOrEmpty(reply.data.openId) ? reply.data.openId : StripPrefix(uid);
+                string unid = reply.data.unionId ?? "";
+                _tok = new StoredToken
+                {
+                    token = reply.data.token,
+                    userId = uid,
+                    openId = oid,
+                    unionId = unid,
+                    platform = string.IsNullOrEmpty(reply.data.platform) ? body.platform : reply.data.platform,
+                    expiresAt = reply.data.expiresAt
+                };
+                if (!string.IsNullOrEmpty(uid))
+                {
+                    _cachedUserId = uid;
+                    _cachedOpenId = oid;
+                }
+                _identitySynced = true;
+                PlayerPrefs.SetString(CloudConfig.TokenKey, JsonUtility.ToJson(_tok));
+                PlayerPrefs.Save();
+                PublishBridge.SyncIdentity(_tok.userId, _tok.platform, _tok.openId, _tok.unionId, _tok.token, _tok.expiresAt, forceRefresh ? "refresh" : "login");
+                done(null);
             }
-            else body.anonId = AnonId();
-
-            long status = 0;
-            CloudReply reply = null;
-            yield return Post(CloudConfig.LoginPath, JsonUtility.ToJson(body), null, (s, r) => { status = s; reply = r; });
-            if (status != 200 || reply == null || !reply.ok || reply.data == null || string.IsNullOrEmpty(reply.data.token))
+            finally
             {
-                done(Describe(status, reply));
-                yield break;
+                _loggingIn = false;
             }
-            string uid = reply.data.userId ?? "";
-            string oid = !string.IsNullOrEmpty(reply.data.openId) ? reply.data.openId : StripPrefix(uid);
-            string unid = reply.data.unionId ?? "";
-            _tok = new StoredToken
-            {
-                token = reply.data.token,
-                userId = uid,
-                openId = oid,
-                unionId = unid,
-                platform = string.IsNullOrEmpty(reply.data.platform) ? body.platform : reply.data.platform,
-                expiresAt = reply.data.expiresAt
-            };
-            _identitySynced = true;
-            PlayerPrefs.SetString(CloudConfig.TokenKey, JsonUtility.ToJson(_tok));
-            PlayerPrefs.Save();
-            PublishBridge.SyncIdentity(_tok.userId, _tok.platform, _tok.openId, _tok.unionId, _tok.token, _tok.expiresAt, forceRefresh ? "refresh" : "login");
-            done(null);
         }
 
         public static IEnumerator Call(string path, string json, Action<long, CloudReply, string> done)

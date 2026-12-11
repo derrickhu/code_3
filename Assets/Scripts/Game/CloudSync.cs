@@ -40,6 +40,10 @@ namespace Rescue
         int _fail;
         float _pushAt = -1f;
         float _retryAt = -1f;
+        int _loginRetryCount;
+        float _loginRetryAt = -1f;
+        bool _loginRetrying;
+        static readonly float[] LoginRetryDelays = { 3f, 8f, 20f, 45f };
 
         static CloudSync It
         {
@@ -124,8 +128,12 @@ namespace Rescue
             StartCoroutine(Initialize(() => done = true));
             float until = Time.realtimeSinceStartup + CloudConfig.StartupTimeout;
             while (!done && Time.realtimeSinceStartup < until) yield return null;
-            if (!done) EnterCacheOnly("startup-timeout");
-            Analytics.BindUser(_ready ? Backend.UserId : "");
+            if (!done)
+            {
+                EnterCacheOnly("startup-timeout");
+                ScheduleLoginRetry();
+            }
+            Analytics.BindUser(_ready ? Backend.UserId : Backend.KnownUserId);
             _booted = true;
             ready?.Invoke();
         }
@@ -139,9 +147,12 @@ namespace Rescue
             {
                 Debug.LogWarning("[CloudSync] login failed, keep local save: " + err);
                 EnterCacheOnly("login-failed");
+                ScheduleLoginRetry();
             }
             else
             {
+                _loginRetryCount = 0;
+                _loginRetryAt = -1f;
                 Analytics.BindUser(Backend.UserId);
                 yield return PullOnStartup();
             }
@@ -153,6 +164,44 @@ namespace Rescue
                 _pending = false;
                 Schedule("pending-after-init");
             }
+        }
+
+        void ScheduleLoginRetry()
+        {
+            if (Save.Volatile || Application.isBatchMode) return;
+            if (_ready && !string.IsNullOrEmpty(Backend.UserId)) return;
+            if (_loginRetryCount >= LoginRetryDelays.Length) return;
+            float delay = LoginRetryDelays[_loginRetryCount];
+            _loginRetryAt = Time.realtimeSinceStartup + delay;
+        }
+
+        IEnumerator RetryLoginInBackground()
+        {
+            _loginRetrying = true;
+            _loginRetryCount++;
+            string err = null;
+            yield return Backend.EnsureToken(e => err = e);
+            bool ok = err == null && !string.IsNullOrEmpty(Backend.UserId);
+            if (ok)
+            {
+                _ready = true;
+                _loginRetryCount = 0;
+                _loginRetryAt = -1f;
+                Analytics.BindUser(Backend.UserId);
+                if (_auth == Authority.CacheOnly)
+                    yield return PullOnStartup();
+                if (_pending && _auth == Authority.Confirmed)
+                {
+                    _pending = false;
+                    Schedule("pending-after-bg-login");
+                }
+            }
+            else
+            {
+                Debug.LogWarning($"[CloudSync] background login retry {_loginRetryCount}/{LoginRetryDelays.Length} failed: {err}");
+                ScheduleLoginRetry();
+            }
+            _loginRetrying = false;
         }
 
         IEnumerator PullOnStartup()
@@ -208,6 +257,12 @@ namespace Rescue
         void Update()
         {
             float now = Time.realtimeSinceStartup;
+            if (_loginRetryAt > 0f && now >= _loginRetryAt && !_loginRetrying)
+            {
+                _loginRetryAt = -1f;
+                if (!_ready || string.IsNullOrEmpty(Backend.UserId))
+                    StartCoroutine(RetryLoginInBackground());
+            }
             if (_pushAt > 0f && now >= _pushAt)
             {
                 _pushAt = -1f;
