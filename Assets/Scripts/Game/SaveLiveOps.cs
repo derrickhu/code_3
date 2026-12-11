@@ -24,6 +24,11 @@ namespace Rescue
             if (D.adMileDay == null) D.adMileDay = "";
             if (D.shareAssistDay == null) D.shareAssistDay = "";
             if (D.shortcutDay == null) D.shortcutDay = "";
+            if (D.assistDay == null) D.assistDay = "";
+            if (D.assistOwner == null) D.assistOwner = "";
+            if (D.friendHelpDay == null) D.friendHelpDay = "";
+            if (!SocialAssistRules.IsValidBorrowHero(D.assistHero)) D.assistHero = -1;
+            D.assistStar = SocialAssistRules.ClampAssistStar(D.assistStar);
             if (D.lastSeenAt <= 0) D.lastSeenAt = LiveConfig.Now.ToUnixTimeSeconds();
             EnsurePassSeason();
             EnsureWeekendWeek();
@@ -78,6 +83,10 @@ namespace Rescue
                     case LiveGiftKind.SevenDayBlessing:
                         D.sevenBlessing = true;
                         parts.Add("永久「梁山聚义祝福」(开局+15炊饼)");
+                        break;
+                    case LiveGiftKind.TavernTicket:
+                        D.tavernTickets += Mathf.Max(0, g.Count);
+                        parts.Add($"十连聚义券×{g.Count}");
                         break;
                 }
             }
@@ -390,15 +399,105 @@ namespace Rescue
             return got;
         }
 
-        /// <summary>受好友分享链接邀请进入游戏时自动发放一次新人/回流迎新礼。</summary>
+        /// <summary>受好友分享链接邀请进入游戏时自动发放一次新人/回流迎新礼（含十连聚义券与义兄助战）。</summary>
         public static string TryGrantInvitedWelcome()
         {
             if (D == null || Volatile || D.invitedRewarded || string.IsNullOrEmpty(WxSession.LaunchInviter)) return null;
             D.invitedRewarded = true;
-            string got = GrantLiveGifts(new[] { LiveGift.Item(14, 2), LiveGift.Coins(100) });
+            string got = GrantLiveGifts(new[] { LiveGift.Ticket(1), LiveGift.Item(14, 2), LiveGift.Coins(150) });
+            var hero = ActivateBorrowedHero(D.unlocked, "invite_welcome", WxSession.LaunchHeroId, WxSession.LaunchHeroStar,
+                string.IsNullOrEmpty(WxSession.LaunchInviterNick) ? "好友" : WxSession.LaunchInviterNick, false);
+            int st = SocialAssistRules.ClampAssistStar(D.assistStar);
             Write();
             Analytics.LiveOpsClaim("invite_welcome", "inviter", false);
-            return got;
+            return $"{got} + {st}星{HeroDef.Get(hero).Name}助战";
+        }
+
+        // ───────────── 7. v1.3.2 社交裂变「借义兄助战」与好友零摩擦落地礼 ─────────────
+
+        public static int BorrowAssistLeftToday
+        {
+            get
+            {
+                if (D == null) return 0;
+                int used = D.assistDay == Today ? D.assistUsed : 0;
+                return Mathf.Max(0, SocialAssistRules.DailyBorrowLimit - used);
+            }
+        }
+
+        public static bool HasPendingAssistHero => D != null && SocialAssistRules.IsValidBorrowHero(D.assistHero);
+
+        public static void ConsumeAssistHero()
+        {
+            if (D == null || D.assistHero < 0) return;
+            D.assistHero = -1;
+            D.assistOwner = "";
+            Write();
+        }
+
+        /// <summary>为下一局激活一位 3★~5★ 助战义兄（不占用亲兵位，开场进卡池并送 2 级金首字 + 12 炊饼）。</summary>
+        public static HeroId ActivateBorrowedHero(int chapterIndex, string source, int forcedHeroId = -1, int forcedStar = -1, string ownerNick = "", bool countDaily = true)
+        {
+            if (countDaily)
+            {
+                if (D.assistDay != Today) { D.assistDay = Today; D.assistUsed = 0; }
+                D.assistUsed++;
+            }
+            var hero = SocialAssistRules.PickBorrowHero(chapterIndex, forcedHeroId);
+            int star = forcedStar > 0 ? SocialAssistRules.ClampAssistStar(forcedStar) : SocialAssistRules.MinAssistStar;
+            D.assistHero = (int)hero;
+            D.assistStar = star;
+            D.assistOwner = string.IsNullOrEmpty(ownerNick) ? "梁山义兄" : ownerNick;
+            Write();
+            Analytics.SocialBorrow((int)hero, star, source);
+            return hero;
+        }
+
+        /// <summary>分享前挑出我方最强招牌好汉用于写入好友分享卡 query。</summary>
+        public static HeroDef PickMyShareShowcaseHero(out int outStar)
+        {
+            var id = SocialAssistRules.PickMyShowcaseHero(D != null ? D.joined : null, HeroStar, out outStar);
+            return HeroDef.Get(id);
+        }
+
+        /// <summary>
+        /// 好友点开分享卡进入主城时的零摩擦领奖判定：
+        /// - 首次受邀新人：十连聚义券×1 + 萧让代笔×2 + 铜钱×150 + 好友强将助战 1 局；
+        /// - 老玩家回流帮好友助阵（每日 1 次）：铜钱×100 + 体力×5 + 好友强将互借 1 局。
+        /// </summary>
+        public static bool TryClaimFriendLandingReward(out bool isNewWelcome, out string rewardSummary, out HeroId hero, out int star, out string inviterNick)
+        {
+            isNewWelcome = false;
+            rewardSummary = "";
+            hero = HeroId.WuSong;
+            star = SocialAssistRules.MinAssistStar;
+            inviterNick = "";
+            if (D == null || string.IsNullOrEmpty(WxSession.LaunchInviter)) return false;
+
+            inviterNick = string.IsNullOrEmpty(WxSession.LaunchInviterNick) ? "梁山好友" : WxSession.LaunchInviterNick;
+            if (!D.invitedRewarded)
+            {
+                isNewWelcome = true;
+                D.invitedRewarded = true;
+                rewardSummary = GrantLiveGifts(new[] { LiveGift.Ticket(1), LiveGift.Item(14, 2), LiveGift.Coins(150) });
+                hero = ActivateBorrowedHero(D.unlocked, "invite_welcome_card", WxSession.LaunchHeroId, WxSession.LaunchHeroStar, inviterNick, false);
+                star = D.assistStar;
+                Write();
+                Analytics.LiveOpsClaim("invite_welcome", "landing_card", false);
+                return true;
+            }
+            if (D.friendHelpDay != Today)
+            {
+                isNewWelcome = false;
+                D.friendHelpDay = Today;
+                rewardSummary = GrantLiveGifts(new[] { LiveGift.Coins(100), LiveGift.Stamina(5) });
+                hero = ActivateBorrowedHero(D.unlocked, "friend_return_assist", WxSession.LaunchHeroId, WxSession.LaunchHeroStar, inviterNick, false);
+                star = D.assistStar;
+                Write();
+                Analytics.LiveOpsClaim("friend_return_assist", "daily", false);
+                return true;
+            }
+            return false;
         }
 
         public static void NoteDecreePicked()

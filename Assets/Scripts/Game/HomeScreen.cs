@@ -208,10 +208,14 @@ namespace Rescue
             }
             if (!Save.Volatile)
             {
-                string welcome = Save.TryGrantInvitedWelcome();
-                if (!string.IsNullOrEmpty(welcome)) Toast("好友邀约迎新礼：" + welcome);
+                bool landedFromFriend = Save.TryClaimFriendLandingReward(out var isNewWelcome, out var friendGot, out var assistHero, out var assistStar, out var inviterNick);
                 bool hasSalary = Save.RollDaily();
-                if (Save.D.unlocked >= 2 && (hasSalary || Save.OfflineShouldAutoPop)) ShowOfflineBox();
+                if (landedFromFriend)
+                {
+                    Refresh();
+                    ShowFriendLandingCard(isNewWelcome, friendGot, assistHero, assistStar, inviterNick);
+                }
+                else if (Save.D.unlocked >= 2 && (hasSalary || Save.OfflineShouldAutoPop)) ShowOfflineBox();
                 else TryShowL2ShortcutHook();
             }
         }
@@ -581,6 +585,7 @@ namespace Rescue
                     case "offline":
                     case "clubPanel":
                     case "hub":
+                    case "friendLanding":
                         return true;
                 }
             }
@@ -735,8 +740,11 @@ namespace Rescue
             string carried = BattleScreen.ItemSummary(next);
             string worn = BattleScreen.GearSummary(next);
             string guest = next.GuestHero >= 0 ? "亲兵（" + HeroDef.Get((HeroId)next.GuestHero).Name + "）" : "";
+            string assist = SocialAssistRules.IsValidBorrowHero(next.AssistHero)
+                ? $"义兄（{next.AssistStar}★{HeroDef.Get((HeroId)next.AssistHero).Name}）" : "";
             if (worn.Length > 0) worn = "兵器架（" + worn + "）";
-            string line = guest;
+            string line = assist;
+            if (guest.Length > 0) line = line.Length > 0 ? line + "　" + guest : guest;
             if (worn.Length > 0) line = line.Length > 0 ? line + "　" + worn : worn;
             if (carried.Length > 0) line = line.Length > 0 ? line + "　" + carried : carried;
             _loadout.text = line.Length > 0 ? "下一战随身：" + line + (Save.GuestOpen ? "（点换亲兵）" : "") : (Save.GuestOpen ? "点此挑选 1 名亲兵随征主线" : "");

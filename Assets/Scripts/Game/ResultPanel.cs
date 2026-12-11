@@ -203,21 +203,38 @@ namespace Rescue
             {
                 RectTransform dbl = null;
                 float dblH = showKeep ? 110f : 128f;
-                dbl = Ui.CartoonBtn(c, "三倍铜钱", new Vector2(560, dblH), new Vector2(0, y), Ui.BtnRed, () =>
-                    AdStub.Show("三倍铜钱", () =>
+                string shardHeroName = gotShards ? HeroDef.Get(shardHero).Name : "";
+                string dblLabel = gotShards && shardCount > 0
+                    ? $"三倍钱+{shardHeroName}残卷×{shardCount * 2}"
+                    : "三倍铜钱";
+                int dblFont = gotShards && shardCount > 0
+                    ? (showKeep ? 34 : 40)
+                    : (showKeep ? 48 : 54);
+                string adReason = gotShards && shardCount > 0 ? "三倍双卷" : "三倍铜钱";
+                dbl = Ui.CartoonBtn(c, dblLabel, new Vector2(600, dblH), new Vector2(0, y), Ui.BtnRed, () =>
+                    AdStub.Show(adReason, () =>
                     {
                         Save.D.coins += coins * 2;
+                        bool canUpAfter = false;
+                        if (gotShards && shardCount > 0)
+                        {
+                            Save.AddHeroShards(shardHero, shardCount, false);
+                            canUpAfter = Save.CanUpgradeHeroStar(shardHero) || Save.CanEarlyRecruit(shardHero);
+                        }
                         Save.Write();
                         coinText.text = "×" + coins * 3;
                         if (adProgLbl) adProgLbl.text = FormatAdChestBar();
                         Tween.Pop(coinText.transform, 0.3f);
                         CoinBurst(c, new Vector2(0, -340), 0f);
                         Sfx.Play(Snd.Rain);
-                        Ui.Toast($"三倍暴击！共得铜钱 ×{coins * 3}（已计入聚义宝箱）");
+                        string extra = gotShards && shardCount > 0
+                            ? $" + {shardHeroName}残卷×{shardCount * 2}" + (canUpAfter ? "（残卷已满可升星！）" : "")
+                            : "";
+                        Ui.Toast($"超级暴击！共得铜钱 ×{coins * 3}{extra}");
                         if (dbl) dbl.gameObject.SetActive(false);
                         Tween.Run(coinText, 1.0f, k => { }, Close);
-                    }), showKeep ? 48 : 54, "ui_video");
-                AdStub.Badge(dbl, new Vector2(250, showKeep ? 48 : 56), "三倍铜钱");
+                    }), dblFont, "ui_video");
+                AdStub.Badge(dbl, new Vector2(270, showKeep ? 48 : 56), adReason);
                 Breathe(dbl);
                 y -= showKeep ? 128 : 152;
             }
@@ -327,24 +344,45 @@ namespace Rescue
 
             if (!r.Quit)
             {
+                var myShowcase = Save.PickMyShareShowcaseHero(out int myStar);
+                bool canBorrowRevenge = !r.Win && Save.BorrowAssistLeftToday > 0;
                 string shareTitle = r.Win
-                    ? (r.Round > 0 ? $"我在梁山聚义厅攻破第{r.Round}阵，斩敌{r.Kills}！你敢来接招？" : $"刚在《营救宋江》斩敌{r.Kills}救出哥哥，这把太爽了！")
-                    : $"差一点就守住宋江哥哥（撑到第{r.Wave}波），快来帮我写一笔！";
-                string shareBtnText = r.Win
-                    ? (Save.ShareAssistAvailableToday ? "炫耀战绩（首享领代笔+铜钱）" : "炫耀战绩给好友")
-                    : (Save.ShareAssistAvailableToday ? "发给好友求助（免费领代笔×1）" : "求助好友一起救宋江");
+                    ? (r.Round > 0
+                        ? $"我在梁山聚义厅攻破第{r.Round}阵！派{myStar}星{myShowcase.Name}助阵，点开即借并领十连券！"
+                        : SocialAssistRules.BuildShareTitle(myShowcase, myStar, false, r.Wave))
+                    : SocialAssistRules.BuildShareTitle(myShowcase, myStar, true, r.Wave);
+                string shareBtnText = canBorrowRevenge
+                    ? $"借义兄3星强将复仇（今日剩{Save.BorrowAssistLeftToday}次）"
+                    : r.Win
+                        ? (Save.ShareAssistAvailableToday ? "派名将炫耀战绩（首享领代笔+钱）" : "派名将炫耀给好友")
+                        : (Save.ShareAssistAvailableToday ? "发给好友求助（免费领代笔×1）" : "求助好友一起救宋江");
                 float shareY = Mathf.Max(y - (showKeep ? 142f : 164f), -890f);
-                Ui.CartoonBtn(c, shareBtnText, new Vector2(560, 74), new Vector2(0, shareY), Ui.BtnBlue, () =>
+                RectTransform shareBtn = null;
+                shareBtn = Ui.CartoonBtn(c, shareBtnText, new Vector2(600, 76), new Vector2(0, shareY), canBorrowRevenge ? Ui.BtnOrange : Ui.BtnBlue, () =>
                 {
-                    WxSession.ShareForReward(r.Win ? "result_win" : "result_lose", shareTitle,
+                    WxSession.ShareBorrowHero(canBorrowRevenge ? "result_borrow" : (r.Win ? "result_win" : "result_lose"),
+                        myShowcase, myStar, shareTitle,
                         () =>
                         {
-                            string got = Save.ClaimShareAssist(false);
                             Sfx.Play(Snd.Rain);
-                            Ui.Toast(string.IsNullOrEmpty(got) ? "已发出战报，邀请好友同上梁山！" : "分享好礼：" + got);
+                            if (canBorrowRevenge && Save.BorrowAssistLeftToday > 0)
+                            {
+                                var borrowed = Save.ActivateBorrowedHero(r.Chapter, "result_defeat_borrow");
+                                string extra = Save.ShareAssistAvailableToday ? Save.ClaimShareAssist(false) : null;
+                                string heroName = HeroDef.Get(borrowed).Name;
+                                Ui.Toast(string.IsNullOrEmpty(extra)
+                                    ? $"义兄驰援！3★{heroName} 下局携2级金字+12炊饼助阵！"
+                                    : $"借到 3★{heroName} 下局助阵 + 分享礼：{extra}");
+                                if (shareBtn) Ui.SetBtnText(shareBtn, $"已借 3星{heroName}（下局开战生效）");
+                            }
+                            else
+                            {
+                                string got = Save.ClaimShareAssist(false);
+                                Ui.Toast(string.IsNullOrEmpty(got) ? $"已派出 {myStar}★{myShowcase.Name} 战报，好友点开即可借阵领十连券！" : "分享好礼：" + got);
+                            }
                         },
-                        () => Ui.Nope("发给微信好友后再回来领好礼"));
-                }, 30);
+                        () => Ui.Nope("发给微信好友后再回来即可生效"));
+                }, 28);
             }
 
             Tween.Pop(banner, 0.4f, 0.15f);
@@ -664,7 +702,10 @@ namespace Rescue
                 {
                     var t = AdMilestoneRules.Tiers[i];
                     int need = Mathf.Max(0, t.NeedAds - cur);
-                    string prize = i == 0 ? "代笔+150钱" : i == 1 ? "兵器匣+10体力" : "神兵匣+300钱";
+                    string prize = i == 0 ? "首映礼:代笔+100钱"
+                        : i == 1 ? "十连券+150钱"
+                        : i == 2 ? "兵器匣+10体力"
+                        : "神兵匣+300钱";
                     return $"今日宝箱 {cur}/{t.NeedAds} · 再看{need}次领【{prize}】";
                 }
             }

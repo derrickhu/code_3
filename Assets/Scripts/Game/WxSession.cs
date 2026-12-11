@@ -38,11 +38,14 @@ namespace Rescue
             "我在梁山排到新座次了，你敢来接招吗？",
         };
 
-        /// <summary>微信冷启动/切前台拿到的场景值与分享归因信息。</summary>
+        /// <summary>微信冷启动/切前台拿到的场景值与分享归因信息（含 v1.3.2 好友义兄透传）。</summary>
         public static int LaunchScene { get; private set; }
         public static string LaunchSource { get; private set; } = "organic";
         public static string LaunchInviter { get; private set; } = "";
         public static string LaunchShareScene { get; private set; } = "";
+        public static int LaunchHeroId { get; private set; } = -1;
+        public static int LaunchHeroStar { get; private set; } = Rescue.Sim.SocialAssistRules.MinAssistStar;
+        public static string LaunchInviterNick { get; private set; } = "";
         /// <summary>是否经「我的小程序(1104) / 桌面图标(1023) / 下拉最近(1089) / PC 面板(1131/1223)」快捷入口启动。</summary>
         public static bool LaunchedFromShortcut =>
             LaunchScene == 1023 || LaunchScene == 1104 || LaunchScene == 1089 || LaunchScene == 1131 || LaunchScene == 1223;
@@ -185,15 +188,25 @@ namespace Rescue
 #endif
         }
 
-        static string ShareQuery(string scene)
+        static string ShareQuery(string scene, int heroId = -1, int heroStar = 0)
         {
             string uid = Backend.UserId ?? "";
             if (uid.Length > 32) uid = uid.Substring(0, 32);
             string sc = string.IsNullOrEmpty(scene) ? "menu" : scene;
-            return $"from=share&share_scene={sc}&inviter={uid}";
+            string q = $"from=share&share_scene={sc}&inviter={uid}";
+            if (Rescue.Sim.SocialAssistRules.IsValidBorrowHero(heroId))
+            {
+                int st = Rescue.Sim.SocialAssistRules.ClampAssistStar(heroStar);
+                q += $"&hero={heroId}&star={st}";
+                string myNick = HasProfile ? CleanNick(Nick) : "";
+                if (myNick.Length > 8) myNick = myNick.Substring(0, 8);
+                if (!string.IsNullOrEmpty(myNick))
+                    q += "&nick=" + Uri.EscapeDataString(myNick);
+            }
+            return q;
         }
 
-        static void ApplyAttribution(int scene, string from, string shareScene, string inviter)
+        static void ApplyAttribution(int scene, string from, string shareScene, string inviter, string heroRaw = null, string starRaw = null, string nickRaw = null)
         {
             if (scene > 0) LaunchScene = scene;
             string src = "organic";
@@ -206,7 +219,26 @@ namespace Rescue
             LaunchSource = src;
             if (!string.IsNullOrEmpty(shareScene)) LaunchShareScene = shareScene;
             if (!string.IsNullOrEmpty(inviter) && inviter != Backend.UserId) LaunchInviter = inviter;
-            Analytics.Attribution(src, LaunchScene, LaunchInviter, LaunchShareScene);
+            if (!string.IsNullOrEmpty(heroRaw) && int.TryParse(heroRaw, out int hid) && Rescue.Sim.SocialAssistRules.IsValidBorrowHero(hid))
+                LaunchHeroId = hid;
+            if (!string.IsNullOrEmpty(starRaw) && int.TryParse(starRaw, out int st))
+                LaunchHeroStar = Rescue.Sim.SocialAssistRules.ClampAssistStar(st);
+            if (!string.IsNullOrEmpty(nickRaw))
+            {
+                try { LaunchInviterNick = CleanNick(Uri.UnescapeDataString(nickRaw)); }
+                catch (Exception) { LaunchInviterNick = CleanNick(nickRaw); }
+            }
+            Analytics.Attribution(src, LaunchScene, LaunchInviter, LaunchShareScene, LaunchHeroId, LaunchHeroStar);
+        }
+
+        /// <summary>供自动化验收/编辑器单测模拟好友分享卡片落地参数（仅非正式线上运行时使用）。</summary>
+        public static void SeedLaunchInviteForTest(string inviter, int heroId, int heroStar, string nick = "")
+        {
+            LaunchInviter = inviter ?? "";
+            LaunchShareScene = "borrow_hero";
+            LaunchHeroId = Rescue.Sim.SocialAssistRules.IsValidBorrowHero(heroId) ? heroId : -1;
+            LaunchHeroStar = Rescue.Sim.SocialAssistRules.ClampAssistStar(heroStar);
+            LaunchInviterNick = CleanNick(nick);
         }
 
 #if RESCUE_WX
@@ -223,14 +255,17 @@ namespace Rescue
             {
                 var opt = WX.GetLaunchOptionsSync();
                 int sc = opt != null ? ParseScene(opt.scene) : 0;
-                string from = "", sScene = "", inv = "";
+                string from = "", sScene = "", inv = "", hero = "", star = "", nick = "";
                 if (opt?.query != null)
                 {
                     opt.query.TryGetValue("from", out from);
                     opt.query.TryGetValue("share_scene", out sScene);
                     opt.query.TryGetValue("inviter", out inv);
+                    opt.query.TryGetValue("hero", out hero);
+                    opt.query.TryGetValue("star", out star);
+                    opt.query.TryGetValue("nick", out nick);
                 }
-                ApplyAttribution(sc, from, sScene, inv);
+                ApplyAttribution(sc, from, sScene, inv, hero, star, nick);
             }
             catch (Exception e)
             {
@@ -245,15 +280,18 @@ namespace Rescue
             try
             {
                 int sc = ParseScene(res.scene);
-                string from = "", sScene = "", inv = "";
+                string from = "", sScene = "", inv = "", hero = "", star = "", nick = "";
                 if (res.query != null)
                 {
                     res.query.TryGetValue("from", out from);
                     res.query.TryGetValue("share_scene", out sScene);
                     res.query.TryGetValue("inviter", out inv);
+                    res.query.TryGetValue("hero", out hero);
+                    res.query.TryGetValue("star", out star);
+                    res.query.TryGetValue("nick", out nick);
                 }
                 if (sc > 0 || !string.IsNullOrEmpty(from) || !string.IsNullOrEmpty(inv))
-                    ApplyAttribution(sc, from, sScene, inv);
+                    ApplyAttribution(sc, from, sScene, inv, hero, star, nick);
             }
             catch (Exception e) { Debug.LogWarning("[Wx] onShowOpt " + e.Message); }
         }
@@ -776,6 +814,13 @@ namespace Rescue
         public static void ShareForReward(Action onOk, Action onNo) => ShareForReward("assist", null, onOk, onNo);
 
         public static void ShareForReward(string scene, string customTitle, Action onOk, Action onNo)
+            => ShareWithQuery(scene, customTitle, -1, 0, onOk, onNo);
+
+        /// <summary>v1.3.2「借义兄助战」分享：携带我方代表名将 ID、星阶与昵称，好友点开即可直接借进阵并领迎新礼。</summary>
+        public static void ShareBorrowHero(string scene, Rescue.Sim.HeroDef myHero, int myStar, string customTitle, Action onOk, Action onNo)
+            => ShareWithQuery(scene, customTitle, myHero != null ? (int)myHero.Id : -1, myStar, onOk, onNo);
+
+        static void ShareWithQuery(string scene, string customTitle, int heroId, int heroStar, Action onOk, Action onNo)
         {
             _shareScene = string.IsNullOrEmpty(scene) ? "assist" : scene;
             Analytics.ShareTrigger(_shareScene);
@@ -789,7 +834,7 @@ namespace Rescue
                 {
                     title = string.IsNullOrEmpty(customTitle) ? PickTitle() : customTitle,
                     imageUrl = ShareImage,
-                    query = ShareQuery(_shareScene),
+                    query = ShareQuery(_shareScene, heroId, heroStar),
                 });
             }
             catch (Exception e)

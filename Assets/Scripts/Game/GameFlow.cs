@@ -289,6 +289,11 @@ namespace Rescue
             if (ch?.Pool == null) return;
             var packs = new List<string>();
             foreach (var id in ch.Pool) packs.Add(Art.HeroPack(id));
+            if (Save.HasPendingAssistHero)
+            {
+                string ap = Art.HeroPack((HeroId)Save.D.assistHero);
+                if (!packs.Contains(ap)) packs.Add(ap);
+            }
             ArtPack.Prefetch(packs);
         }
 
@@ -319,6 +324,7 @@ namespace Rescue
         {
             var loadout = autoplay ? new Loadout() : Save.D.PeekLoadout();
             if (!autoplay && Save.D.revengeBuff) Save.ConsumeRevengeBuff();
+            if (!autoplay && Save.HasPendingAssistHero) Save.ConsumeAssistHero();
             var ch = _pending ?? Resolve(chapter);
             _pending = null;
             _battle = BattleScreen.Open(transform, ch, _cam, loadout, autoplay, r =>

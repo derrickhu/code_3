@@ -2329,11 +2329,12 @@ namespace Rescue.Tests
             int allMissionsMask = (1 << SevenDayRules.Missions.Length) - 1;
             Assert.GreaterOrEqual(SevenDayRules.TotalPoints(allMissionsMask), 150, "全部七日任务总积分须可达到 150 分终极大奖");
 
-            Assert.AreEqual(0, AdMilestoneRules.ClaimableCount(2, 0));
-            Assert.AreEqual(1, AdMilestoneRules.ClaimableCount(3, 0));
-            Assert.AreEqual(2, AdMilestoneRules.ClaimableCount(6, 0));
-            Assert.AreEqual(3, AdMilestoneRules.ClaimableCount(10, 0));
-            Assert.AreEqual(1, AdMilestoneRules.ClaimableCount(10, 0b011));
+            Assert.AreEqual(0, AdMilestoneRules.ClaimableCount(0, 0));
+            Assert.AreEqual(1, AdMilestoneRules.ClaimableCount(1, 0));
+            Assert.AreEqual(2, AdMilestoneRules.ClaimableCount(3, 0));
+            Assert.AreEqual(3, AdMilestoneRules.ClaimableCount(6, 0));
+            Assert.AreEqual(4, AdMilestoneRules.ClaimableCount(10, 0));
+            Assert.AreEqual(1, AdMilestoneRules.ClaimableCount(10, 0b0111));
         }
 
         [Test]

@@ -76,7 +76,7 @@ namespace Rescue
         }
 
         /// <summary>归因触点埋点：委托统一包 CaptureLaunchAttribution，消除 missing_attribution 盲区。</summary>
-        public static void Attribution(string source, int wxScene, string inviter, string shareScene)
+        public static void Attribution(string source, int wxScene, string inviter, string shareScene, int heroId = -1, int heroStar = 0)
         {
             Ensure();
             if (Silent || !_sessionStarted) return;
@@ -92,6 +92,8 @@ namespace Rescue
             if (!string.IsNullOrEmpty(source) && source != "organic") opts.Query["source"] = source;
             if (!string.IsNullOrEmpty(inviter)) opts.Query["inviter"] = inviter;
             if (!string.IsNullOrEmpty(shareScene)) opts.Query["share_scene"] = shareScene;
+            if (heroId >= 0) opts.Query["hero"] = heroId.ToString();
+            if (heroStar > 0) opts.Query["star"] = heroStar.ToString();
             PublishSdk.Analytics.CaptureLaunchAttribution(opts, isReengage);
             Flush();
         }
@@ -206,6 +208,17 @@ namespace Rescue
                 ["combo_name"] = comboName ?? "",
                 ["hits"] = hits,
                 ["level_id"] = _levelId,
+            }, true);
+        }
+
+        public static void SocialBorrow(int heroId, int star, string source)
+        {
+            if (Silent || !_sessionStarted) return;
+            Track("social_borrow_hero", new Dictionary<string, object>
+            {
+                ["hero_id"] = heroId,
+                ["star"] = star,
+                ["source"] = source ?? "",
             }, true);
         }
 
@@ -406,12 +419,13 @@ namespace Rescue
         {
             if (string.IsNullOrEmpty(reason)) return "unknown";
             if (reason == "补充体力") return "stamina";
-            if (reason == "双倍铜钱" || reason == "三倍铜钱") return "double_coin";
+            if (reason == "双倍铜钱" || reason == "三倍铜钱" || reason == "三倍双卷") return "double_coin";
             if (reason == "保星" || reason == "保星借兵") return "keep_star";
             if (reason == "双倍俸禄") return "double_salary";
             if (reason == "离线粮饷") return "offline_double";
             if (reason == "抽奖") return "lottery";
             if (reason == "酒馆十连") return "tavern_ten";
+            if (reason == "豪赌大吉") return "gamble_jackpot";
             if (reason == "鲁智深送铲子") return "shovel";
             if (reason == "公孙胜作法") return "rescue";
             if (reason == "重摇军令") return "decree_reroll";

@@ -73,6 +73,10 @@ namespace Rescue.Sim
         public Dictionary<int, int> RelicLevels;
         /// <summary>v1.3.0 好汉升星等级（HeroId -> 1..5；缺省 1★）。</summary>
         public Dictionary<HeroId, int> HeroStars;
+        /// <summary>v1.3.2 好友裂变「借义兄助战」：本局额外注入卡池并携 2 级金将首字开局的义兄（-1 表示无）。</summary>
+        public int AssistHero = -1;
+        public int AssistStar = SocialAssistRules.MinAssistStar;
+        public string AssistOwner = "";
 
         public int RelicLv(int itemId, bool ownedFlag)
         {
@@ -84,9 +88,12 @@ namespace Rescue.Sim
 
         public int HeroStar(HeroId id)
         {
-            if (HeroStars != null && HeroStars.TryGetValue(id, out int st) && st > 1)
-                return MetaGrowth.ClampStar(st);
-            return 1;
+            int st = 1;
+            if (HeroStars != null && HeroStars.TryGetValue(id, out int saved) && saved > 1)
+                st = MetaGrowth.ClampStar(saved);
+            if (AssistHero >= 0 && (int)id == AssistHero)
+                st = Math.Max(st, SocialAssistRules.ClampAssistStar(AssistStar));
+            return st;
         }
     }
 
@@ -196,6 +203,16 @@ namespace Rescue.Sim
                 rawPool = m.Chapter.BuildPoolWithGuest((HeroId)Items.GuestHero);
             foreach (var id in rawPool) Pool.Add(HeroDef.Get(id));
 
+            HeroDef assistDef = null;
+            if (index == 0 && SocialAssistRules.IsValidBorrowHero(Items.AssistHero))
+            {
+                assistDef = HeroDef.Get((HeroId)Items.AssistHero);
+                bool inPool = false;
+                for (int i = 0; i < Pool.Count; i++)
+                    if (Pool[i].Id == assistDef.Id) { inPool = true; break; }
+                if (!inPool) Pool.Add(assistDef);
+            }
+
             var weights = new Dictionary<char, float>();
             foreach (var h in Pool)
                 foreach (var ch in h.Name)
@@ -209,11 +226,23 @@ namespace Rescue.Sim
             if (Items.Gang) Buns += MetaGrowth.GangBuns(Items.RelicLv(0, Items.Gang));
             if (Items.RevengeBuff) { Buns += 30; Items.Pen += 1; }
             if (Items.SevenDayBlessing) Buns += 15;
+            if (assistDef != null) Buns += SocialAssistRules.AssistStartBuns;
             if (index == 0 && Items.WeeklyTheme == 0) Buns += 8;
             if (m.Chapter.Rule == BattleRule.ScorchingSun) Buns += 25;
             if (Items.Xuming) AddMaxHp(MetaGrowth.XumingHearts(Items.RelicLv(7, Items.Xuming)));
             ShovelStock = Items.Shovels > 0 ? Math.Max(Items.Shovels, MetaGrowth.ShovelCount(Items.RelicLv(8, true))) : 0;
             FillShovels();
+            if (assistDef != null)
+            {
+                for (int i = 0; i < Camp.Length; i++)
+                {
+                    if (Camp[i] == null)
+                    {
+                        Camp[i] = Piece.Hero(assistDef.Name[0], SocialAssistRules.AssistStartCharLevel);
+                        break;
+                    }
+                }
+            }
             _stovePending = Items.Stove;
             PlaceStove();
         }
@@ -547,6 +576,37 @@ namespace Rescue.Sim
                 Val = rebate,
                 P = new V2(slot, 0),
                 Text = label,
+            });
+            return true;
+        }
+
+        /// <summary>v1.3.2 激励视频直通豪赌大吉：免耗 15 炊饼，精准狙击缺字 2 级金将字 + 返 5 炊饼，不占常规保底进度。</summary>
+        public bool CanGambleJackpotFree => !Dead && !M.Over && EmptyCampSlots > 0;
+
+        public bool GambleJackpotFree()
+        {
+            if (!CanGambleJackpotFree) return false;
+            int slot = -1;
+            for (int i = 0; i < Camp.Length; i++)
+                if (Camp[i] == null) { slot = i; break; }
+            if (slot < 0) return false;
+
+            GamblesTotal++;
+            GambleFailStreak = 0;
+            char hc = TryPickNeededHeroChar(out var need) ? need : RollChar();
+            var spawned = Piece.Hero(hc, 2);
+            int rebate = GambleRules.JackpotRebate;
+            Buns += rebate;
+            Camp[slot] = spawned;
+            Emit(new SimEvent
+            {
+                Type = Ev.Gamble,
+                A = spawned.Id,
+                B = 2,
+                Flag = GambleRules.TierJackpot,
+                Val = rebate,
+                P = new V2(slot, 0),
+                Text = $"直通大吉·2级「{hc}」",
             });
             return true;
         }

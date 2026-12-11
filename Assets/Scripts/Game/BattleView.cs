@@ -41,6 +41,7 @@ namespace Rescue
         public event Action OnPauseClicked;
         public event Action<Piece> OnDragStart;
         public event Action OnPlaced;
+        public event Func<bool> OnGambleNeedOffer;
 
         Camera _cam;
         Transform _root, _fxRoot, _low, _frameRoot;
@@ -2094,6 +2095,10 @@ namespace Rescue
                     {
                         Sfx.Play(Snd.Deny);
                         Tip(_gambleRoot.localPosition + Vector3.up * 0.95f, "山寨已满，先拖一个上阵再豪赌");
+                    }
+                    else if (OnGambleNeedOffer != null && OnGambleNeedOffer.Invoke())
+                    {
+                        Sfx.Play(Snd.Tap, 0.85f, 1.05f);
                     }
                     else
                     {

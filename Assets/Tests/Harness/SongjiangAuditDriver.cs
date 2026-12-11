@@ -388,6 +388,36 @@ namespace Songjiang.TestHarness
                 SettleFrames = 14,
                 ExtraWaitSec = 0.75f,
             },
+            new AuditScenario
+            {
+                Id = "social_borrow_welcome",
+                Label = "好友裂变 v1.3.2（梁山结义迎新礼 · 4星义兄驰援零摩擦落地卡）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    var h = OpenHomeWith(ChapterDef.StoryCount, false);
+                    h.ShowFriendLandingCard(true, "十连聚义券×1、萧让代笔×2、铜钱×150", HeroId.WuSong, 4, "梁山好汉");
+                }),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.45f,
+            },
+            new AuditScenario
+            {
+                Id = "battle_gamble_offer",
+                Label = "局内 IAA 决策卡 v1.3.2（豪赌直通大吉 · 少字高质感主焦CTA）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    SeedState(5, false);
+                    var b = GameFlow.AuditInstance.AuditOpenBattle(1);
+                    if (b != null)
+                    {
+                        b.ShotPlay();
+                        b.StopAuto();
+                        b.ShowGambleJackpotOffer(true);
+                    }
+                }),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.45f,
+            },
         };
 
         static List<AuditIssue> AssertMatchToBattleAndUiFillContract()

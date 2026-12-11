@@ -66,6 +66,8 @@ namespace Rescue
         float _orphanSince = -1f;
         string _penLastTarget = "";
         bool _l1SafetyUsed;
+        bool _gambleOfferUsed;
+        RectTransform _gambleOfferLayer;
 
         public static BattleScreen Open(Transform host, ChapterDef ch, Camera cam, Loadout items, bool autoplay, Action<BattleResult> done)
         {
@@ -95,6 +97,7 @@ namespace Rescue
             View.OnEvent += OnSimEvent;
             View.OnPauseClicked += ShowPause;
             View.OnPlaced += OnPiecePlaced;
+            View.OnGambleNeedOffer += TryOpenGambleJackpotOffer;
             if (Autoplay) { View.InputEnabled = false; View.Speed = 2f; }
 
             _overlay = Ui.Rect(Ui.Root, "BattleOverlay");
@@ -242,6 +245,13 @@ namespace Rescue
                 M.Hold = true;
                 StartTut(Tut.Recruit);
             }
+            if (!Autoplay && M.Player.Items != null && SocialAssistRules.IsValidBorrowHero(M.Player.Items.AssistHero))
+            {
+                var adef = HeroDef.Get((HeroId)M.Player.Items.AssistHero);
+                int astar = SocialAssistRules.ClampAssistStar(M.Player.Items.AssistStar);
+                string owner = string.IsNullOrEmpty(M.Player.Items.AssistOwner) ? "梁山义兄" : M.Player.Items.AssistOwner;
+                Banner("义兄跨山驰援！", $"{owner}的 {astar}★{adef.Name} 已携2级金字+12炊饼进寨助阵！", Pal.GoldBright, 1.45f);
+            }
         }
 
         /// <summary>截图用：跳过开场，直接进第一回引导。</summary>
@@ -319,9 +329,14 @@ namespace Rescue
 
             var names = new List<string>();
             int guestId = items != null ? items.GuestHero : -1;
+            int assistId = items != null && SocialAssistRules.IsValidBorrowHero(items.AssistHero) ? items.AssistHero : -1;
             foreach (var d in M.Player.Pool)
             {
-                if (!d.Hidden) names.Add((int)d.Id == guestId ? d.Name + "(亲兵)" : d.Name);
+                if (!d.Hidden)
+                {
+                    string suffix = (int)d.Id == assistId ? "(义兄)" : (int)d.Id == guestId ? "(亲兵)" : "";
+                    names.Add(d.Name + suffix);
+                }
             }
             Ui.Label(card.transform, "本回好汉：" + string.Join("  ", names), 38, Pal.Gold, new Vector2(0, 20), new Vector2(820, 70));
             if (ch.IsDaily)
@@ -586,9 +601,12 @@ namespace Rescue
                     break;
                 }
                 case Ev.Gamble when mine:
-                    Analytics.BattleGamble(ev.Flag, GambleRules.Cost, ev.B == 1);
+                    Analytics.BattleGamble(ev.Flag, ev.B == 2 ? 0 : GambleRules.Cost, ev.B >= 1);
                     if (ev.Flag >= GambleRules.TierJackpot)
-                        Banner(ev.B == 1 ? "保底大吉！" : "欧皇爆将！", $"{ev.Text} · 额外返还 +{ev.Val:0} 炊饼！", Pal.Gold, 1.05f);
+                    {
+                        string title = ev.B == 2 ? "豪赌直通大吉！" : ev.B == 1 ? "保底大吉！" : "欧皇爆将！";
+                        Banner(title, $"{ev.Text} · 额外返还 +{ev.Val:0} 炊饼！", Pal.Gold, 1.05f);
+                    }
                     break;
                 case Ev.ComboUlt when mine:
                 {
@@ -604,6 +622,81 @@ namespace Rescue
         }
 
         RectTransform _decreeLayer;
+
+        bool TryOpenGambleJackpotOffer()
+        {
+            if (Autoplay || _tutorialRun || _gambleOfferUsed || M.Over || _ending || _gambleOfferLayer != null) return false;
+            if (!M.Player.CanGambleJackpotFree || AdStub.Left("豪赌大吉") == 0) return false;
+            ShowGambleJackpotOffer(false);
+            return true;
+        }
+
+        /// <summary>v1.3.2 主动决策式高质感 IAA 卡（&lt;30字 · 唯一全宽主焦CTA + 体面次级退路 + 静默宝箱联动）。</summary>
+        public void ShowGambleJackpotOffer(bool forAudit = false)
+        {
+            if (_gambleOfferLayer) Destroy(_gambleOfferLayer.gameObject);
+            if (!forAudit && (M.Over || _ending)) return;
+            View.Paused = true;
+            M.Hold = true;
+
+            var layer = Ui.Fill(_overlay, new Color(0.06f, 0.04f, 0.03f, 0.76f), true, "gambleOffer");
+            _gambleOfferLayer = layer;
+            var card = Ui.WoodPanel(Ui.Fit(layer, 920), new Vector2(820, 680), new Vector2(0, 10), Pal.Hex("B83227"), Pal.Hex("F4E7C8"));
+
+            void Dismiss()
+            {
+                if (_gambleOfferLayer) Destroy(_gambleOfferLayer.gameObject);
+                _gambleOfferLayer = null;
+                View.Paused = false;
+                M.Hold = false;
+            }
+
+            Ui.Title(card, "豪赌直通大吉", new Vector2(0, 326), 74);
+            Ui.CloseX(card, new Vector2(-404, 326), Dismiss);
+
+            var glow = Ui.Box(card, new Vector2(204, 204), new Vector2(0, 158), Pal.Hex("F6C531").A(0.42f), Art.SoftDot, "glow");
+            glow.type = Image.Type.Simple;
+            Ui.Icon(card, "ui_chest", 126, new Vector2(0, 158));
+
+            Ui.Label(card, "免15炊饼 · 直出2级紧缺金字", 42, Pal.Ink, new Vector2(0, 38), new Vector2(740, 56), TextAnchor.MiddleCenter, Fonts.Brush);
+            var sub = Ui.Label(card, "精准听牌凑将 · 额外返还 +5 炊饼", 28, Pal.RedDeep, new Vector2(0, -18), new Vector2(720, 44));
+            sub.fontStyle = FontStyle.Bold;
+
+            var cta = Ui.CartoonBtn(card, "直通大吉", new Vector2(560, 112), new Vector2(0, -118), Ui.BtnRed, () =>
+            {
+                AdStub.Show("豪赌大吉", () =>
+                {
+                    _gambleOfferUsed = true;
+                    Dismiss();
+                    if (M.Player.GambleJackpotFree())
+                        Sfx.Play(Snd.Hero, 0.9f, 1.15f);
+                });
+            }, 48, "ui_video");
+            AdStub.Badge(cta, new Vector2(248, 52), "豪赌大吉");
+
+            var laterHit = Ui.Box(card, new Vector2(360, 58), new Vector2(0, -206), Color.clear, null, "laterHit");
+            laterHit.raycastTarget = true;
+            Ui.Label(laterHit.transform, "稍后再说", 30, Pal.InkSoft, Vector2.zero, new Vector2(340, 48)).fontStyle = FontStyle.Bold;
+            Ui.Tap(laterHit, Dismiss);
+
+            int curAds = Save.TodayAdTotal;
+            string chestHint;
+            if (Save.AdMilestonePendingCount > 0)
+            {
+                chestHint = $"★ 聚义宝箱已达标（今日{curAds}次）· 回寨直接开箱";
+            }
+            else
+            {
+                int nextNeed = 10;
+                for (int i = 0; i < AdMilestoneRules.Tiers.Length; i++)
+                    if (!Save.AdMilestoneClaimed(i)) { nextNeed = AdMilestoneRules.Tiers[i].NeedAds; break; }
+                chestHint = $"聚义宝箱 {curAds}/{nextNeed} · 观影同步累计";
+            }
+            Ui.Label(card, chestHint, 23, Pal.Hex("6B4F32"), new Vector2(0, -264), new Vector2(720, 34));
+
+            layer.SetAsLastSibling();
+            Tween.Pop(card, 0.24f);
+        }
 
         /// <summary>局内「梁山军令三选一」弹窗：展示 3 张水墨木牌军令及宿敌同步反制预告，择一即刻生效。</summary>
         void ShowDecreeModal()

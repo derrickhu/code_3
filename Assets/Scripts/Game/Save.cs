@@ -148,6 +148,13 @@ namespace Rescue
         public int tavernFreeUsed;
         public int tavernAdUsed;
         public int totalTavernPulls;
+        /// <summary>v1.3.2 社交裂变「借义兄助战」：当日借将次数、已备好的助战义兄与星阶、老友回流互助日。</summary>
+        public string assistDay = "";
+        public int assistUsed;
+        public int assistHero = -1;
+        public int assistStar = SocialAssistRules.MinAssistStar;
+        public string assistOwner = "";
+        public string friendHelpDay = "";
 
         public Loadout PeekLoadout()
         {
@@ -185,6 +192,12 @@ namespace Rescue
             }
             l.RelicLevels = Save.BuildRelicLevelMap();
             l.HeroStars = Save.BuildHeroStarMap();
+            if (SocialAssistRules.IsValidBorrowHero(assistHero))
+            {
+                l.AssistHero = assistHero;
+                l.AssistStar = SocialAssistRules.ClampAssistStar(assistStar);
+                l.AssistOwner = string.IsNullOrEmpty(assistOwner) ? "好友" : assistOwner;
+            }
             return l;
         }
 
@@ -966,6 +979,7 @@ namespace Rescue
 
         public static void NoteAd(string scene)
         {
+            int prevChest = AdMilestonePendingCount;
             if (D.adDay != Today)
             {
                 D.adDay = Today;
@@ -982,6 +996,10 @@ namespace Rescue
             D.totalAdsWatched++;
             AddPassXp(20, false);
             Write();
+            if (!Volatile && !Application.isBatchMode && Ui.Root != null && AdMilestonePendingCount > prevChest)
+            {
+                Ui.Toast($"★ 聚义宝箱已解锁（今日{TodayAdTotal}次），回山寨领豪礼！");
+            }
         }
 
         // ───────────── 好汉谱入伙赏钱 ─────────────

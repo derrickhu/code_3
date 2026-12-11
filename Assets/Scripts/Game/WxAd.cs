@@ -41,6 +41,7 @@ namespace Rescue
                 case "forge_reroll": return FreeItem;
                 case "lottery":
                 case "tavern_ten":
+                case "gamble_jackpot":
                 case "decree_reroll":
                 case "decree_both": return Lottery;
                 case "shovel":

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Rescue.Sim
 {
     /// <summary>通用活服奖励类型（纯逻辑定义，由游戏层 Save 统一发奖）。</summary>
-    public enum LiveGiftKind { Coins, Stamina, ShopItem, WeaponBox, LegendWeaponBox, SevenDayBlessing }
+    public enum LiveGiftKind { Coins, Stamina, ShopItem, WeaponBox, LegendWeaponBox, SevenDayBlessing, TavernTicket }
 
     public readonly struct LiveGift
     {
@@ -26,6 +26,7 @@ namespace Rescue.Sim
         public static LiveGift Weapon(int n = 1) => new LiveGift(LiveGiftKind.WeaponBox, n);
         public static LiveGift LegendWeapon(int n = 1) => new LiveGift(LiveGiftKind.LegendWeaponBox, n);
         public static LiveGift Blessing() => new LiveGift(LiveGiftKind.SevenDayBlessing, 1);
+        public static LiveGift Ticket(int n = 1) => new LiveGift(LiveGiftKind.TavernTicket, n);
     }
 
     // ─────────────────────────── 每周梁山主题周轮换 ───────────────────────────
@@ -177,7 +178,7 @@ namespace Rescue.Sim
         }
     }
 
-    // ─────────────────────────── 聚义宝箱（每日看广告 3 / 6 / 10 次里程碑） ───────────────────────────
+    // ─────────────────────────── 聚义宝箱（每日看广告 1 / 3 / 6 / 10 次四档破零里程碑） ───────────────────────────
 
     public sealed class AdMilestoneDef
     {
@@ -197,9 +198,10 @@ namespace Rescue.Sim
     {
         public static readonly AdMilestoneDef[] Tiers =
         {
-            new AdMilestoneDef(0, 3, "聚义青铜匣", "今日观戏满 3 次 · 萧让代笔×1 + 铜钱×150", LiveGift.Item(14, 1), LiveGift.Coins(150)),
-            new AdMilestoneDef(1, 6, "聚义赤金匣", "今日观戏满 6 次 · 好汉兵器匣×1 + 体力×10", LiveGift.Weapon(1), LiveGift.Stamina(10)),
-            new AdMilestoneDef(2, 10, "聚义天罡匣", "今日观戏满 10 次 · 神兵秘匣×1 + 萧让代笔×1 + 铜钱×300", LiveGift.LegendWeapon(1), LiveGift.Item(14, 1), LiveGift.Coins(300)),
+            new AdMilestoneDef(0, 1, "聚义首映礼", "今日首看满 1 次 · 萧让代笔×1 + 铜钱×100", LiveGift.Item(14, 1), LiveGift.Coins(100)),
+            new AdMilestoneDef(1, 3, "聚义青铜匣", "今日观戏满 3 次 · 十连聚义券×1 + 铜钱×150", LiveGift.Ticket(1), LiveGift.Coins(150)),
+            new AdMilestoneDef(2, 6, "聚义赤金匣", "今日观戏满 6 次 · 好汉兵器匣×1 + 体力×10", LiveGift.Weapon(1), LiveGift.Stamina(10)),
+            new AdMilestoneDef(3, 10, "聚义天罡匣", "今日观戏满 10 次 · 神兵秘匣×1 + 萧让代笔×1 + 铜钱×300", LiveGift.LegendWeapon(1), LiveGift.Item(14, 1), LiveGift.Coins(300)),
         };
 
         public static int ClaimableCount(int todayAds, int claimedMask)

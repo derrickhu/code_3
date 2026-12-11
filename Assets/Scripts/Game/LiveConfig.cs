@@ -91,7 +91,7 @@ namespace Rescue
         {
             { "stamina", 8 }, { "double_coin", 10 }, { "keep_star", 5 }, { "free_item", 6 },
             { "decree_reroll", 8 }, { "decree_both", 6 }, { "pen_rescue", 6 }, { "offline_double", 6 },
-            { "seven_day_bonus", 7 }, { "battle_pass", 15 }, { "forge_reroll", 5 },
+            { "seven_day_bonus", 7 }, { "battle_pass", 15 }, { "forge_reroll", 5 }, { "gamble_jackpot", 6 },
         };
 
         static LiveConfig _it;

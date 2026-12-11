@@ -71,32 +71,39 @@ namespace Rescue
 
         void BuildChestAndLoginTab(RectTransform body, Action rebuild)
         {
-            // ── 1. 顶部核心：今日视频进度宝箱（3 / 6 / 10 次，零翻页直达！） ──
+            // ── 1. 顶部核心：今日视频进度宝箱（1 / 3 / 6 / 10 四档破零结构，首看即开首映礼！） ──
             int adsToday = Save.TodayAdTotal;
-            var adBox = Ui.Framed(body, new Vector2(860, 306), new Vector2(0, 444), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "adChestBox");
+            var adBox = Ui.Framed(body, new Vector2(860, 314), new Vector2(0, 444), Pal.Hex("FFF4D8"), Pal.Hex("D9822B"), 5f, "adChestBox");
             Ui.Label(adBox.transform, $"今日聚义宝箱 · 已看视频 {adsToday}/10 次", 34, Pal.RedDeep,
-                new Vector2(0, 118), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
-            Ui.Label(adBox.transform, "局内铲子、双令齐发、萧让补字、三倍铜钱、离线双倍都自动计次！", 22, Pal.InkSoft,
-                new Vector2(0, 80), new Vector2(810, 32));
+                new Vector2(0, 122), new Vector2(800, 44), TextAnchor.MiddleCenter, Fonts.Brush);
+            Ui.Label(adBox.transform, "首看1次即开首映礼！局内救急、双令、三倍钱、直通大吉均计次", 22, Pal.InkSoft,
+                new Vector2(0, 84), new Vector2(820, 32));
 
+            string[] tierPrizes =
+            {
+                "萧让代笔×1\n+100铜钱",
+                "十连聚义券×1\n+150铜钱",
+                "好汉兵器匣\n+10体力",
+                "神兵秘匣\n+300铜钱",
+            };
             for (int i = 0; i < AdMilestoneRules.Tiers.Length; i++)
             {
                 int idx = i;
                 var tier = AdMilestoneRules.Tiers[i];
                 bool taken = Save.AdMilestoneClaimed(i);
                 bool can = Save.AdMilestoneCanClaim(i);
-                float x = -270f + i * 270f;
+                float x = -312f + i * 208f;
                 Color bg = taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFE285") : Pal.Hex("F6EEDA");
                 Color bd = can ? Pal.Hex("D63B2F") : Edge;
-                var cell = Ui.Framed(adBox.transform, new Vector2(250, 168), new Vector2(x, -44), bg, bd, can ? 5f : 3f, "adTier_" + i);
-                Ui.Icon(cell.transform, i == 2 ? "ui_crown1" : "ui_chest", 46, new Vector2(-64, 50));
-                Ui.Label(cell.transform, $"满 {tier.NeedAds} 次", 28, Pal.Ink, new Vector2(28, 50), new Vector2(130, 38), TextAnchor.MiddleLeft, Fonts.Brush);
-                string shortPrize = i == 0 ? "萧让代笔×1\n+150铜钱" : i == 1 ? "好汉兵器匣\n+10体力" : "神兵秘匣\n+代笔+300钱";
-                var sub = Ui.Label(cell.transform, shortPrize, 21, Pal.InkSoft, new Vector2(0, -6), new Vector2(226, 56));
-                sub.lineSpacing = 1.05f;
+                var cell = Ui.Framed(adBox.transform, new Vector2(196, 174), new Vector2(x, -44), bg, bd, can ? 5f : 3f, "adTier_" + i);
+                Ui.Icon(cell.transform, i == 3 ? "ui_crown1" : "ui_chest", 34, new Vector2(-64, 54));
+                Ui.Label(cell.transform, i == 0 ? "首看1次" : $"满 {tier.NeedAds} 次", 23, Pal.Ink, new Vector2(22, 54), new Vector2(120, 34), TextAnchor.MiddleLeft, Fonts.Brush);
+                string shortPrize = i < tierPrizes.Length ? tierPrizes[i] : tier.Title;
+                var sub = Ui.Label(cell.transform, shortPrize, 20, Pal.InkSoft, new Vector2(0, -4), new Vector2(182, 56));
+                sub.lineSpacing = 1.04f;
                 string btnLbl = taken ? "✓ 已领" : can ? "点我领取！" : $"还差 {Mathf.Max(0, tier.NeedAds - adsToday)} 次";
-                var st = Ui.Label(cell.transform, btnLbl, 24, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
-                    new Vector2(0, -58), new Vector2(220, 34));
+                var st = Ui.Label(cell.transform, btnLbl, 22, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
+                    new Vector2(0, -60), new Vector2(184, 34));
                 st.fontStyle = FontStyle.Bold;
                 if (can)
                 {
@@ -111,7 +118,7 @@ namespace Rescue
                 }
             }
 
-            // ── 2. 中部极简行：快捷复访礼 + 好友助力领代笔 ──
+            // ── 2. 中部极简行：快捷复访礼 + 借义兄3★助阵 ──
             bool scDone = Save.ShortcutClaimedToday;
             bool scCan = Save.ShortcutCanClaim;
             Ui.CartoonBtn(body,
@@ -126,24 +133,43 @@ namespace Rescue
                     Sfx.Play(Snd.Rain);
                     Toast("复访厚礼：" + got);
                     rebuild();
-                }, 28, null, scCan ? Edge : Pal.Paper);
+                }, 26, null, scCan ? Edge : Pal.Paper);
 
-            bool shareAvail = Save.ShareAssistAvailableToday;
-            Ui.CartoonBtn(body,
-                shareAvail ? "叫好友助阵(领代笔+60钱)" : "邀好友一起救宋江",
+            bool hasAssist = Save.HasPendingAssistHero;
+            int borrowLeft = Save.BorrowAssistLeftToday;
+            string borrowBtnText = hasAssist
+                ? $"已备 {Save.D.assistStar}星{HeroDef.Get((HeroId)Save.D.assistHero).Name}(下局助阵)"
+                : borrowLeft > 0
+                    ? $"借义兄3星助阵(今日剩{borrowLeft}次)"
+                    : "派名将邀友领十连券";
+            Ui.CartoonBtn(body, borrowBtnText,
                 new Vector2(416, 84), new Vector2(222, 234),
-                shareAvail ? Ui.BtnOrange : Ui.BtnGreen, () =>
+                hasAssist ? Ui.BtnGreen : (borrowLeft > 0 ? Ui.BtnOrange : Ui.BtnBlue), () =>
                 {
-                    WxSession.ShareForReward("home_invite",
-                        "就差一字拼出好汉！点开帮我助阵救宋江，双方各领萧让代笔！",
+                    var myShowcase = Save.PickMyShareShowcaseHero(out int myStar);
+                    string title = SocialAssistRules.BuildShareTitle(myShowcase, myStar, false);
+                    WxSession.ShareBorrowHero("home_borrow", myShowcase, myStar, title,
                         () =>
                         {
-                            string got = Save.ClaimShareAssist(false);
-                            Toast(string.IsNullOrEmpty(got) ? "已发出梁山传书，好友点开立得迎新礼！" : "好友助力礼：" + got);
+                            Sfx.Play(Snd.Rain);
+                            if (Save.BorrowAssistLeftToday > 0)
+                            {
+                                var borrowed = Save.ActivateBorrowedHero(_selected, "liveops_borrow");
+                                string extra = Save.ShareAssistAvailableToday ? Save.ClaimShareAssist(false) : null;
+                                string nm = HeroDef.Get(borrowed).Name;
+                                Toast(string.IsNullOrEmpty(extra)
+                                    ? $"义兄驰援！3★{nm} 已就位，下局携2级金字+12炊饼入阵！"
+                                    : $"借到 3★{nm} 下局助阵 + 分享礼：{extra}");
+                            }
+                            else
+                            {
+                                string got = Save.ClaimShareAssist(false);
+                                Toast(string.IsNullOrEmpty(got) ? $"已派出 {myStar}★{myShowcase.Name}，好友点开立领十连聚义券！" : "好友助力礼：" + got);
+                            }
                             rebuild();
                         },
-                        () => Nope("发给好友后再回来即可领礼"));
-                }, 28, null, shareAvail ? Pal.Paper : Pal.Ink);
+                        () => Nope("发给好友后再回来即可借义兄助阵"));
+                }, 25, null, hasAssist ? Pal.Ink : Pal.Paper);
 
             // ── 3. 下部核心：七日聚义签到礼 ──
             int curDay = Save.SevenDayCurrent;
@@ -312,6 +338,7 @@ namespace Rescue
             LiveGiftKind.ShopItem => (g.Id >= 0 && g.Id < ShopItem.All.Length ? ShopItem.All[g.Id].Name : "军资") + $"×{g.Count}",
             LiveGiftKind.WeaponBox => $"好汉兵器匣×{g.Count}",
             LiveGiftKind.LegendWeaponBox => $"神兵秘匣×{g.Count}",
+            LiveGiftKind.TavernTicket => $"十连聚义券×{g.Count}",
             _ => "聚义厚礼",
         };
 
@@ -389,7 +416,75 @@ namespace Rescue
                 Ui.CartoonBtn(card, "去闯关提产率", new Vector2(420, 106), new Vector2(0, -210), Ui.BtnYellow, () => Destroy(layer.gameObject), 42, null, Edge);
             }
 
-            Ui.Label(card, "看视频领粮饷同样计入「聚义宝箱」3/6/10 次进度！", 23, Pal.InkSoft, new Vector2(0, -424), new Vector2(780, 40));
+            Ui.Label(card, "看视频领粮饷同步计入「聚义宝箱」1/3/6/10 进度！", 23, Pal.InkSoft, new Vector2(0, -402), new Vector2(780, 36));
+            var subHit = Ui.Box(card, new Vector2(560, 48), new Vector2(0, -456), Color.clear, null, "subRemindHit");
+            subHit.raycastTarget = true;
+            Ui.Label(subHit.transform, "开启满仓提醒（微信通知 / 添加我的小程序） >", 24, Pal.Hex("235D96"), Vector2.zero, new Vector2(550, 42)).fontStyle = FontStyle.Bold;
+            Ui.Tap(subHit, () =>
+            {
+                var tmpls = LiveConfig.SubscribeTmplIds;
+                if (tmpls != null && tmpls.Length > 0)
+                {
+                    WxSession.RequestSubscribe(tmpls, ok =>
+                        Toast(ok ? "已开启粮饷满仓与复访提醒！" : "可点右上角「…」添加到我的小程序，回访领复访礼！"));
+                }
+                else
+                {
+                    Toast("点微信右上角「…」→「添加到我的小程序」，下拉进入每日领 +100 铜钱 + 5 体力！");
+                }
+            });
+            Tween.Pop(card, 0.25f);
+        }
+
+        // ───────────── v1.3.2 好友裂变「梁山义兄驰援」零摩擦落地卡 ─────────────
+
+        public void ShowFriendLandingCard(bool isNewWelcome, string rewardSummary, HeroId assistHero, int assistStar, string inviterNick)
+        {
+            var old = _root.Find("friendLanding");
+            if (old != null) Destroy(old.gameObject);
+
+            var def = HeroDef.Get(assistHero);
+            string fromName = string.IsNullOrEmpty(inviterNick) ? "梁山好友" : inviterNick;
+            int st = SocialAssistRules.ClampAssistStar(assistStar);
+
+            var layer = Ui.Fill(_root, new Color(0, 0, 0, 0.76f), true, "friendLanding");
+            var card = Ui.WoodPanel(Ui.Fit(layer, 1180), new Vector2(860, 960), new Vector2(0, -10), Pal.Hex("B83227"), Pal.Hex("F4E7C8"));
+            Ui.Title(card, isNewWelcome ? "梁山结义迎新礼" : "义兄跨山驰援", new Vector2(0, 466), 76);
+            Ui.CloseX(card, new Vector2(-422, 466), () => { Destroy(layer.gameObject); Refresh(); });
+
+            Ui.Label(card, $"「{fromName}」派麾下大将前来助阵！", 30, Pal.InkSoft, new Vector2(0, 344), new Vector2(760, 44)).fontStyle = FontStyle.Bold;
+
+            var heroBox = Ui.Framed(card, new Vector2(740, 286), new Vector2(0, 148), Pal.Hex("FFF4D6"), Pal.Hex("D9822B"), 5f, "assistHeroBox");
+            var ht = heroBox.transform;
+            var seal = Ui.Framed(ht, new Vector2(168, 168), new Vector2(-246, 0), Pal.Hex("B83227"), Pal.GoldBright, 6f, "heroCharSeal");
+            Ui.Label(seal.transform, def.Name.Substring(0, 1), 110, Pal.GoldBright, new Vector2(0, 4), new Vector2(158, 158), TextAnchor.MiddleCenter, Fonts.Brush);
+
+            Ui.Label(ht, $"{def.Nick} · {def.Name}", 46, Pal.Ink, new Vector2(106, 76), new Vector2(468, 56), TextAnchor.MiddleLeft, Fonts.Brush);
+            var stLbl = Ui.Label(ht, $"{MetaGrowth.StarGlyphs(st)}  {st}★ 助战义兄（不占亲兵）", 23, Pal.RedDeep, new Vector2(106, 16), new Vector2(468, 36), TextAnchor.MiddleLeft);
+            stLbl.fontStyle = FontStyle.Bold;
+            stLbl.resizeTextForBestFit = true;
+            stLbl.resizeTextMinSize = 18;
+            stLbl.resizeTextMaxSize = 23;
+            var perk = Ui.Label(ht, "下局开场直接进卡池，山寨空降 2 级金将首字 + 12 炊饼！", 24, Pal.InkSoft, new Vector2(106, -54), new Vector2(468, 68), TextAnchor.UpperLeft);
+            perk.lineSpacing = 1.14f;
+
+            var giftBox = Ui.Framed(card, new Vector2(740, 126), new Vector2(0, -84), Pal.Hex("EFE3C6"), Edge, 3.5f, "giftStrip");
+            Ui.Label(giftBox.transform, isNewWelcome ? "迎新厚礼已入囊中" : "仗义相助回礼已入囊中", 24, Pal.Hex("8A530B"), new Vector2(0, 32), new Vector2(700, 34)).fontStyle = FontStyle.Bold;
+            Ui.Label(giftBox.transform, rewardSummary, 28, Pal.Ink, new Vector2(0, -18), new Vector2(700, 44)).fontStyle = FontStyle.Bold;
+
+            var fightBtn = Ui.CartoonBtn(card, $"带 {st}星{def.Name} 立即出征", new Vector2(580, 118), new Vector2(0, -252), Ui.BtnRed, () =>
+            {
+                Destroy(layer.gameObject);
+                Refresh();
+                Fight();
+            }, 44);
+            Breathe(fightBtn);
+
+            var laterHit = Ui.Box(card, new Vector2(360, 58), new Vector2(0, -356), Color.clear, null, "laterHit");
+            laterHit.raycastTarget = true;
+            Ui.Label(laterHit.transform, "先回山寨看看", 28, Pal.InkSoft, Vector2.zero, new Vector2(340, 48)).fontStyle = FontStyle.Bold;
+            Ui.Tap(laterHit, () => { Destroy(layer.gameObject); Refresh(); });
+
             Tween.Pop(card, 0.25f);
         }
     }
