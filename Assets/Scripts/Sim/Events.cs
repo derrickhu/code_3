@@ -31,6 +31,8 @@ namespace Rescue.Sim
         Gamble,
         /// <summary>v1.3.1 双将合体绝技：A=ComboDef.Id，B=主将HeroId，Flag=副将HeroId，P/Q=双将位置，Val=命中敌数，Text=合体绝技名。</summary>
         ComboUlt,
+        /// <summary>v1.3.6 四大视觉质变肉鸽流派触发：A=(int)BuildPath，B=层数(1..3)，P=起点，Q=目标落点，Val=波及半径或目标数，Flag=1表示3层天罡质变爆发。</summary>
+        BuildProc,
     }
 
     /// <summary>A 通常是棋子 / 敌人 / 好汉的 Id；P、Q 是所在半区自己的格子坐标。</summary>

@@ -154,6 +154,32 @@ namespace Rescue.Sim
         public readonly List<DecreeId> Decrees = new List<DecreeId>();
         public bool HasDecree(DecreeId d) => Decrees.Contains(d);
         int _decreeKillAcc;
+        int _thunderAcc, _blazeAcc, _volleyAcc, _bladeAcc;
+        float _blazeBurstCd;
+        bool _inBuildProc;
+
+        /// <summary>v1.3.6 某条肉鸽流派当前叠加层数（上限 3 层触发天罡质变）。</summary>
+        public int BuildTier(BuildPath path)
+        {
+            int n = 0;
+            for (int i = 0; i < Decrees.Count; i++)
+                if (DecreeDef.Get(Decrees[i]).Path == path) n++;
+            return n > 3 ? 3 : n;
+        }
+
+        /// <summary>查询当前我方层数最高的肉鸽流派（层数>0时返回 true）。</summary>
+        public bool DominantBuild(out BuildPath path, out int tier)
+        {
+            path = BuildPath.Thunder;
+            tier = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var p = (BuildPath)i;
+                int t = BuildTier(p);
+                if (t > tier) { tier = t; path = p; }
+            }
+            return tier > 0;
+        }
         readonly HashSet<HeroId> _pressureHeroes = new HashSet<HeroId>();
         readonly Dictionary<HeroId, (float xp, float ultCd)> _heroProgress = new Dictionary<HeroId, (float, float)>();
 
@@ -435,7 +461,8 @@ namespace Rescue.Sim
                     break;
                 }
             }
-            Emit(new SimEvent { Type = Ev.DecreePicked, A = (int)d, Flag = 0, Text = DecreeDef.Get(d).Name });
+            int tier = BuildTier(DecreeDef.Get(d).Path);
+            Emit(new SimEvent { Type = Ev.DecreePicked, A = (int)d, B = tier, Flag = 0, Val = (int)DecreeDef.Get(d).Path, Text = DecreeDef.Get(d).Name });
         }
 
         /// <summary>对称跨墙施压：向对面半区投送奇兵，打破单机塔防孤立感，也让中后期宿敌形成持续压迫。</summary>
@@ -733,6 +760,55 @@ namespace Rescue.Sim
                     EnemySlowT = Math.Max(EnemySlowT, 3.0f);
                     break;
                 }
+                case 4: // 霹雳铁斧狂岚（秦明+李逵）：全屏炽焰双斧狂扫 + 火环引爆
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush) continue;
+                        Hit(e, power * 6.4f, hA.Def, true);
+                        if (!e.Dead)
+                        {
+                            Splash(e, 1.4f, power * 1.6f, hB.Def);
+                            if (!e.IsBig) Knock(e, 0.9f);
+                        }
+                        hits++;
+                    }
+                    break;
+                case 5: // 神臂玉麟斩（花荣+卢俊义）：全屏万箭齐射 + 头目/强敌 9 倍贯心狙杀冰封
+                {
+                    var sorted = new List<Enemy>();
+                    foreach (var e in Enemies) if (!e.Dead && !e.InBrush) sorted.Add(e);
+                    sorted.Sort((x, y) => y.Hp.CompareTo(x.Hp));
+                    for (int i = 0; i < sorted.Count; i++)
+                    {
+                        var t = sorted[i];
+                        if (t.Dead) continue;
+                        float mult = i < 2 ? 9.0f : 4.2f;
+                        Hit(t, power * mult, i == 0 ? hB.Def : hA.Def, true);
+                        if (!t.Dead) t.SlowT = Math.Max(t.SlowT, 2.8f);
+                        hits++;
+                    }
+                    break;
+                }
+                case 6: // 青龙宝刀镇江山（关胜+杨志）：十字刀罡破甲清道 + 返 10 炊饼
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush) continue;
+                        Hit(e, power * 6.2f, hA.Def, true);
+                        if (!e.Dead && !e.IsBig) Knock(e, 1.1f);
+                        hits++;
+                    }
+                    Buns += 10;
+                    break;
+                case 7: // 一丈神行奇袭（扈三娘+戴宗）：疾风双刃连斩 + 全军狂速 4.5s + 跨墙奇兵
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush) continue;
+                        Hit(e, power * 5.0f, hA.Def, true);
+                        hits++;
+                    }
+                    HasteAllT = Math.Max(HasteAllT, 4.5f);
+                    TrySendPressure(EnemyKind.Chai, hB.Pos, "一丈神行奇袭", true);
+                    break;
             }
 
             ComboCd = combo.Cooldown;
@@ -1887,6 +1963,7 @@ namespace Rescue.Sim
         {
             if (Dead) return;
             EnemySlowT = Math.Max(0, EnemySlowT - dt);
+            _blazeBurstCd = Math.Max(0, _blazeBurstCd - dt);
             HasteAllT = Math.Max(0, HasteAllT - dt);
             ItemHasteT = Math.Max(0, ItemHasteT - dt);
             WarDrumT = Math.Max(0, WarDrumT - dt);
@@ -2284,6 +2361,13 @@ namespace Rescue.Sim
                         float knock = def.Knockback * (p.Kind == UnitKind.Qi && HasDecree(DecreeId.QiCharge) ? 2f : 1f);
                         if (knock > 0 && !target.IsBig) Knock(target, knock);
                     }
+                    // v1.3.6 四大视觉质变流派触发（小兵普攻侧）
+                    if (p.Kind == UnitKind.Dao && unitCrit && BuildTier(BuildPath.Blaze) > 0)
+                        TriggerBlazeProc(pos, target, dmg, null);
+                    if ((p.Kind == UnitKind.Gong || p.Kind == UnitKind.Qiang) && BuildTier(BuildPath.Volley) > 0)
+                        MaybeTriggerVolleyProc(pos, target, dmg, null);
+                    if (p.Kind == UnitKind.Qi && BuildTier(BuildPath.Blade) > 0)
+                        MaybeTriggerBladeProc(pos, target, dmg, null);
                 }
             }
         }
@@ -2344,7 +2428,11 @@ namespace Rescue.Sim
                 var aff = AffixOf(def);
                 if (Disabled(h)) continue;
 
-                if (h != lead && h.UltCd <= 0 && TryUlt(h, pos, aff)) h.UltCd = UltMax(h);
+                if (h != lead && h.UltCd <= 0 && TryUlt(h, pos, aff))
+                {
+                    h.UltCd = UltMax(h);
+                    if (BuildTier(BuildPath.Thunder) >= 3) TriggerThunderProc(pos, FindTarget(pos, 99f, true), HeroDamage(h, aff) * 0.9f, def, true);
+                }
 
                 if (def.NoAttack) GainXp(h, dt * 0.35f);
                 if (def.NoAttack || h.Cd > 0) continue;
@@ -2388,8 +2476,190 @@ namespace Rescue.Sim
                 if (move == WeaponMove.StaffKnock) knock = Math.Max(knock, Weapons.StaffKnock);
                 if (knock > 0 && !target.IsBig) Knock(target, knock);
                 GainXp(h, 0.2f);
+                // v1.3.6 四大视觉质变流派触发（好汉普攻侧）
+                if (BuildTier(BuildPath.Thunder) > 0) MaybeTriggerThunderProc(pos, target, dmg, def);
+                if (BuildTier(BuildPath.Blaze) > 0 && (crit == 1 || def.Range <= 2.3f)) MaybeTriggerBlazeHeroProc(pos, target, dmg, def, crit == 1);
+                if (BuildTier(BuildPath.Volley) > 0 && def.Range > 2.3f) MaybeTriggerVolleyProc(pos, target, dmg, def);
+                if (BuildTier(BuildPath.Blade) > 0) MaybeTriggerBladeProc(pos, target, dmg, def);
             }
             _curHero = null;
+        }
+
+        void MaybeTriggerThunderProc(V2 from, Enemy target, float baseDmg, HeroDef src)
+        {
+            int tier = BuildTier(BuildPath.Thunder);
+            if (tier <= 0 || target == null || _inBuildProc) return;
+            _thunderAcc++;
+            int need = tier >= 3 ? 3 : 4;
+            if (_thunderAcc < need) return;
+            _thunderAcc = 0;
+            TriggerThunderProc(from, target, baseDmg, src, false);
+        }
+
+        void TriggerThunderProc(V2 from, Enemy primary, float baseDmg, HeroDef src, bool fromUlt)
+        {
+            int tier = BuildTier(BuildPath.Thunder);
+            if (tier <= 0 || primary == null || _inBuildProc) return;
+            _inBuildProc = true;
+            try
+            {
+                float mul = (tier == 1 ? 0.85f : tier == 2 ? 1.05f : 1.25f) * (HasDecree(DecreeId.ThunderChain) ? 1.35f : 1f);
+                int maxTargets = tier == 1 ? 1 : tier == 2 ? 3 : 5;
+                var hits = new List<Enemy>();
+                if (!primary.Dead && !primary.InBrush) hits.Add(primary);
+                if (maxTargets > 1)
+                {
+                    var near = new List<Enemy>();
+                    foreach (var e in Enemies)
+                        if (!e.Dead && !e.InBrush && e != primary) near.Add(e);
+                    near.Sort((a, b) => V2.Dist(a.Pos, primary.Pos).CompareTo(V2.Dist(b.Pos, primary.Pos)));
+                    for (int i = 0; i < near.Count && hits.Count < maxTargets; i++)
+                        hits.Add(near[i]);
+                }
+                for (int i = 0; i < hits.Count; i++)
+                {
+                    var e = hits[i];
+                    if (e.Dead) continue;
+                    Hit(e, baseDmg * mul * (i == 0 ? 1f : 0.72f), src, tier >= 3 && i == 0);
+                    if (!e.Dead && (tier >= 2 || HasDecree(DecreeId.ThunderChain)))
+                        e.SlowT = Math.Max(e.SlowT, tier >= 3 ? 2.0f : 1.2f);
+                }
+                Emit(new SimEvent
+                {
+                    Type = Ev.BuildProc,
+                    A = (int)BuildPath.Thunder,
+                    B = tier,
+                    P = from,
+                    Q = primary.Pos,
+                    Val = hits.Count,
+                    Flag = (tier >= 3 || fromUlt) ? 1 : 0,
+                });
+            }
+            finally { _inBuildProc = false; }
+        }
+
+        void MaybeTriggerBlazeHeroProc(V2 from, Enemy target, float baseDmg, HeroDef src, bool crit)
+        {
+            int tier = BuildTier(BuildPath.Blaze);
+            if (tier <= 0 || target == null || _inBuildProc) return;
+            if (!crit)
+            {
+                _blazeAcc++;
+                if (_blazeAcc < (tier >= 3 ? 2 : 3)) return;
+                _blazeAcc = 0;
+            }
+            TriggerBlazeProc(from, target, baseDmg, src);
+        }
+
+        void TriggerBlazeProc(V2 from, Enemy target, float baseDmg, HeroDef src)
+        {
+            int tier = BuildTier(BuildPath.Blaze);
+            if (tier <= 0 || target == null || _inBuildProc || _blazeBurstCd > 0f) return;
+            _inBuildProc = true;
+            _blazeBurstCd = tier >= 3 ? 0.24f : 0.30f;
+            try
+            {
+                float radius = (tier == 1 ? 1.0f : tier == 2 ? 1.45f : 2.3f) * (HasDecree(DecreeId.BlazeRing) ? 1.35f : 1f);
+                float mul = (tier == 1 ? 0.55f : tier == 2 ? 0.78f : 1.08f) * (HasDecree(DecreeId.BlazeRing) ? 1.30f : 1f);
+                var center = target.Pos;
+                foreach (var e in new List<Enemy>(Enemies))
+                {
+                    if (e.Dead || e.InBrush || V2.Dist(e.Pos, center) > radius) continue;
+                    Hit(e, baseDmg * mul, src, tier >= 3);
+                }
+                Emit(new SimEvent
+                {
+                    Type = Ev.BuildProc,
+                    A = (int)BuildPath.Blaze,
+                    B = tier,
+                    P = from,
+                    Q = center,
+                    Val = radius,
+                    Flag = tier >= 3 ? 1 : 0,
+                });
+            }
+            finally { _inBuildProc = false; }
+        }
+
+        void MaybeTriggerVolleyProc(V2 from, Enemy target, float baseDmg, HeroDef src)
+        {
+            int tier = BuildTier(BuildPath.Volley);
+            if (tier <= 0 || target == null || _inBuildProc) return;
+            _volleyAcc++;
+            int need = tier >= 3 ? 2 : 3;
+            if (_volleyAcc < need) return;
+            _volleyAcc = 0;
+            _inBuildProc = true;
+            try
+            {
+                float mul = (tier == 1 ? 0.65f : tier == 2 ? 0.82f : 0.95f) * (HasDecree(DecreeId.FrostVolley) ? 1.30f : 1f);
+                int pierce = tier == 1 ? 1 : tier == 2 ? 3 : 4;
+                var hits = PierceLine(from, target.Pos, 4.5f, pierce, baseDmg * mul, src);
+                if (tier >= 2 || HasDecree(DecreeId.FrostVolley))
+                {
+                    foreach (var e in hits)
+                        if (!e.Dead) e.SlowT = Math.Max(e.SlowT, HasDecree(DecreeId.FrostVolley) ? 1.6f : 1.1f);
+                }
+                if (tier >= 3)
+                {
+                    // 3层质变：追加 2 支扇形侧翼穿云冰矢扫射邻近敌军
+                    int extra = 0;
+                    foreach (var e in new List<Enemy>(Enemies))
+                    {
+                        if (e.Dead || e.InBrush || e == target || V2.Dist(e.Pos, target.Pos) > 2.4f) continue;
+                        Hit(e, baseDmg * mul * 0.85f, src, false);
+                        if (!e.Dead) e.SlowT = Math.Max(e.SlowT, 1.5f);
+                        if (++extra >= 2) break;
+                    }
+                }
+                Emit(new SimEvent
+                {
+                    Type = Ev.BuildProc,
+                    A = (int)BuildPath.Volley,
+                    B = tier,
+                    P = from,
+                    Q = target.Pos,
+                    Val = tier >= 3 ? 3f : pierce,
+                    Flag = tier >= 3 ? 1 : 0,
+                });
+            }
+            finally { _inBuildProc = false; }
+        }
+
+        void MaybeTriggerBladeProc(V2 from, Enemy target, float baseDmg, HeroDef src)
+        {
+            int tier = BuildTier(BuildPath.Blade);
+            if (tier <= 0 || target == null || _inBuildProc) return;
+            _bladeAcc++;
+            int need = tier >= 3 ? 3 : 4;
+            if (_bladeAcc < need) return;
+            _bladeAcc = 0;
+            _inBuildProc = true;
+            try
+            {
+                float radius = tier == 1 ? 1.25f : tier == 2 ? 1.75f : 2.35f;
+                float mul = (tier == 1 ? 0.72f : tier == 2 ? 0.95f : 1.25f) * (HasDecree(DecreeId.BladeTempest) ? 1.35f : 1f);
+                var center = target.Pos;
+                // 十步刀罡传 src 或非 null 英雄来源实现无视护甲破甲斩击
+                var armorIgnoreSrc = HasDecree(DecreeId.BladeTempest) ? (src ?? HeroDef.Get(HeroId.GuanSheng)) : src;
+                foreach (var e in new List<Enemy>(Enemies))
+                {
+                    if (e.Dead || e.InBrush || V2.Dist(e.Pos, center) > radius) continue;
+                    Hit(e, baseDmg * mul, armorIgnoreSrc, tier >= 3);
+                    if (!e.Dead && tier >= 2 && !e.IsBig) Knock(e, tier >= 3 ? 0.55f : 0.32f);
+                }
+                Emit(new SimEvent
+                {
+                    Type = Ev.BuildProc,
+                    A = (int)BuildPath.Blade,
+                    B = tier,
+                    P = from,
+                    Q = center,
+                    Val = radius,
+                    Flag = tier >= 3 ? 1 : 0,
+                });
+            }
+            finally { _inBuildProc = false; }
         }
 
         /// <summary>好汉打仗涨经验，攒满后名字里每个字都升一级（最高五级）。</summary>
@@ -2808,6 +3078,9 @@ namespace Rescue.Sim
             Kills++;
             if (_curHero != null) GainXp(_curHero, e.Boss != null ? 15f : e.IsBig ? 5f : 1f);
             Emit(new SimEvent { Type = Ev.Kill, A = e.Id, Val = reward, P = e.Pos, Flag = e.Boss != null ? 2 : e.IsBig ? 1 : 0 });
+            // 烈火流 2-3 层：击杀敌军触发炽焰殉爆（全屏火环连环引爆）
+            if (!_inBuildProc && BuildTier(BuildPath.Blaze) >= 2 && _blazeBurstCd <= 0f)
+                TriggerBlazeProc(e.Pos, e, Math.Max(dmg * 0.85f, Tuning.WaveHp(Math.Max(1, M.Wave)) * 0.28f), src);
             if (e.Def.Kind == EnemyKind.Bu && M.TryClaimEliteBounty(M.Wave))
             {
                 Buns += Tuning.EliteBountyBuns;

@@ -21,6 +21,7 @@ namespace Rescue.EditorTools
             try
             {
                 EnsureConfig();
+                EnsureAlwaysIncludedShaders();
                 ActivateWeChat();
                 ApplyLoadingCover("--prepare-only");
                 AssetDatabase.Refresh();
@@ -48,6 +49,45 @@ namespace Rescue.EditorTools
         }
 
         static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+
+        /// <summary>WebGL 防裁剪红线：导出前自动把自定义双 Pass 特效着色器登记进 GraphicsSettings.m_AlwaysIncludedShaders。</summary>
+        public static void EnsureAlwaysIncludedShaders()
+        {
+            string[] required = { "Rescue/FxAdditive" };
+            var gs = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (gs == null || gs.Length == 0) return;
+            var so = new SerializedObject(gs[0]);
+            var prop = so.FindProperty("m_AlwaysIncludedShaders");
+            if (prop == null || !prop.isArray) return;
+            bool changed = false;
+            foreach (var name in required)
+            {
+                var sh = Shader.Find(name);
+                if (sh == null)
+                {
+                    Debug.LogWarning("[微信] 未找到必需着色器：" + name);
+                    continue;
+                }
+                bool exists = false;
+                for (int i = 0; i < prop.arraySize; i++)
+                {
+                    if (prop.GetArrayElementAtIndex(i).objectReferenceValue == sh) { exists = true; break; }
+                }
+                if (!exists)
+                {
+                    int idx = prop.arraySize;
+                    prop.InsertArrayElementAtIndex(idx);
+                    prop.GetArrayElementAtIndex(idx).objectReferenceValue = sh;
+                    changed = true;
+                    Debug.Log("[微信] 已登记 WebGL 防裁剪着色器：" + name);
+                }
+            }
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+            }
+        }
 
         static void EnsureConfig()
         {

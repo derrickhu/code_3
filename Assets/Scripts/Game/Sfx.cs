@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Rescue.Sim;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -21,12 +22,142 @@ namespace Rescue
         readonly Dictionary<Snd, float> _last = new Dictionary<Snd, float>();
         AudioSource[] _src;
         AudioSource _ui;
+        AudioSource _voice;
         float[] _stopAt;
         int _next;
         bool _retryUi;
         Snd _retrySnd;
         float _retryVol, _retryPitch;
         enum Bed { None, Menu, Story, Battle, Crisis, Epic, Victory, Defeat }
+
+        readonly Dictionary<string, AudioClip> _voiceClips = new Dictionary<string, AudioClip>();
+        readonly HashSet<string> _voiceFetching = new HashSet<string>();
+        readonly Dictionary<string, float> _voiceLastAt = new Dictionary<string, float>();
+        float _voiceStopAt;
+        float _voiceGlobalAt;
+        bool _voicePriorityPlaying;
+
+        static readonly HashSet<HeroId> VoicedHeroes = new HashSet<HeroId>
+        {
+            HeroId.SongJiang, HeroId.WuSong, HeroId.LinChong, HeroId.LuZhiShen, HeroId.LiKui,
+            HeroId.WuYong, HeroId.GongSunSheng, HeroId.HuaRong, HeroId.ShiJin, HeroId.LuJunYi,
+            HeroId.GuanSheng, HeroId.QinMing, HeroId.HuSanNiang, HeroId.YanQing, HeroId.DaiZong,
+            HeroId.YangZhi, HeroId.ZhuWu, HeroId.SunErNiang,
+        };
+
+        /// <summary>某位好汉是否已灌录国风喝彩语音（18 位核心高频天罡/名将）。</summary>
+        public static bool HasHeroVoice(HeroId id) => VoicedHeroes.Contains(id);
+
+        public static string HeroVoiceKey(HeroId id) => "vo_hero_" + id.ToString().ToLowerInvariant();
+        public static string ComboVoiceKey(int comboId) => "vo_combo_" + comboId;
+
+        /// <summary>开战前按卡池静默预载本局会用到的好汉与合体绝技语音（零首包占用，CDN 本地缓存）。</summary>
+        public static void PreloadBattleVoices(IList<HeroDef> pool)
+        {
+            if (_i == null || !Music || pool == null) return;
+            for (int k = 0; k < pool.Count; k++)
+            {
+                var id = pool[k].Id;
+                if (VoicedHeroes.Contains(id)) _i.EnsureVoiceLoaded(HeroVoiceKey(id), false, false);
+            }
+            for (int c = 0; c < ComboDef.All.Length; c++)
+            {
+                var cb = ComboDef.All[c];
+                bool hasA = false, hasB = false;
+                for (int k = 0; k < pool.Count; k++)
+                {
+                    if (pool[k].Id == cb.A) hasA = true;
+                    if (pool[k].Id == cb.B) hasB = true;
+                }
+                if (hasA && hasB) _i.EnsureVoiceLoaded(ComboVoiceKey(cb.Id), false, false);
+            }
+        }
+
+        /// <summary>播放好汉登场/升星/图鉴国风语音喝彩（含冷却防吵闹与 BGM 自动 Ducking 避让）。</summary>
+        public static void PlayHeroVoice(HeroId id, bool priority = false)
+        {
+            if (_i == null || !On || !Music || !VoicedHeroes.Contains(id)) return;
+            _i.TriggerVoice(HeroVoiceKey(id), priority);
+        }
+
+        /// <summary>播放双将合体绝技专属齐喝语音（最高优先级，可打断普通台词）。</summary>
+        public static void PlayComboVoice(int comboId)
+        {
+            if (_i == null || !On || !Music || comboId < 0 || comboId >= ComboDef.All.Length) return;
+            _i.TriggerVoice(ComboVoiceKey(comboId), true);
+        }
+
+        void TriggerVoice(string key, bool priority)
+        {
+            if (_dspStill > 0.5f) return;
+            float now = Time.unscaledTime;
+            if (!priority)
+            {
+                if (_voiceStopAt > now && _voicePriorityPlaying) return;
+                if (now - _voiceGlobalAt < 2.2f) return;
+                if (_voiceLastAt.TryGetValue(key, out float last) && now - last < 8.5f) return;
+            }
+            if (_voiceClips.TryGetValue(key, out var clip) && clip != null)
+            {
+                PlayVoiceClip(key, clip, priority);
+                return;
+            }
+            EnsureVoiceLoaded(key, true, priority);
+        }
+
+        void EnsureVoiceLoaded(string key, bool playAfter, bool priority)
+        {
+            if (_voiceClips.ContainsKey(key)) return;
+            if (!_voiceFetching.Add(key)) return;
+            StartCoroutine(FetchVoice(key, playAfter, priority));
+        }
+
+        IEnumerator FetchVoice(string key, bool playAfter, bool priority)
+        {
+            using (var req = UnityWebRequestMultimedia.GetAudioClip(VoiceUrl(key), AudioType.MPEG))
+            {
+                yield return req.SendWebRequest();
+                _voiceFetching.Remove(key);
+                if (req.result != UnityWebRequest.Result.Success) yield break;
+                var clip = DownloadHandlerAudioClip.GetContent(req);
+                if (clip == null) yield break;
+                clip.name = key;
+                _voiceClips[key] = clip;
+                if (playAfter && On && Music && _dspStill <= 0.5f)
+                    PlayVoiceClip(key, clip, priority);
+            }
+        }
+
+        void PlayVoiceClip(string key, AudioClip clip, bool priority)
+        {
+            if (_voice == null || clip == null) return;
+            if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+            if (clip.loadState != AudioDataLoadState.Loaded) return;
+            float now = Time.unscaledTime;
+            if (!priority && _voiceStopAt > now) return;
+            if (_voiceStopAt > 0f) _voice.Stop();
+            _voice.clip = clip;
+            _voice.loop = true;
+            _voice.pitch = 1f;
+            _voice.volume = priority ? 1.0f : 0.92f;
+            _voice.Play();
+            float dur = Mathf.Max(0.2f, clip.length - 0.04f);
+            _voiceStopAt = now + dur;
+            _voiceGlobalAt = now;
+            _voiceLastAt[key] = now;
+            _voicePriorityPlaying = priority;
+        }
+
+        static string VoiceUrl(string key)
+        {
+#if UNITY_EDITOR
+            string root = Application.streamingAssetsPath;
+            if (!root.Contains("://")) root = "file://" + root;
+            return root.TrimEnd('/') + "/Voice/" + key + ".mp3";
+#else
+            return CloudConfig.AssetCdn.TrimEnd('/') + "/StreamingAssets/Voice/" + key + ".mp3";
+#endif
+        }
 
         AudioSource _music;
         AudioClip _menu, _story, _battle, _crisis, _epic, _victory, _defeat;
@@ -135,8 +266,15 @@ namespace Rescue
 
         void ReleaseVoices()
         {
-            if (_src == null) return;
             float now = Time.unscaledTime;
+            if (_voice != null && _voiceStopAt > 0f && now >= _voiceStopAt)
+            {
+                _voice.Stop();
+                _voice.loop = false;
+                _voiceStopAt = 0f;
+                _voicePriorityPlaying = false;
+            }
+            if (_src == null) return;
             for (int i = 0; i < _src.Length; i++)
             {
                 if (_stopAt[i] <= 0f || now < _stopAt[i]) continue;
@@ -276,7 +414,16 @@ namespace Rescue
             _ => null,
         };
 
-        float WantedVol => _want == Bed.Battle || _want == Bed.Crisis ? 0.3f : _want == Bed.Epic ? 0.33f : MusicVol;
+        float WantedVol
+        {
+            get
+            {
+                float v = _want == Bed.Battle || _want == Bed.Crisis ? 0.3f : _want == Bed.Epic ? 0.33f : MusicVol;
+                // 人声喝彩期间轻压 BGM（Ducking），让国风英雄台词清晰透亮
+                if (_voiceStopAt > Time.unscaledTime) v *= 0.45f;
+                return v;
+            }
+        }
 
         void HaltMusic()
         {
@@ -324,6 +471,13 @@ namespace Rescue
                     _src[i].loop = false;
                     _stopAt[i] = 0f;
                 }
+            if (_voice != null && _voiceStopAt > 0f)
+            {
+                _voice.Stop();
+                _voice.loop = false;
+                _voiceStopAt = 0f;
+                _voicePriorityPlaying = false;
+            }
             if (_music != null && (_musicOn || _musicPaused))
             {
                 _music.Stop();
@@ -403,6 +557,10 @@ namespace Rescue
             _ui = gameObject.AddComponent<AudioSource>();
             _ui.playOnAwake = false;
             _ui.spatialBlend = 0f;
+            _voice = gameObject.AddComponent<AudioSource>();
+            _voice.playOnAwake = false;
+            _voice.spatialBlend = 0f;
+            _voice.priority = 48;
             _clips[Snd.Tap] = Clip("tap", 0.16f, (t, k) =>
                 (Sine(920, t) + Sine(1460, t) * 0.4f) * Env(t, 0.001f, 0.05f) * 0.85f
                 + Sine(240, t) * Env(t, 0.002f, 0.08f) * 0.4f

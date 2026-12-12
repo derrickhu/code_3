@@ -176,25 +176,19 @@ namespace Rescue
             });
         }
 
-        /// <summary>一道折线雷：天上劈下来，落地一团白光。</summary>
+        /// <summary>九天玄雷（v1.3.6 升级 2×2 手绘双 Pass 天雷柱 + 紫金星芒 + 八卦雷印）。</summary>
         void Bolt(Vector2 at, float delay, bool mine, float scale = 1f)
         {
             After(delay, () =>
             {
-                var top = at + new Vector2(Rnd(-0.6f, 0.6f), 4f);
-                var a = Vector2.Lerp(top, at, 0.35f) + new Vector2(Rnd(-0.45f, 0.45f), 0);
-                var b = Vector2.Lerp(top, at, 0.7f) + new Vector2(Rnd(-0.35f, 0.35f), 0);
-                Streak(top, a, 0.05f, 0.2f * scale, Thunder, Color.white, 0.2f, 47, 1.7f);
-                Streak(a, b, 0.05f, 0.2f * scale, Thunder, Color.white, 0.2f, 47, 1.7f);
-                Streak(b, at, 0f, 0.2f * scale, Thunder, Color.white, 0.2f, 47, 1.7f);
-                NewSpriteFx(Art.SoftDot, Color.white, at, Vector2.one * 1.6f * scale, 46, 0.25f, (f, k) =>
+                DualThunderBolt(at, scale * 1.1f);
+                NewDualFx("vfx_thunder_seal", Color.white.A(0.76f), Pal.Hex("B88CFF"), at, Vector2.one * 1.55f * scale, 32, 0.85f, (f, k) =>
                 {
-                    float s = Mathf.Lerp(0.6f, 1.8f, k) * scale;
-                    f.Go.transform.localScale = new Vector3(s, s * 0.7f, 1);
-                    f.Sr.color = Color.white.A(1f - k);
-                });
-                Ink("fx_crack", Pal.Ink.A(0.7f), at, 1.1f * scale, 0.9f, Rnd(0, 360), 31, 0.5f, 0f, 0.6f);
-                Kick(at, Vector2.down, 0.2f);
+                    float s = 1.55f * scale * Mathf.Lerp(0.7f, 1.12f, Tween.OutCubic(k));
+                    f.Go.transform.localScale = new Vector3(s, s * 0.65f, 1f);
+                    f.Go.transform.localRotation = Quaternion.Euler(0, 0, k * 60f);
+                    f.Sr.color = Color.white.A(0.76f * (k < 0.5f ? 1f : 1f - (k - 0.5f) / 0.5f));
+                }, 1.18f, 0.40f);
             });
         }
 
@@ -598,20 +592,20 @@ namespace Rescue
                     fx.F = Rnd(0, 6);
                 });
             }
-            Ink("fx_enso", Ice, pos, r * 2.2f, 1.0f, Rnd(0, 360), 44, 0.3f, -200f, 0.5f);
+            NewDualFx("vfx_frost_vortex", Color.white.A(0.9f), Ice, pos, Vector2.one * r * 2.1f, 44, 1.05f, (f, k) =>
+            {
+                float s = r * 2.1f * Mathf.Lerp(0.45f, 1.15f, Tween.OutCubic(k));
+                f.Go.transform.localScale = new Vector3(s, s * 0.76f, 1f);
+                f.Go.transform.localRotation = Quaternion.Euler(0, 0, -k * 200f);
+                f.Sr.color = Color.white.A(0.9f * (k < 0.5f ? 1f : 1f - (k - 0.5f) / 0.5f));
+            }, 1.22f, 0.44f);
             foreach (var t in targets)
             {
                 var at = t;
-                After(0.3f, () =>
+                After(0.28f, () =>
                 {
-                    var ice = NewSpriteFx(Art.Rounded, Ice.A(0.75f), at, Vector2.one * 0.75f, 37, 2.2f, (f, k) =>
-                    {
-                        float s = k < 0.08f ? Mathf.Lerp(0.2f, 0.75f, k / 0.08f) : 0.75f;
-                        f.Go.transform.localScale = new Vector3(s, s, 1);
-                        f.Sr.color = Ice.A(0.7f * (k < 0.85f ? 1f : (1f - k) / 0.15f));
-                    });
-                    ice.Go.transform.localRotation = Quaternion.Euler(0, 0, 45f);
-                    Ink("fx_crack", Color.white.A(0.9f), at, 0.9f, 2.2f, Rnd(0, 360), 38, 0.5f, 0f, 0.85f);
+                    DualBurst("vfx_frost_burst", at, 1.35f, Ice, 46, 0.45f);
+                    Ink("fx_crack", Color.white.A(0.85f), at, 0.9f, 1.8f, Rnd(0, 360), 38, 0.5f, 0f, 0.8f);
                 });
             }
         }
@@ -959,42 +953,30 @@ namespace Rescue
             }, 0.22f);
         }
 
-        /// <summary>霹雳：火弹划一道弧落进敌堆，白光一闪，一圈圈火浪炸开。</summary>
+        /// <summary>霹雳烈焰（v1.3.6 升级 2×2 手绘双 Pass 烈火流星弹 + 炽焰莲花爆 + 扩散火环 + 熔岩焦痕）。</summary>
         void BlastFx(Vector2 from, Vector2 at, float r, bool mine)
         {
             const float flight = 0.36f;
-            var ball = NewSpriteFx(Art.Circle, Pal.Ink, from, Vector2.one * 0.5f, 47, flight, null);
-            ball.Step = (f, k) =>
+            var d = at - from;
+            float baseRot = Ang(d);
+            NewDualFx("vfx_fire_orb", Color.white, FireCore, from, Vector2.one * 1.45f, 48, flight, (f, k) =>
             {
-                var p = Vector2.Lerp(from, at, k) + Vector2.up * Mathf.Sin(k * Mathf.PI) * 1.6f;
+                var p = Vector2.Lerp(from, at, k) + Vector2.up * Mathf.Sin(k * Mathf.PI) * 1.45f;
+                var prev = Vector2.Lerp(from, at, Mathf.Max(0f, k - 0.04f)) + Vector2.up * Mathf.Sin(Mathf.Max(0f, k - 0.04f) * Mathf.PI) * 1.45f;
+                var vel = p - prev;
                 f.Go.transform.localPosition = p;
-                if (UnityEngine.Random.value < 0.6f) Ink("fx_fire", Fire.A(0.85f), p, 0.5f, 0.25f, Rnd(-20, 20), 46, 0.6f, 0f, 0.2f);
-            };
+                f.Go.transform.localRotation = Quaternion.Euler(0, 0, vel.sqrMagnitude > 1e-5f ? Ang(vel) : baseRot);
+            }, 1.24f, 0.50f);
             After(flight, () =>
             {
-                NewSpriteFx(Art.SoftDot, Color.white, at, Vector2.one * r * 3f, 48, 0.22f, (f, k) =>
-                {
-                    float s = Mathf.Lerp(r * 1.5f, r * 3.4f, k);
-                    f.Go.transform.localScale = new Vector3(s, s, 1);
-                    f.Sr.color = Color.white.A(1f - k);
-                });
-                FireBurst(at, r * 1.4f);
-                for (int i = 0; i < 8; i++)
-                {
-                    float a = (i * 45f + Rnd(-10, 10)) * Mathf.Deg2Rad;
-                    var p = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * Rnd(0.5f, 0.9f);
-                    After(0.04f + i * 0.025f, () => FireBurst(p, Rnd(0.8f, 1.2f)));
-                }
-                for (int i = 0; i < 3; i++)
-                {
-                    int idx = i;
-                    After(i * 0.08f, () => Ring(at, r * (1.4f + idx * 0.7f), idx == 0 ? FireCore : Fire, 0.45f, 46));
-                }
-                Ink("fx_crack", Pal.Ink.A(0.85f), at, r * 1.6f, 1.0f, Rnd(0, 360), 31, 0.5f, 0f, 0.6f);
+                DualBurst("vfx_fire_burst", at, r * 1.95f, FireCore, 52, 0.46f);
+                DualFireRing(at, r * 2.5f, 0.52f);
+                DualGroundResidue("vfx_fire_crack", at, r * 1.75f, 1.05f);
                 for (int i = 0; i < 6; i++)
                 {
-                    var p = at + UnityEngine.Random.insideUnitCircle * r;
-                    After(0.2f + i * 0.04f, () => Ink("fx_dust", Pal.InkSoft.A(0.5f), p, Rnd(1f, 1.5f), 1.1f, Rnd(0, 360), 40, 0.4f, 30f, 0.4f));
+                    float a = (i * 60f + Rnd(-12, 12)) * Mathf.Deg2Rad;
+                    var p = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * Rnd(0.45f, 0.85f);
+                    After(0.04f + i * 0.03f, () => DualBurst("vfx_fire_burst", p, Rnd(0.95f, 1.35f), FireCore, 50, 0.36f));
                 }
                 foreach (var t in EnemiesNearWorld(at, r + 0.3f)) Kick(t, (t - at).sqrMagnitude > 1e-3f ? (t - at).normalized : Vector2.up, 0.45f);
                 if (mine) { _shake = Mathf.Max(_shake, 1.5f); HitStop(0.09f); Sfx.Play(Snd.UltCannon, 0.7f); }

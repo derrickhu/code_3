@@ -432,6 +432,18 @@ namespace Rescue
                     return;
                 }
                 Sfx.Play(drops.Count >= 10 ? Snd.Rain : Snd.Merge);
+                // 抽中已配音的核心天罡好汉时自动喝彩（优先红金绝品/天罡）
+                HeroId? bestVoice = null;
+                int bestTier = -1;
+                for (int i = 0; i < drops.Count; i++)
+                {
+                    if (Sfx.HasHeroVoice(drops[i].Hero) && drops[i].Tier > bestTier)
+                    {
+                        bestTier = drops[i].Tier;
+                        bestVoice = drops[i].Hero;
+                    }
+                }
+                if (bestVoice.HasValue) Sfx.PlayHeroVoice(bestVoice.Value, true);
                 Refresh();
                 ShowTavernReveal(drops, mode, () => rebuild("好酒配好汉，快去好汉谱升星吧！"));
             }

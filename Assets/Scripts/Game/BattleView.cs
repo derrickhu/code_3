@@ -935,9 +935,15 @@ namespace Rescue
             }
             if (rescue) _rescueRoot.localScale = Vector3.one * (1f + Mathf.Sin(Time.time * 8f) * 0.06f) * (_rescueDown ? 0.9f : 1f);
 
+            string buildBadge = "";
+            if (p.DominantBuild(out var domPath, out int domTier))
+            {
+                var bp = BuildPathDef.Get(domPath);
+                buildBadge = domTier >= 3 ? $" · {bp.ShortName}质变" : $" · {bp.ShortName}{domTier}/3";
+            }
             _waveText.text = (M.Chapter.MaxWaves > 0
                 ? (M.Wave > 0 ? $"第 {M.Wave}/{M.Chapter.MaxWaves} 波" : $"共 {M.Chapter.MaxWaves} 波")
-                : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + " · 宿敌" + M.Chapter.RivalName;
+                : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + (buildBadge.Length > 0 ? buildBadge : " · 宿敌" + M.Chapter.RivalName);
             SyncRecipeStrip();
             float next = M.NextWaveIn;
             if (_wallAlertT > 0f) _wallAlertT -= Time.deltaTime;
@@ -1329,10 +1335,27 @@ namespace Rescue
                 case Ev.HeroFormed:
                 {
                     var pos = World(ev.Side, ev.P);
+                    var formedId = (HeroId)ev.B;
+                    var formedDef = HeroDef.Get(formedId);
+                    bool mystic = formedDef.Look == Look.Magic || formedDef.Look == Look.Poison || formedDef.Look == Look.Support;
+                    NewDualFx(mystic ? "vfx_thunder_seal" : "vfx_blade_seal", Color.white.A(0.92f),
+                        mystic ? Pal.Hex("B88CFF") : Pal.GoldBright, pos, Vector2.one * 2.4f, 44, 0.72f, (f, k) =>
+                        {
+                            float s = Mathf.Lerp(0.55f, 1.35f, Tween.OutCubic(k));
+                            f.Go.transform.localScale = new Vector3(s, s * 0.68f, 1f);
+                            f.Go.transform.localRotation = Quaternion.Euler(0, 0, k * 85f);
+                            f.Sr.color = Color.white.A(0.92f * (k < 0.45f ? 1f : 1f - (k - 0.45f) / 0.55f));
+                        }, 1.24f, 0.46f);
                     Ring(pos, 3.2f, Pal.GoldBright, 0.6f, 45);
                     Splat(pos, 2.2f, Pal.GoldBright.A(0.45f), 0.9f);
                     CalligraphySealFx(ev);
-                    if (mine) { Sfx.Play(Snd.Hero); _shake = Mathf.Max(_shake, 0.8f); }
+                    if (mine)
+                    {
+                        Sfx.Play(Snd.Hero);
+                        Sfx.PlayHeroVoice(formedId);
+                        if (!formedDef.Disha) HitStop(0.045f);
+                        _shake = Mathf.Max(_shake, 0.85f);
+                    }
                     else
                     {
                         FloatText(pos + new Vector2(0, -0.7f), "对手召出 " + ev.Text, Pal.RedDeep, 0.3f, 1.6f);
@@ -1344,6 +1367,12 @@ namespace Rescue
                 case Ev.HeroInfused:
                 {
                     var pos = World(ev.Side, ev.P);
+                    NewDualFx("vfx_blade_burst", Color.white, Pal.GoldBright, pos, Vector2.one * 1.9f, 46, 0.48f, (f, k) =>
+                    {
+                        float s = Mathf.Lerp(0.45f, 1.28f, Tween.OutCubic(k));
+                        f.Go.transform.localScale = Vector3.one * s;
+                        f.Sr.color = Color.white.A(k < 0.4f ? 1f : 1f - (k - 0.4f) / 0.6f);
+                    }, 1.26f, 0.5f);
                     Ring(pos, 2.6f, Pal.GoldBright, 0.55f, 46);
                     Splat(pos, 1.8f, Pal.GoldBright.A(0.4f), 0.7f);
                     string line = ev.Flag == 1 ? $"{ev.Text} 绝技瞬满！炊饼+3"
@@ -1351,7 +1380,12 @@ namespace Rescue
                         : $"{ev.Text} 灌注升{ToCn((int)ev.Val)}级！";
                     FloatText(pos + new Vector2(0, 0.68f), line, Pal.Gold, mine ? 0.36f : 0.26f, 1.3f);
                     if (_frames.TryGetValue(ev.A, out var ifv)) ifv.Glow();
-                    if (mine) { Sfx.Play(Snd.Merge, 0.9f, 1.38f); _shake = Mathf.Max(_shake, 0.45f); }
+                    if (mine)
+                    {
+                        Sfx.Play(Snd.Merge, 0.9f, 1.38f);
+                        Sfx.PlayHeroVoice((HeroId)ev.B);
+                        _shake = Mathf.Max(_shake, 0.45f);
+                    }
                     break;
                 }
                 case Ev.TraitorFlee:
@@ -1627,14 +1661,27 @@ namespace Rescue
                     else if (mine)
                     {
                         Sfx.Play(Snd.Hero, 0.65f, 1.15f);
-                        WallNotice($"梁山军令【{ev.Text}】已生效！", 2.4f);
+                        if (ev.B >= 3)
+                        {
+                            var bp = BuildPathDef.Get((BuildPath)Mathf.RoundToInt(ev.Val));
+                            WallNotice($"【{bp.Name}】3层天罡质变已成！", 3.4f);
+                            _shake = Mathf.Max(_shake, 0.95f);
+                        }
+                        else WallNotice($"梁山军令【{ev.Text}】已生效！", 2.4f);
                     }
                     break;
                 case Ev.Gamble:
                     if (mine) PlayGambleFx(ev);
                     break;
                 case Ev.ComboUlt:
-                    if (mine) PlayComboUltFx(ev);
+                    if (mine)
+                    {
+                        Sfx.PlayComboVoice(ev.A);
+                        PlayComboUltFx(ev);
+                    }
+                    break;
+                case Ev.BuildProc:
+                    PlayBuildProcFx(ev);
                     break;
             }
         }
@@ -1720,6 +1767,7 @@ namespace Rescue
                 sr.sprite = s;
                 sr.color = c;
                 sr.sortingOrder = order;
+                if (Art.DefaultSpriteMat != null) sr.sharedMaterial = Art.DefaultSpriteMat;
                 if (s != null && s.border != Vector4.zero)
                 {
                     sr.drawMode = SpriteDrawMode.Sliced;
@@ -1739,6 +1787,34 @@ namespace Rescue
             var fx = new Fx { Life = life, Step = step, C = c, Sr = sr, Go = sr.gameObject };
             _fx.Add(fx);
             return fx;
+        }
+
+        /// <summary>
+        /// v1.3.6 亮底双通渲染（Dual-Pass）：
+        /// Pass 1 标准 AlphaBlend 保 100% 手绘色彩饱和度（绝不发白发虚）；
+        /// Pass 2 Rescue/FxAdditive 叠加 1.24× 流光呼吸层，同帧同步轨迹、旋转与淡出。
+        /// </summary>
+        Fx NewDualFx(string img, Color coreColor, Color glowColor, Vector2 pos, Vector2 size, int order, float life, Action<Fx, float> step, float glowScale = 1.24f, float glowAlpha = 0.44f)
+        {
+            var spr = Art.Img(img);
+            if (spr == null) return NewSpriteFx(Art.SoftDot, coreColor, pos, size, order, life, step);
+            var glowFx = NewSpriteFx(spr, glowColor.A(glowAlpha), pos, size * glowScale, order + 1, life, null);
+            if (Art.AdditiveMat != null) glowFx.Sr.sharedMaterial = Art.AdditiveMat;
+            var coreFx = NewSpriteFx(spr, coreColor, pos, size, order, life, (f, k) =>
+            {
+                step?.Invoke(f, k);
+                if (glowFx.Go != null && glowFx.Sr != null)
+                {
+                    var ct = f.Go.transform;
+                    var gt = glowFx.Go.transform;
+                    gt.localPosition = ct.localPosition;
+                    gt.localRotation = ct.localRotation;
+                    gt.localScale = ct.localScale * glowScale;
+                    float ca = f.Sr != null ? f.Sr.color.a : (1f - k);
+                    glowFx.Sr.color = glowColor.A(Mathf.Clamp01(ca * glowAlpha));
+                }
+            });
+            return coreFx;
         }
 
         void UpdateFx(float dt)
@@ -4080,8 +4156,9 @@ namespace Rescue
             Vector2 _pathSize, _size;
             float _lastK, _burstT;
             Gradient _grad;
-            /// <summary>画了这位好汉时：框里站好汉本人，框底一块红名牌。</summary>
-            readonly SpriteRenderer _back, _body, _plate;
+            /// <summary>画了这位好汉时：框里站好汉本人，脚底接触阴影、流派微光法阵，框底一块红名牌。</summary>
+            readonly SpriteRenderer _back, _body, _plate, _footShadow, _buildSeal;
+            BuildPath _sealPath = (BuildPath)(-1);
             readonly Sprite[] _art;
             Vector2 _bodyAt, _lungeDir;
             float _bodyH, _lungeT = -1f, _face = 1f;
@@ -4139,6 +4216,9 @@ namespace Rescue
                     _glint = Gfx.Sprite(_root, Art.SoftDot, Color.white.A(0f), Vector2.zero, Vector2.one * 0.42f, 24);
                     _mark = Gfx.Text(_root, h.Def.Name.Substring(0, 1), Fonts.Brush, 1f, _tintBright.A(0.18f), Vector2.zero, 20);
                     _halo = Gfx.Sprite(_root, Art.SoftDot, _tintBright.A(0.32f), Vector2.zero, Vector2.one, 21);
+                    // 脚底地面接触软阴影 + 流派觉醒旋转地面法阵（2-3层肉鸽流派成型时亮起）
+                    _buildSeal = Gfx.Sprite(_root, Art.Img("vfx_blade_seal") ?? Art.Ring, Color.white.A(0f), Vector2.zero, Vector2.one, 22);
+                    _footShadow = Gfx.Sprite(_root, Art.SoftDot, new Color(0.06f, 0.04f, 0.02f, 0.44f), Vector2.zero, Vector2.one, 24);
                     _body = Gfx.Sprite(_root, art, Color.white, Vector2.zero, Vector2.one, BodyOrder);
                     _body.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
                     // 人从框顶探出一截，两侧和脚下仍按框裁，挥出去的兵器不压到隔壁格子。
@@ -4225,6 +4305,15 @@ namespace Rescue
                     _mark.transform.localPosition = new Vector2(0f, 0.02f);
                     _halo.transform.localPosition = new Vector2(0f, feet + fig * 0.45f);
                     _halo.transform.localScale = new Vector3(Mathf.Min(size.x, 1.6f), fig * 1.05f, 1f);
+                    if (_footShadow != null)
+                    {
+                        _footShadow.transform.localPosition = new Vector2(0f, feet + 0.06f);
+                        _footShadow.transform.localScale = new Vector3(Mathf.Min(size.x * 0.72f, 1.15f), 0.34f, 1f);
+                    }
+                    if (_buildSeal != null)
+                    {
+                        _buildSeal.transform.localPosition = new Vector2(0f, feet + 0.09f);
+                    }
                     // 横着的好汉等级章挨着名牌右端；竖着的框太窄，挪到名牌上面的右角。
                     float lvX = Mathf.Min(0.63f, size.x * 0.5f - 0.17f);
                     var lv = new Vector2(lvX, lvX < 0.6f ? plateY + 0.33f : plateY);
@@ -4277,6 +4366,23 @@ namespace Rescue
                 _xpFg.transform.localPosition = _xpBg.transform.localPosition - new Vector3(_barW * (1 - k) * 0.5f, 0, 0);
                 if (_lv != null) _lv.text = h.Level.ToString();
                 if (_halo != null) _halo.color = _tintBright.A(0.32f + 0.12f * breathe + _pulse * 0.5f);
+                if (_buildSeal != null)
+                {
+                    if (_side == 0 && _v.M.Player.DominantBuild(out var dp, out int dtier) && dtier >= 2)
+                    {
+                        if (_sealPath != dp)
+                        {
+                            _sealPath = dp;
+                            string sName = dp == Rescue.Sim.BuildPath.Thunder ? "vfx_thunder_seal" : dp == Rescue.Sim.BuildPath.Volley ? "vfx_frost_vortex" : dp == Rescue.Sim.BuildPath.Blaze ? "vfx_fire_ring" : "vfx_blade_seal";
+                            _buildSeal.sprite = Art.Img(sName) ?? Art.Ring;
+                        }
+                        float sW = Mathf.Min(_size.x * 0.96f, 1.55f) * (dtier >= 3 ? 1.14f : 0.94f);
+                        _buildSeal.transform.localScale = new Vector3(sW, sW * 0.44f, 1f);
+                        _buildSeal.transform.localRotation = Quaternion.Euler(0, 0, Time.time * (dtier >= 3 ? 42f : 24f));
+                        _buildSeal.color = Color.white.A((dtier >= 3 ? 0.46f : 0.28f) + 0.10f * breathe);
+                    }
+                    else _buildSeal.color = Color.white.A(0f);
+                }
                 if (_body != null) Pose(h, dt);
             }
 
@@ -4375,10 +4481,13 @@ namespace Rescue
 
             void Pose(HeroInstance h, float dt)
             {
-                float idle = Mathf.Sin(Time.time * 2.6f + h.Id) * 0.012f;
+                // 活呼吸 + 体积守恒微缩 + 柔和重心微晃（告别静止木偶贴图感）
+                float wave = Mathf.Sin(Time.time * 2.75f + h.Id * 1.3f);
+                float sway = Mathf.Sin(Time.time * 1.38f + h.Id * 2.1f);
                 int frame = 0;
                 Vector2 off = Vector2.zero;
-                float sx = 1f, sy = 1f + idle;
+                float sx = 1f - wave * 0.014f, sy = 1f + wave * 0.024f;
+                float tilt = sway * 1.35f;
                 if (_lungeT >= 0f)
                 {
                     _lungeT += dt / StrikeDur;
@@ -4420,6 +4529,7 @@ namespace Rescue
                 // 缩放绕画布中心，脚要钉在原地。
                 _body.transform.localPosition = _bodyAt + off + new Vector2(0f, (sy - 1f) * _bodyH * (Art.FigureFoot - 0.5f));
                 _body.transform.localScale = new Vector3(_bodyH * sx * _face, _bodyH * sy, 1f);
+                _body.transform.localRotation = Quaternion.Euler(0, 0, _lungeT >= 0f ? 0f : tilt);
             }
 
             public void Lunge(Vector2 dir, HeroSwing swing = HeroSwing.Arc, bool crit = false)

@@ -981,6 +981,7 @@ namespace Rescue
 
         void HeroDetail(RectTransform layer, HeroDef d, bool have, Action onChanged = null)
         {
+            if (have) Sfx.PlayHeroVoice(d.Id);
             var shade = Ui.Fill(layer, new Color(0, 0, 0, 0.65f), true, "heroDetail");
             Ui.Tap(Ui.FillImage(shade), () => Destroy(shade.gameObject));
             int bioGrp = ChapterDef.BioGroupOf(d.Id);

@@ -275,7 +275,46 @@ namespace Rescue.Sim
         }
     }
 
-    /// <summary>局内「梁山军令三选一」：在关键波次弹出，塑造每局迥异的兵种/拼字/经济流派。</summary>
+    /// <summary>v1.3.6 四大视觉质变肉鸽流派：同流派军令叠至 1/2/3 层时触发肉眼可见的弹道与全屏特效跃迁。</summary>
+    public enum BuildPath
+    {
+        Thunder = 0,
+        Blaze = 1,
+        Volley = 2,
+        Blade = 3,
+    }
+
+    public sealed class BuildPathDef
+    {
+        public readonly BuildPath Path;
+        public readonly string Name;
+        public readonly string ShortName;
+        public readonly string ColorHex;
+        public readonly string Tier1;
+        public readonly string Tier2;
+        public readonly string Tier3;
+
+        public BuildPathDef(BuildPath path, string name, string shortName, string colorHex, string t1, string t2, string t3)
+        {
+            Path = path; Name = name; ShortName = shortName; ColorHex = colorHex; Tier1 = t1; Tier2 = t2; Tier3 = t3;
+        }
+
+        public static readonly BuildPathDef[] All =
+        {
+            new BuildPathDef(BuildPath.Thunder, "九天玄雷", "玄雷", "8E54E9",
+                "1层：好汉每4击落玄雷", "2层：落雷3连锁并减速", "3层质变：5连全图雷劫+八卦雷阵"),
+            new BuildPathDef(BuildPath.Blaze, "焚天醉火", "醉火", "E0501E",
+                "1层：刀暴/近战附火球溅射", "2层：击杀引发炽焰殉爆", "3层质变：全屏扩散火环+烈焰焦痕"),
+            new BuildPathDef(BuildPath.Volley, "百步穿云", "穿云", "2282C4",
+                "1层：弓枪齐射附穿云冰矢", "2层：冰矢3穿透+霜雪爆裂", "3层质变：3矢扇形穿云冰矛狂潮"),
+            new BuildPathDef(BuildPath.Blade, "青龙刀罡", "刀罡", "D4962A",
+                "1层：骑/好汉每4击斩金红刀气", "2层：刀罡扩宽附击退破甲", "3层质变：十字双弧巨型剑气扫阵"),
+        };
+
+        public static BuildPathDef Get(BuildPath p) => All[(int)p];
+    }
+
+    /// <summary>局内「梁山军令三选一」：在关键波次弹出，塑造每局迥异的四大视觉质变肉鸽流派。</summary>
     public enum DecreeId
     {
         DaoCrit,
@@ -288,6 +327,10 @@ namespace Rescue.Sim
         RainFavor,
         KillBounty,
         PromoteUnits,
+        ThunderChain,
+        BlazeRing,
+        FrostVolley,
+        BladeTempest,
     }
 
     public sealed class DecreeDef
@@ -297,24 +340,29 @@ namespace Rescue.Sim
         public readonly string Tag;
         public readonly string Desc;
         public readonly string Icon;
+        public readonly BuildPath Path;
 
-        public DecreeDef(DecreeId id, string name, string tag, string desc, string icon)
+        public DecreeDef(DecreeId id, string name, string tag, string desc, string icon, BuildPath path)
         {
-            Id = id; Name = name; Tag = tag; Desc = desc; Icon = icon;
+            Id = id; Name = name; Tag = tag; Desc = desc; Icon = icon; Path = path;
         }
 
         public static readonly DecreeDef[] All =
         {
-            new DecreeDef(DecreeId.DaoCrit, "斩马刀令", "刀兵流", "刀兵获得25%暴击（1.8倍伤），且刀兵伤害+15%", "wp_blade"),
-            new DecreeDef(DecreeId.SpearPierce, "长枪贯阵", "枪兵流", "枪兵穿透+1人，且枪兵伤害+18%", "wp_spear"),
-            new DecreeDef(DecreeId.BowVolley, "连珠神箭", "弓兵流", "弓兵攻速+22%，且射程+0.5格", "wp_bow"),
-            new DecreeDef(DecreeId.QiCharge, "铁骑踏阵", "骑兵流", "骑兵击退翻倍，且骑兵伤害+18%", "wp_whip"),
-            new DecreeDef(DecreeId.HeroHaste, "天罡神威", "好汉流", "全体好汉绝技蓄力快20%，普攻伤害+10%", "ui_swords"),
-            new DecreeDef(DecreeId.GoldLuck, "招贤纳士", "拼字流", "聚义出好汉字几率+10%，立赠炊饼+10", "it_wine"),
-            new DecreeDef(DecreeId.OrphanBoost, "义士同心", "光环流", "场上孤字助威攻速加成翻倍（最高快24%）", "it_flag"),
-            new DecreeDef(DecreeId.RainFavor, "及时甘霖", "运营流", "立刻获方便铲×1（地满则+12炊饼），及时雨半价延至8秒", "shovel"),
-            new DecreeDef(DecreeId.KillBounty, "斩将犒军", "炊饼流", "每斩6名官兵多赏1炊饼，立赠炊饼+8", "bun"),
-            new DecreeDef(DecreeId.PromoteUnits, "沙场点兵", "爆兵流", "场上最多2名最低阶兵立刻升1阶（不足补炊饼+12）", "it_tianshu"),
+            new DecreeDef(DecreeId.DaoCrit, "斩马刀令", "醉火流", "刀兵25%暴击（1.8倍伤）且伤+15%，引燃醉火球", "wp_blade", BuildPath.Blaze),
+            new DecreeDef(DecreeId.SpearPierce, "长枪贯阵", "穿云流", "枪兵穿透+1人且伤+18%，齐射附穿云冰矢", "wp_spear", BuildPath.Volley),
+            new DecreeDef(DecreeId.BowVolley, "连珠神箭", "穿云流", "弓兵攻速+22%射程+0.5格，箭矢附霜雪破甲", "wp_bow", BuildPath.Volley),
+            new DecreeDef(DecreeId.QiCharge, "铁骑踏阵", "刀罡流", "骑兵击退翻倍且伤+18%，冲锋带青龙刀罡", "wp_whip", BuildPath.Blade),
+            new DecreeDef(DecreeId.HeroHaste, "天罡神威", "玄雷流", "好汉绝技蓄力快20%且伤+10%，攻击引玄雷", "ui_swords", BuildPath.Thunder),
+            new DecreeDef(DecreeId.GoldLuck, "招贤纳士", "玄雷流", "聚义出好汉字几率+10%立赠10饼，雷鸣增威", "it_wine", BuildPath.Thunder),
+            new DecreeDef(DecreeId.OrphanBoost, "义士同心", "玄雷流", "孤字助威攻速翻倍（最高快24%），雷链暴增", "it_flag", BuildPath.Thunder),
+            new DecreeDef(DecreeId.RainFavor, "及时甘霖", "刀罡流", "立获方便铲×1（满地+12饼），半价延至8秒", "shovel", BuildPath.Blade),
+            new DecreeDef(DecreeId.KillBounty, "斩将犒军", "醉火流", "每斩6官兵赏1饼立赠8饼，击杀引燃烈焰", "bun", BuildPath.Blaze),
+            new DecreeDef(DecreeId.PromoteUnits, "沙场点兵", "醉火流", "场上最多2名低阶兵立刻升1阶，全军灼焰增伤", "it_tianshu", BuildPath.Blaze),
+            new DecreeDef(DecreeId.ThunderChain, "五雷引电", "玄雷流", "天雷连锁伤害+35%，每次落雷额外减速官兵", "ui_bolt", BuildPath.Thunder),
+            new DecreeDef(DecreeId.BlazeRing, "醉火燎原", "醉火流", "醉火殉爆范围+35%且伤害+30%，连环焚营", "it_stove", BuildPath.Blaze),
+            new DecreeDef(DecreeId.FrostVolley, "穿云冰矢", "穿云流", "穿云冰矢伤害+30%并附加1.6秒霜雪减速", "wp_bow", BuildPath.Volley),
+            new DecreeDef(DecreeId.BladeTempest, "十步刀罡", "刀罡流", "刀罡剑气伤害+35%且无视官兵护甲横扫清道", "wp_blade", BuildPath.Blade),
         };
 
         public static DecreeDef Get(DecreeId id) => All[(int)id];

@@ -75,6 +75,50 @@ namespace Rescue.Sim
                 Cooldown = 18f,
                 ColorHex = "7B48B2",
             },
+            new ComboDef
+            {
+                Id = 4,
+                A = HeroId.QinMing,
+                B = HeroId.LiKui,
+                Name = "霹雳铁斧狂岚",
+                PairLabel = "秦明+李逵",
+                Desc = "烈火双斧全屏狂岚 · 引爆火环重创敌阵",
+                Cooldown = 19f,
+                ColorHex = "E0501E",
+            },
+            new ComboDef
+            {
+                Id = 5,
+                A = HeroId.HuaRong,
+                B = HeroId.LuJunYi,
+                Name = "神臂玉麟斩",
+                PairLabel = "花荣+卢俊义",
+                Desc = "穿云万箭齐射 · 强敌9倍贯心狙杀冰封",
+                Cooldown = 19f,
+                ColorHex = "2282C4",
+            },
+            new ComboDef
+            {
+                Id = 6,
+                A = HeroId.GuanSheng,
+                B = HeroId.YangZhi,
+                Name = "青龙宝刀镇江山",
+                PairLabel = "关胜+杨志",
+                Desc = "青龙双刃十字刀罡横扫 · 返 10 炊饼",
+                Cooldown = 18f,
+                ColorHex = "C88A1E",
+            },
+            new ComboDef
+            {
+                Id = 7,
+                A = HeroId.HuSanNiang,
+                B = HeroId.DaiZong,
+                Name = "一丈神行奇袭",
+                PairLabel = "扈三娘+戴宗",
+                Desc = "疾风双刃连斩全屏 · 全军狂速 4.5 秒",
+                Cooldown = 18f,
+                ColorHex = "8E54E9",
+            },
         };
 
         public static ComboDef Get(int id) => id >= 0 && id < All.Length ? All[id] : All[0];

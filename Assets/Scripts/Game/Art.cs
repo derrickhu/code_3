@@ -80,6 +80,36 @@ namespace Rescue
     public static class Art
     {
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
+        static Material _defaultSpriteMat;
+        static Material _additiveMat;
+
+        /// <summary>标准 AlphaBlend 精灵材质（用于双 Pass 特效底层核心饱和层与对象池重置）。</summary>
+        public static Material DefaultSpriteMat
+        {
+            get
+            {
+                if (_defaultSpriteMat == null)
+                {
+                    var sh = Shader.Find("Sprites/Default");
+                    _defaultSpriteMat = sh != null ? new Material(sh) { name = "RescueSpriteDefault" } : null;
+                }
+                return _defaultSpriteMat;
+            }
+        }
+
+        /// <summary>亮底双通渲染 Additive 发光材质（Rescue/FxAdditive，已登记 AlwaysIncludedShaders）。</summary>
+        public static Material AdditiveMat
+        {
+            get
+            {
+                if (_additiveMat == null)
+                {
+                    var sh = Shader.Find("Rescue/FxAdditive") ?? Shader.Find("Sprites/Default");
+                    _additiveMat = sh != null ? new Material(sh) { name = "RescueFxAdditive" } : null;
+                }
+                return _additiveMat;
+            }
+        }
 
         public static Sprite Rounded => Get("rounded", () => RoundRect(64, 16, 0));
         public static Sprite Frame => Get("frame", () => RoundRect(64, 18, 7));

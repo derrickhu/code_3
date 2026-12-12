@@ -136,7 +136,7 @@ namespace Rescue.Sim
                 TriggerEscalationRivalDecree();
             else if (Chapter.IsEndless && Chapter.TiangangTrial && Wave == 6)
                 TriggerEscalationRivalDecree();
-            if (Chapter.MaxWaves == 0 && !HasPendingDecree && (Wave == 4 || Wave == 8 || (Chapter.IsEndless && Wave == 12)))
+            if (Chapter.MaxWaves == 0 && !HasPendingDecree && (Wave == 4 || Wave == 6 || Wave == 8 || (Chapter.IsEndless && Wave == 12)))
                 OpenDecreeOffer();
         }
 
@@ -160,7 +160,21 @@ namespace Rescue.Sim
             if (pool.Count == 0) return;
             int count = Math.Min(3, pool.Count);
             PendingDecrees = new DecreeId[count];
-            for (int i = 0; i < count; i++)
+            int filled = 0;
+            // 流派构筑保底倾向：若已选某流派 1–2 层尚未满 3 层质变，优先给 1 张同流派军令加速成型
+            if (Player.DominantBuild(out var domPath, out int domTier) && domTier > 0 && domTier < 3)
+            {
+                var same = new List<DecreeId>();
+                foreach (var id in pool)
+                    if (DecreeDef.Get(id).Path == domPath) same.Add(id);
+                if (same.Count > 0)
+                {
+                    var pick = same[_waveRng.Range(0, same.Count)];
+                    PendingDecrees[filled++] = pick;
+                    pool.Remove(pick);
+                }
+            }
+            for (int i = filled; i < count; i++)
             {
                 int ix = _waveRng.Range(0, pool.Count);
                 PendingDecrees[i] = pool[ix];

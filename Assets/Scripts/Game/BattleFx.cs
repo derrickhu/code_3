@@ -91,19 +91,43 @@ namespace Rescue
             return fx;
         }
 
-        /// <summary>命中点：墨爆 + 速度线 + 墨点，大小随伤害档位。</summary>
+        /// <summary>命中点：墨爆 + 商业级手绘星芒（大重击自动开启双 Pass）+ 速度线 + 墨点。</summary>
         void Impact(Vector2 pos, float size, Color ink, Color lines, int drops = 3)
         {
-            Ink("fx_burst", ink, pos, size, 0.32f, Rnd(0, 360), 43, 0.35f);
+            if (size >= 1.15f)
+            {
+                NewDualFx("vfx_blade_burst", Color.white, lines, pos, Vector2.one * size * 1.18f, 45, 0.34f, (f, k) =>
+                {
+                    float s = size * 1.18f * Mathf.Lerp(0.38f, 1.14f, Tween.OutCubic(Mathf.Min(1f, k * 2.6f)));
+                    f.Go.transform.localScale = Vector3.one * s;
+                    f.Sr.color = Color.white.A(k < 0.35f ? 1f : 1f - (k - 0.35f) / 0.65f);
+                }, 1.24f, 0.45f);
+            }
+            else Ink("fx_burst", ink, pos, size, 0.32f, Rnd(0, 360), 43, 0.35f);
             Ink("fx_lines", lines, pos, size * 1.25f, 0.2f, Rnd(0, 360), 45, 0.6f, 0f, 0.2f);
             if (drops > 0) InkDrops(pos, drops);
         }
 
-        /// <summary>弯月刀光：外圈亮边 + 内圈墨，扫过 100° 后散掉。</summary>
+        /// <summary>弯月刀光：大刀光与好汉斩击启用 2×2 手绘双 Pass 刀气，扫过 100° 后散掉。</summary>
         void Crescent(Vector2 pos, Vector2 dir, float size, Color ink, Color rim, bool mirror, float life = 0.24f, int order = 44)
         {
-            float rot = Ang(dir) - 180f;
+            float rot = Ang(dir);
             float sweep = mirror ? -1f : 1f;
+            if (size >= 1.35f)
+            {
+                var coreC = Color.Lerp(Color.white, ink, 0.35f);
+                var fx = NewDualFx("vfx_blade_slash", coreC, rim, pos, Vector2.one * size, order, life, (f, k) =>
+                {
+                    float e = Tween.OutCubic(k);
+                    f.Go.transform.localRotation = Quaternion.Euler(0, 0, rot + sweep * Mathf.Lerp(42f, -38f, e));
+                    float s = size * Mathf.Lerp(0.62f, 1.18f, e);
+                    f.Go.transform.localScale = new Vector3(s, s * sweep, 1f);
+                    f.Sr.color = coreC.A(k < 0.48f ? 1f : 1f - (k - 0.48f) / 0.52f);
+                }, 1.22f, 0.46f);
+                fx.Go.transform.localRotation = Quaternion.Euler(0, 0, rot + sweep * 42f);
+                return;
+            }
+            float oldRot = rot - 180f;
             for (int layer = 0; layer < 2; layer++)
             {
                 bool back = layer == 0;
@@ -112,12 +136,12 @@ namespace Rescue
                 var fx = NewSpriteFx(Art.Img("fx_crescent"), c, pos, Vector2.one * sz, order + layer, life, (f, k) =>
                 {
                     float e = Tween.OutCubic(k);
-                    f.Go.transform.localRotation = Quaternion.Euler(0, 0, rot + sweep * Mathf.Lerp(55f, -45f, e));
+                    f.Go.transform.localRotation = Quaternion.Euler(0, 0, oldRot + sweep * Mathf.Lerp(55f, -45f, e));
                     float s = sz * Mathf.Lerp(0.65f, 1.12f, e);
                     f.Go.transform.localScale = new Vector3(s, s * sweep, 1);
                     f.Sr.color = f.C.A(f.C.a * (k < 0.45f ? 1f : 1f - (k - 0.45f) / 0.55f));
                 });
-                fx.Go.transform.localRotation = Quaternion.Euler(0, 0, rot + sweep * 55f);
+                fx.Go.transform.localRotation = Quaternion.Euler(0, 0, oldRot + sweep * 55f);
             }
         }
 
@@ -1041,7 +1065,7 @@ namespace Rescue
             }
         }
 
-        /// <summary>v1.3.1 四组经典双将合体绝技 5 层全屏演绎：双将连携金光 + 特色清场连击 + 重击顿帧震屏。</summary>
+        /// <summary>v1.3.6 八组经典双将合体绝技 5 层手绘双通全屏演绎：起手法阵 → 双将共鸣 → 专属双 Pass 清屏 → 顿帧星芒 → 地面余韵。</summary>
         void PlayComboUltFx(SimEvent ev)
         {
             var combo = ComboDef.Get(ev.A);
@@ -1051,75 +1075,335 @@ namespace Rescue
             var arenaCenter = new Vector2(0f, MyBottom + Board.Rows * 0.5f);
             var accent = Pal.Hex(combo.ColorHex);
 
-            // Layer 1: 双将连携共鸣线 + 重击顿帧震屏
-            HitStop(0.08f);
-            _shake = Mathf.Max(_shake, 1.25f);
-            Streak(posA, posB, 0.3f, 0.16f, accent, Pal.GoldBright, 0.45f, 62);
+            // Layer 1: 起手法阵 + 双将连携共鸣 + 重击顿帧震屏
+            HitStop(0.085f);
+            _shake = Mathf.Max(_shake, 1.35f);
+            UltDim(0, Pal.Ink, 0.24f, 0.72f);
+            string sealImg = (combo.Id == 3 || combo.Id == 7) ? "vfx_thunder_seal" : (combo.Id == 1 || combo.Id == 5) ? "vfx_frost_vortex" : "vfx_blade_seal";
+            NewDualFx(sealImg, Color.white.A(0.9f), accent, arenaCenter, Vector2.one * 3.8f, 58, 0.85f, (f, k) =>
+            {
+                float s = Mathf.Lerp(1.6f, 4.4f, Tween.OutCubic(k));
+                f.Go.transform.localScale = new Vector3(s, s * 0.64f, 1f);
+                f.Go.transform.localRotation = Quaternion.Euler(0, 0, k * 75f);
+                f.Sr.color = Color.white.A(0.88f * (k < 0.45f ? 1f : 1f - (k - 0.45f) / 0.55f));
+            }, 1.22f, 0.45f);
+            Streak(posA, posB, 0.3f, 0.18f, accent, Pal.GoldBright, 0.45f, 62);
             Ring(posA, 2.8f, Pal.GoldBright, 0.5f, 61);
             Ring(posB, 2.8f, accent, 0.5f, 61);
             Sfx.Play(Snd.Ult, 1.0f);
             Sfx.Play(Snd.Hero, 0.85f);
 
-            // Layer 2-4: 按合体绝技特色分镜
+            // Layer 2-5: 按八组合体绝技定制 2×2 双 Pass 商业分镜
             switch (combo.Id)
             {
-                case 0: // 少华龙蛇阵（史进+朱武）：双龙青金横扫 + 返饼
-                    Crescent(arenaCenter + new Vector2(-1.4f, 0.3f), Vector2.right, 3.8f, Pal.GoldBright, accent, false, 0.42f, 63);
-                    Crescent(arenaCenter + new Vector2(1.4f, -0.3f), Vector2.left, 3.8f, Pal.Hex("46C29E"), Pal.GoldBright, true, 0.42f, 63);
-                    Ring(arenaCenter, 6.4f, Pal.GoldBright, 0.55f, 60);
+                case 0: // 少华龙蛇阵（史进+朱武）：双龙青金剑气横扫 + 返饼
+                    DualBladeWave(arenaCenter + new Vector2(-2.2f, 0.4f), arenaCenter + new Vector2(2.6f, 0.4f), 3.6f, Pal.GoldBright, 0.44f);
+                    DualBladeWave(arenaCenter + new Vector2(2.2f, -0.4f), arenaCenter + new Vector2(-2.6f, -0.4f), 3.6f, Pal.Hex("46C29E"), 0.44f);
                     BunFly(mid, 8);
                     for (int k = 0; k < 5; k++)
                     {
                         float delay = 0.06f * k;
-                        var pt = arenaCenter + new Vector2(-2.2f + k * 1.1f, Mathf.Sin(k * 1.4f) * 1.2f);
-                        After(delay, () => Impact(pt, 1.5f, FireCore, accent, 4));
+                        var pt = arenaCenter + new Vector2(-2.2f + k * 1.1f, Mathf.Sin(k * 1.4f) * 1.1f);
+                        After(delay, () => DualBurst("vfx_blade_burst", pt, 1.85f, Pal.GoldBright));
                     }
                     break;
-                case 1: // 野猪林断风雪（鲁智深+林冲）：禅杖震波 + 寒矛冰爆
+                case 1: // 野猪林断风雪（鲁智深+林冲）：霜雪漩涡 + 6 道寒矛贯穿冰爆
                     Ring(posA, 6.8f, Pal.GoldBright, 0.6f, 61);
-                    Splat(arenaCenter, 4.2f, Ice.A(0.45f), 0.9f);
                     for (int k = 0; k < 6; k++)
                     {
-                        float delay = 0.05f * k;
-                        var from = posB + new Vector2(Rnd(-0.4f, 0.4f), Rnd(-0.3f, 0.3f));
-                        var to = arenaCenter + new Vector2(-2.4f + k * 0.95f, Rnd(-1.4f, 1.4f));
-                        After(delay, () =>
-                        {
-                            Streak(from, to, 0.4f, 0.14f, Ice, Color.white, 0.28f, 64);
-                            Impact(to, 1.4f, Ice, Pal.Hex("2E72B8"), 3);
-                        });
+                        float delay = 0.055f * k;
+                        var from = posB + new Vector2(Rnd(-0.5f, 0.5f), Rnd(-0.3f, 0.3f));
+                        var to = arenaCenter + new Vector2(-2.5f + k * 1.0f, Rnd(-1.3f, 1.3f));
+                        After(delay, () => DualProjectile("vfx_frost_lance", from, to, 2.4f, 0.24f, Ice, () => DualBurst("vfx_frost_burst", to, 1.75f, Ice)));
                     }
                     break;
-                case 2: // 血刃及时雨（武松+宋江）：双戒刀交叉血斩 + 及时雨回护
-                    Crescent(arenaCenter, new Vector2(1f, 0.7f), 4.6f, Pal.Red, Pal.GoldBright, false, 0.38f, 64);
-                    Crescent(arenaCenter, new Vector2(-1f, 0.7f), 4.6f, Pal.Red, Pal.GoldBright, true, 0.38f, 64);
+                case 2: // 血刃及时雨（武松+宋江）：十字血红巨型刀罡 + 宋江护盾回血 + 返 12 饼
+                    Crescent(arenaCenter, new Vector2(1f, 0.65f), 4.6f, Pal.Red, Pal.GoldBright, false, 0.42f, 64);
+                    Crescent(arenaCenter, new Vector2(-1f, 0.65f), 4.6f, Pal.Red, Pal.GoldBright, true, 0.42f, 64);
                     Ring(World(0, M.Player.Board.Goal.Center), 3.4f, Pal.Hex("4CC868"), 0.6f, 62);
                     BunFly(mid, 12);
-                    After(0.12f, () => Impact(arenaCenter, 2.4f, Pal.Red, Pal.GoldBright, 8));
+                    After(0.12f, () => DualBurst("vfx_blade_burst", arenaCenter, 2.9f, Pal.Red));
                     break;
-                default: // 五雷破天阵（吴用+公孙胜）：五道九天紫金玄雷
-                    Ring(arenaCenter, 6.2f, Pal.Purple, 0.55f, 60);
-                    int bolt = 0;
-                    foreach (var pos in EnemiesWithin(0, new V2(Board.Cols * 0.5f, Board.Rows * 0.5f), 10f, 5))
+                case 3: // 五雷破天阵（吴用+公孙胜）：五道九天紫金手绘玄雷 + 横向电链
+                {
+                    var pts = new List<Vector2>(EnemiesWithin(0, new V2(Board.Cols * 0.5f, Board.Rows * 0.5f), 10f, 5));
+                    if (pts.Count == 0) pts.Add(arenaCenter);
+                    for (int i = 0; i < pts.Count; i++)
                     {
-                        var targetPt = pos;
-                        float delay = 0.07f * bolt++;
-                        After(delay, () =>
+                        var tp = pts[i];
+                        var prev = i > 0 ? pts[i - 1] : (Vector2?)null;
+                        After(0.07f * i, () =>
                         {
-                            Streak(targetPt + Vector2.up * 4.4f, targetPt, 0.2f, 0.20f, Pal.GoldBright, Pal.Purple, 0.28f, 66);
-                            Impact(targetPt, 1.8f, Pal.Purple, Pal.GoldBright, 5);
+                            DualThunderBolt(tp, 1.35f);
+                            if (prev.HasValue) DualThunderArc(prev.Value, tp, 0.32f);
                         });
                     }
-                    if (bolt == 0)
+                    break;
+                }
+                case 4: // 霹雳铁斧狂岚（秦明+李逵）：全屏扩散熊熊烈火环 + 连环莲花焰爆 + 熔岩焦痕
+                    Sfx.Play(Snd.UltFire, 0.9f);
+                    DualFireRing(arenaCenter, 6.2f, 0.62f);
+                    DualGroundResidue("vfx_fire_crack", arenaCenter, 4.2f, 1.15f);
+                    for (int k = 0; k < 5; k++)
                     {
-                        Streak(arenaCenter + Vector2.up * 4.4f, arenaCenter, 0.2f, 0.22f, Pal.GoldBright, Pal.Purple, 0.32f, 66);
-                        Impact(arenaCenter, 2.1f, Pal.Purple, Pal.GoldBright, 6);
+                        float a = k * 72f * Mathf.Deg2Rad;
+                        var pt = arenaCenter + new Vector2(Mathf.Cos(a) * 1.9f, Mathf.Sin(a) * 1.15f);
+                        After(0.06f * k, () => DualBurst("vfx_fire_burst", pt, 2.1f, FireCore));
+                    }
+                    break;
+                case 5: // 神臂玉麟斩（花荣+卢俊义）：穿云冰矢齐射 + 强敌 2 道巨型霜雪贯心矛
+                    Sfx.Play(Snd.Bow, 0.9f);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        var from = posA + new Vector2(0, Rnd(-0.35f, 0.35f));
+                        var to = arenaCenter + new Vector2(-2.6f + k * 0.88f, Rnd(-1.4f, 1.4f));
+                        After(0.045f * k, () => DualProjectile("vfx_frost_arrow", from, to, 1.85f, 0.22f, Ice, () => DualBurst("vfx_frost_burst", to, 1.45f, Ice)));
+                    }
+                    After(0.18f, () => DualProjectile("vfx_frost_lance", posB, arenaCenter + Vector2.up * 0.2f, 3.2f, 0.28f, Color.white, () => DualBurst("vfx_frost_burst", arenaCenter, 2.6f, Ice)));
+                    break;
+                case 6: // 青龙宝刀镇江山（关胜+杨志）：十字交叉巨型青龙刀罡扫过全阵 + 返 10 饼
+                    DualBladeWave(arenaCenter + new Vector2(-3.2f, 0f), arenaCenter + new Vector2(3.2f, 0f), 4.2f, Pal.GoldBright, 0.46f);
+                    After(0.09f, () => DualBladeWave(arenaCenter + new Vector2(0f, -2.0f), arenaCenter + new Vector2(0f, 2.2f), 3.8f, Pal.Red, 0.44f));
+                    BunFly(mid, 10);
+                    After(0.14f, () => DualBurst("vfx_blade_burst", arenaCenter, 2.7f, Pal.GoldBright));
+                    break;
+                default: // 7: 一丈神行奇袭（扈三娘+戴宗）：疾风双刃交叉斩 + 苍青狂风漩涡
+                    Sfx.Play(Snd.UltWind, 0.85f);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var pt = arenaCenter + new Vector2((k - 1.5f) * 1.4f, (k % 2 == 0 ? 0.5f : -0.5f));
+                        After(0.06f * k, () =>
+                        {
+                            Crescent(pt, k % 2 == 0 ? Vector2.right : Vector2.left, 2.8f, Pal.Hex("B88CFF"), Pal.GoldBright, k % 2 == 1, 0.34f, 64);
+                            DualBurst("vfx_thunder_burst", pt, 1.65f, Pal.Hex("B88CFF"));
+                        });
                     }
                     break;
             }
 
             FloatText(arenaCenter + Vector2.up * 0.6f, $"合体 · {combo.Name}！", Pal.GoldBright, 0.44f, 1.5f);
             WallNotice($"合体绝技【{combo.Name}】威震全场！", 2.8f);
+        }
+
+        // ─────────────────────────── v1.3.6 双 Pass 商业级特效原语与四大流派质变演绎 ───────────────────────────
+
+        void DualBurst(string img, Vector2 pos, float size, Color glow, int order = 60, float life = 0.38f)
+        {
+            NewDualFx(img, Color.white, glow, pos, Vector2.one * size, order, life, (f, k) =>
+            {
+                float s = size * Mathf.Lerp(0.32f, 1.18f, Tween.OutCubic(Mathf.Min(1f, k * 2.5f)));
+                f.Go.transform.localScale = Vector3.one * s;
+                f.Sr.color = Color.white.A(k < 0.38f ? 1f : 1f - (k - 0.38f) / 0.62f);
+            }, 1.24f, 0.48f);
+        }
+
+        void DualProjectile(string img, Vector2 from, Vector2 to, float size, float flight, Color glow, Action onHit = null, int order = 58)
+        {
+            var d = to - from;
+            var n = d.sqrMagnitude > 1e-4f ? d.normalized : Vector2.right;
+            float rot = Ang(n);
+            var fx = NewDualFx(img, Color.white, glow, from, Vector2.one * size, order, flight, (f, k) =>
+            {
+                float e = Tween.OutCubic(k);
+                f.Go.transform.localPosition = Vector2.Lerp(from, to, e);
+                f.Go.transform.localRotation = Quaternion.Euler(0, 0, rot);
+                f.Go.transform.localScale = Vector3.one * size * Mathf.Lerp(0.82f, 1.08f, e);
+                f.Sr.color = Color.white.A(k < 0.78f ? 1f : (1f - k) / 0.22f);
+                if (k >= 1f && f.F == 0f)
+                {
+                    f.F = 1f;
+                    onHit?.Invoke();
+                }
+            }, 1.24f, 0.46f);
+            fx.Go.transform.localRotation = Quaternion.Euler(0, 0, rot);
+        }
+
+        void DualBladeWave(Vector2 from, Vector2 to, float size, Color glow, float life = 0.38f)
+        {
+            var d = to - from;
+            var n = d.sqrMagnitude > 1e-4f ? d.normalized : Vector2.right;
+            float rot = Ang(n);
+            var fx = NewDualFx("vfx_blade_wave", Color.white, glow, from, Vector2.one * size, 62, life, (f, k) =>
+            {
+                float e = Tween.OutCubic(k);
+                f.Go.transform.localPosition = Vector2.Lerp(from, to, e);
+                f.Go.transform.localRotation = Quaternion.Euler(0, 0, rot);
+                float s = size * Mathf.Lerp(0.55f, 1.22f, e);
+                f.Go.transform.localScale = Vector3.one * s;
+                f.Sr.color = Color.white.A(k < 0.55f ? 1f : 1f - (k - 0.55f) / 0.45f);
+            }, 1.24f, 0.50f);
+            fx.Go.transform.localRotation = Quaternion.Euler(0, 0, rot);
+        }
+
+        void DualThunderBolt(Vector2 at, float scale = 1f)
+        {
+            float h = 3.2f * scale;
+            var center = at + Vector2.up * (h * 0.42f);
+            NewDualFx("vfx_thunder_bolt", Color.white, Pal.Hex("B88CFF"), center, new Vector2(h * 0.72f, h), 63, 0.34f, (f, k) =>
+            {
+                float sx = h * 0.72f * (k < 0.25f ? Mathf.Lerp(1.35f, 1.0f, k / 0.25f) : Mathf.Lerp(1.0f, 0.55f, (k - 0.25f) / 0.75f));
+                f.Go.transform.localScale = new Vector3(sx, h, 1f);
+                f.Sr.color = Color.white.A(k < 0.4f ? 1f : 1f - (k - 0.4f) / 0.6f);
+            }, 1.22f, 0.52f);
+            DualBurst("vfx_thunder_burst", at, 1.65f * scale, Pal.Hex("B88CFF"), 64, 0.36f);
+            Kick(at, Vector2.down, 0.22f * scale);
+        }
+
+        void DualThunderArc(Vector2 from, Vector2 to, float life = 0.28f)
+        {
+            var d = to - from;
+            float dist = Mathf.Max(0.45f, d.magnitude);
+            float rot = Ang(d);
+            var mid = (from + to) * 0.5f;
+            var fx = NewDualFx("vfx_thunder_arc", Color.white, Pal.Hex("A888FF"), mid, new Vector2(dist * 1.15f, Mathf.Clamp(dist * 0.48f, 0.6f, 1.35f)), 63, life, (f, k) =>
+            {
+                f.Sr.color = Color.white.A(k < 0.35f ? 1f : 1f - (k - 0.35f) / 0.65f);
+            }, 1.20f, 0.50f);
+            fx.Go.transform.localRotation = Quaternion.Euler(0, 0, rot);
+        }
+
+        void DualFireRing(Vector2 center, float diameter, float life = 0.48f)
+        {
+            NewDualFx("vfx_fire_ring", Color.white, FireCore, center, Vector2.one * diameter * 0.35f, 59, life, (f, k) =>
+            {
+                float e = Tween.OutCubic(k);
+                float s = diameter * Mathf.Lerp(0.28f, 1.08f, e);
+                f.Go.transform.localScale = new Vector3(s, s * 0.74f, 1f);
+                f.Sr.color = Color.white.A(k < 0.42f ? 1f : 1f - (k - 0.42f) / 0.58f);
+            }, 1.18f, 0.48f);
+        }
+
+        void DualGroundResidue(string img, Vector2 pos, float size, float life = 0.95f)
+        {
+            NewSpriteFx(Art.Img(img), Color.white.A(0.82f), pos, new Vector2(size, size * 0.74f), 31, life, (f, k) =>
+            {
+                f.Sr.color = Color.white.A(0.82f * (k < 0.55f ? 1f : 1f - (k - 0.55f) / 0.45f));
+            });
+        }
+
+        /// <summary>v1.3.6 四大肉鸽流派 1/2/3 层肉眼质变特效演绎（玄雷链 / 醉火环 / 穿云冰矢 / 霸道刀罡）。</summary>
+        void PlayBuildProcFx(SimEvent ev)
+        {
+            bool mine = ev.Side == 0;
+            if (!mine && HeavyFxLoad) return;
+            var path = (BuildPath)ev.A;
+            int tier = Mathf.Clamp(ev.B, 1, 3);
+            var from = World(ev.Side, ev.P);
+            var to = World(ev.Side, ev.Q);
+
+            switch (path)
+            {
+                case BuildPath.Thunder:
+                {
+                    if (mine) Sfx.Play(Snd.UltThunder, tier >= 3 ? 0.55f : 0.32f, tier >= 3 ? 1.05f : 1.2f);
+                    DualThunderBolt(to, tier == 1 ? 0.78f : tier == 2 ? 0.98f : 1.24f);
+                    if (tier >= 2)
+                    {
+                        var chain = new List<Vector2>(EnemiesWithin(ev.Side, ev.Q, 4.5f, tier >= 3 ? 5 : 3));
+                        var prev = to;
+                        for (int i = 0; i < chain.Count; i++)
+                        {
+                            if ((chain[i] - prev).sqrMagnitude < 0.08f) continue;
+                            var a = prev;
+                            var b = chain[i];
+                            After(0.04f * i, () =>
+                            {
+                                DualThunderArc(a, b, 0.28f);
+                                DualBurst("vfx_thunder_burst", b, tier >= 3 ? 1.35f : 1.0f, Pal.Hex("B88CFF"), 62, 0.30f);
+                            });
+                            prev = b;
+                        }
+                    }
+                    if (tier >= 3)
+                    {
+                        // 3层天罡质变：脚下八卦雷阵法印展开
+                        NewDualFx("vfx_thunder_seal", Color.white.A(0.85f), Pal.Hex("B88CFF"), to, Vector2.one * 2.4f, 41, 0.65f, (f, k) =>
+                        {
+                            float s = Mathf.Lerp(0.85f, 2.55f, Tween.OutCubic(k));
+                            f.Go.transform.localScale = new Vector3(s, s * 0.66f, 1f);
+                            f.Go.transform.localRotation = Quaternion.Euler(0, 0, k * 90f);
+                            f.Sr.color = Color.white.A(0.85f * (k < 0.4f ? 1f : 1f - (k - 0.4f) / 0.6f));
+                        }, 1.20f, 0.42f);
+                        if (mine) _shake = Mathf.Max(_shake, 0.55f);
+                    }
+                    break;
+                }
+                case BuildPath.Blaze:
+                {
+                    if (mine) Sfx.Play(Snd.FireHit, tier >= 3 ? 0.52f : 0.30f, tier >= 3 ? 0.92f : 1.1f);
+                    float r = Mathf.Max(1.0f, ev.Val);
+                    if (tier == 1)
+                    {
+                        DualProjectile("vfx_fire_orb", from, to, 1.15f, 0.22f, FireCore, () => DualBurst("vfx_fire_burst", to, 1.35f, FireCore));
+                    }
+                    else if (tier == 2)
+                    {
+                        DualBurst("vfx_fire_burst", to, 1.85f, FireCore);
+                        DualFireRing(to, r * 2.0f, 0.38f);
+                    }
+                    else
+                    {
+                        // 3层【烈火焚营】：全屏扩散熊熊火环 + 炽焰莲花爆 + 熔岩地裂焦痕
+                        DualFireRing(to, r * 2.35f, 0.50f);
+                        DualBurst("vfx_fire_burst", to, 2.45f, FireCore, 63, 0.44f);
+                        DualGroundResidue("vfx_fire_crack", to, r * 1.35f, 0.90f);
+                        if (mine) _shake = Mathf.Max(_shake, 0.50f);
+                    }
+                    break;
+                }
+                case BuildPath.Volley:
+                {
+                    if (mine) Sfx.Play(Snd.Bow, tier >= 3 ? 0.45f : 0.28f, 1.15f);
+                    var dir = to - from;
+                    var n = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector2.right;
+                    var perp = new Vector2(-n.y, n.x);
+                    int arrows = tier >= 3 ? 3 : 1;
+                    for (int i = 0; i < arrows; i++)
+                    {
+                        float spread = arrows == 1 ? 0f : (i - 1) * 0.72f;
+                        var end = to + perp * spread + n * (tier >= 2 ? 0.9f : 0.2f);
+                        string spr = (tier >= 3 && i == 1) ? "vfx_frost_lance" : "vfx_frost_arrow";
+                        float sz = (tier >= 3 && i == 1) ? 2.15f : (tier >= 2 ? 1.65f : 1.35f);
+                        DualProjectile(spr, from, end, sz, 0.24f, Ice, () => DualBurst("vfx_frost_burst", end, tier >= 2 ? 1.45f : 1.0f, Ice));
+                    }
+                    if (tier >= 3)
+                    {
+                        NewDualFx("vfx_frost_vortex", Color.white.A(0.84f), Ice, to, Vector2.one * 2.2f, 43, 0.52f, (f, k) =>
+                        {
+                            float s = Mathf.Lerp(0.8f, 2.35f, Tween.OutCubic(k));
+                            f.Go.transform.localScale = new Vector3(s, s * 0.72f, 1f);
+                            f.Go.transform.localRotation = Quaternion.Euler(0, 0, -k * 160f);
+                            f.Sr.color = Color.white.A(0.84f * (k < 0.45f ? 1f : 1f - (k - 0.45f) / 0.55f));
+                        }, 1.20f, 0.42f);
+                    }
+                    break;
+                }
+                case BuildPath.Blade:
+                {
+                    if (mine) Sfx.Play(Snd.Dao, tier >= 3 ? 0.55f : 0.34f, tier >= 3 ? 0.88f : 1.08f);
+                    var dir = to - from;
+                    var n = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector2.right;
+                    if (tier == 1)
+                    {
+                        Crescent(to, n, 1.85f, Pal.GoldBright, Pal.Red, false, 0.28f, 59);
+                    }
+                    else if (tier == 2)
+                    {
+                        DualBladeWave(from + n * 0.2f, to + n * 0.7f, 2.35f, Pal.GoldBright, 0.34f);
+                        DualBurst("vfx_blade_burst", to, 1.65f, Pal.GoldBright);
+                    }
+                    else
+                    {
+                        // 3层【十步刀罡】：十字交叉双弧巨型金红剑气扫阵
+                        DualBladeWave(from, to + n * 1.1f, 3.15f, Pal.GoldBright, 0.40f);
+                        var cross = new Vector2(-n.y, n.x);
+                        After(0.06f, () => DualBladeWave(to - cross * 1.4f, to + cross * 1.4f, 2.75f, Pal.Red, 0.36f));
+                        DualBurst("vfx_blade_burst", to, 2.25f, Pal.GoldBright, 63, 0.40f);
+                        if (mine) _shake = Mathf.Max(_shake, 0.52f);
+                    }
+                    break;
+                }
+            }
         }
     }
 }

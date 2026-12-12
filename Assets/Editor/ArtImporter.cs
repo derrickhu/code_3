@@ -36,7 +36,7 @@ namespace Rescue.EditorTools
             ti.SetTextureSettings(s);
             ti.GetSourceTextureWidthAndHeight(out int w, out int h);
             if (w > 0) ti.spritePixelsPerUnit = System.Math.Max(w, h);
-            if (cdn || file.StartsWith("pc_") || file.StartsWith("hr_") || file.StartsWith("en_")) ti.SetPlatformTextureSettings(Figure());
+            if (cdn || file.StartsWith("pc_") || file.StartsWith("hr_") || file.StartsWith("en_") || file.StartsWith("vfx_")) ti.SetPlatformTextureSettings(Figure());
             if (file.StartsWith("loading."))
             {
                 ti.maxTextureSize = 2048;

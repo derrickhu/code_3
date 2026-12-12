@@ -418,6 +418,67 @@ namespace Songjiang.TestHarness
                 SettleFrames = 10,
                 ExtraWaitSec = 0.45f,
             },
+            new AuditScenario
+            {
+                Id = "battle_vfx_build_v136",
+                Label = "战役二 v1.3.6（3层玄雷质变 + 2×2双Pass手绘合体绝技实机爆发）",
+                IsGameplayStage = true,
+                EnterRoutine = () => Enter(() =>
+                {
+                    SeedState(5, false);
+                    var b = GameFlow.AuditInstance.AuditOpenBattle(0);
+                    if (b != null)
+                    {
+                        b.ShotPlay();
+                        b.StopAuto();
+                        var s = b.M.Player;
+                        s.Buns = 88;
+                        s.ApplyDecree(DecreeId.HeroHaste);
+                        s.ApplyDecree(DecreeId.OrphanBoost);
+                        s.ApplyDecree(DecreeId.ThunderChain);
+                        int placed = 0;
+                        string[] names = { "史进", "朱武" };
+                        for (int r = 0; r < Board.Rows && placed < 2; r++)
+                            for (int c = 0; c + 2 <= Board.Cols && placed < 2; c++)
+                            {
+                                if (!s.Board.Placeable(c, r) || !s.Board.Placeable(c + 1, r)) continue;
+                                if (s.Board.Pieces[c, r] != null || s.Board.Pieces[c + 1, r] != null) continue;
+                                s.Board.Pieces[c, r] = Piece.Hero(names[placed][0], 3);
+                                s.Board.Pieces[c + 1, r] = Piece.Hero(names[placed][1], 3);
+                                placed++;
+                            }
+                        s.RecomputeHeroes();
+                        for (int k = 0; k < 5; k++)
+                            b.M.SpawnOn(s, EnemyKind.Jia, Tuning.SpawnCover + 0.7f + k * 0.45f);
+                        s.CastComboUlt();
+                    }
+                }),
+                SettleFrames = 6,
+                ExtraWaitSec = 0.16f,
+            },
+            new AuditScenario
+            {
+                Id = "decree_build_modal",
+                Label = "战役二 v1.3.6（4大流派肉鸽军令三选一 · 2→3层天罡质变卡）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    SeedState(8, false);
+                    var b = GameFlow.AuditInstance.AuditOpenBattle(6);
+                    if (b != null)
+                    {
+                        b.ShotPlay();
+                        b.StopAuto();
+                        b.M.Wave = 6;
+                        b.M.Player.ApplyDecree(DecreeId.HeroHaste);
+                        b.M.Player.ApplyDecree(DecreeId.OrphanBoost);
+                        b.M.PendingDecrees = new[] { DecreeId.ThunderChain, DecreeId.BlazeRing, DecreeId.FrostVolley };
+                        b.M.PendingRivalDecree = RivalDecreeId.IronArmor;
+                        b.AuditShowDecreeModal();
+                    }
+                }),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.40f,
+            },
         };
 
         static List<AuditIssue> AssertMatchToBattleAndUiFillContract()

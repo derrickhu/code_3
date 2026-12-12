@@ -1,0 +1,184 @@
+[
+  {
+    "key": "vo_hero_songjiang",
+    "voice": "zh-CN-YunyangNeural",
+    "dur": 2.84,
+    "bytes": 17660,
+    "text": "替天行道！梁山兄弟，随我破阵！"
+  },
+  {
+    "key": "vo_hero_wusong",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.44,
+    "bytes": 21260,
+    "text": "景阳冈的虎都打得，区区官兵何足道哉！"
+  },
+  {
+    "key": "vo_hero_linchong",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 2.78,
+    "bytes": 17228,
+    "text": "风雪山神庙，丈八蛇矛取尔首级！"
+  },
+  {
+    "key": "vo_hero_luzhishen",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.56,
+    "bytes": 21980,
+    "text": "哈哈！洒家这禅杖，专打不平之辈！"
+  },
+  {
+    "key": "vo_hero_likui",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.15,
+    "bytes": 19532,
+    "text": "杀杀杀！铁牛双斧，劈开一条血路！"
+  },
+  {
+    "key": "vo_hero_wuyong",
+    "voice": "zh-CN-YunyangNeural",
+    "dur": 2.2,
+    "bytes": 13772,
+    "text": "运筹帷幄，敌军已入我掌中！"
+  },
+  {
+    "key": "vo_hero_gongsunsheng",
+    "voice": "zh-CN-YunyangNeural",
+    "dur": 2.23,
+    "bytes": 14060,
+    "text": "道法自然，九天玄雷听吾号令！"
+  },
+  {
+    "key": "vo_hero_huarong",
+    "voice": "zh-CN-YunxiNeural",
+    "dur": 2.78,
+    "bytes": 17228,
+    "text": "神臂弓开，百步之外矢无虚发！"
+  },
+  {
+    "key": "vo_hero_shijin",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 2.03,
+    "bytes": 12764,
+    "text": "九纹龙在此，谁敢前来一战！"
+  },
+  {
+    "key": "vo_hero_lujunyi",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 2.81,
+    "bytes": 17516,
+    "text": "玉麒麟亲临，三军将士破敌扬威！"
+  },
+  {
+    "key": "vo_hero_guansheng",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 2.83,
+    "bytes": 17516,
+    "text": "青龙偃月刀下，岂容贼寇猖狂！"
+  },
+  {
+    "key": "vo_hero_qinming",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 2.27,
+    "bytes": 14204,
+    "text": "霹雳火起，狼牙棒扫平贼营！"
+  },
+  {
+    "key": "vo_hero_husanniang",
+    "voice": "zh-CN-XiaoxiaoNeural",
+    "dur": 2.54,
+    "bytes": 15788,
+    "text": "双刀流光，看一丈青如何破阵！"
+  },
+  {
+    "key": "vo_hero_yanqing",
+    "voice": "zh-CN-YunxiNeural",
+    "dur": 2.52,
+    "bytes": 15644,
+    "text": "浪子燕青来也，弩箭无声索魂！"
+  },
+  {
+    "key": "vo_hero_daizong",
+    "voice": "zh-CN-YunxiNeural",
+    "dur": 2.48,
+    "bytes": 15500,
+    "text": "神行甲马起，全军疾行如风！"
+  },
+  {
+    "key": "vo_hero_yangzhi",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 2.39,
+    "bytes": 14924,
+    "text": "青面兽宝刀出鞘，吹毛断发！"
+  },
+  {
+    "key": "vo_hero_zhuwu",
+    "voice": "zh-CN-YunyangNeural",
+    "dur": 2.44,
+    "bytes": 15212,
+    "text": "神机奇阵已成，敌寇插翅难飞！"
+  },
+  {
+    "key": "vo_hero_sunerniang",
+    "voice": "zh-CN-XiaoyiNeural",
+    "dur": 2.25,
+    "bytes": 14060,
+    "text": "客官慢走，十字坡的烈酒管够！"
+  },
+  {
+    "key": "vo_combo_0",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.11,
+    "bytes": 19244,
+    "text": "少华龙蛇阵！青金双龙破敌营！"
+  },
+  {
+    "key": "vo_combo_1",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.39,
+    "bytes": 20972,
+    "text": "野猪林断风雪！寒矛禅杖镇四方！"
+  },
+  {
+    "key": "vo_combo_2",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.05,
+    "bytes": 18812,
+    "text": "血刃及时雨！刀光起处义气存！"
+  },
+  {
+    "key": "vo_combo_3",
+    "voice": "zh-CN-YunyangNeural",
+    "dur": 2.75,
+    "bytes": 17084,
+    "text": "五雷破天阵！九天玄雷荡乾坤！"
+  },
+  {
+    "key": "vo_combo_4",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.15,
+    "bytes": 19532,
+    "text": "霹雳铁斧狂岚！焚天裂地杀个痛快！"
+  },
+  {
+    "key": "vo_combo_5",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.25,
+    "bytes": 20108,
+    "text": "神臂玉麟斩！箭贯长虹破千军！"
+  },
+  {
+    "key": "vo_combo_6",
+    "voice": "zh-CN-YunjianNeural",
+    "dur": 3.67,
+    "bytes": 22700,
+    "text": "青龙宝刀镇江山！一刀霜寒震九州！"
+  },
+  {
+    "key": "vo_combo_7",
+    "voice": "zh-CN-XiaoxiaoNeural",
+    "dur": 3.05,
+    "bytes": 18956,
+    "text": "一丈神行奇袭！疾风双刃定乾坤！"
+  }
+]
