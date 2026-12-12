@@ -22,6 +22,7 @@ namespace Rescue
         {
             JoinPanel.WantChronicleTab = -1;
             JoinPanel.WantChronicleFocus = -1;
+            JoinPanel.WantTavern = false;
             bool dailyFirst = false;
             bool bioFirst = false;
             bool camFirst = false;
@@ -98,7 +99,12 @@ namespace Rescue
             if (dailyFirst) coins += Save.DailyCoinsReward;
             if (bioFirst) coins += Save.BioFirstRewardCoins;
             if (camFirst) coins += Save.CampaignFirstRewardCoins;
-            if (newlyClearedStory && r.Chapter == 0) r.SureDrop = true;
+            bool firstClearL1Welcome = newlyClearedStory && r.Chapter == 0;
+            if (firstClearL1Welcome)
+            {
+                r.SureDrop = true;
+                Save.D.tavernTickets += MetaGrowth.FirstClearL1Tickets;
+            }
             var loot = camFirst
                 ? Save.GrantCampaignWeapon(ChapterDef.CampaignMetas[r.CampaignIndex].RewardWeaponHero)
                 : (!r.GmDrop && (r.BioIndex >= 0 || r.CampaignIndex >= 0))
@@ -140,6 +146,7 @@ namespace Rescue
             var stage = BuildStage(c, r.Win);
 
             var tags = new List<(string, Color)>();
+            if (firstClearL1Welcome) tags.Add(("首通赠 · 十连聚义券×1", Pal.Hex("B8291E")));
             if (r.TiangangTrial && r.Win) tags.Add(("天罡试炼 · 1.5×重赏", Pal.Hex("B83227")));
             if (dailyFirst) tags.Add(("每日一战 首胜", Pal.Hex("C0392B")));
             else if (r.Daily) tags.Add(("每日一战 不动座次", Pal.Hex("6E5D45")));
@@ -329,6 +336,18 @@ namespace Rescue
                     JoinPanel.WantNextChapter = retrySlot;
                     Close();
                 }, 46);
+            }
+            else if (firstClearL1Welcome)
+            {
+                Ui.CartoonBtn(c, "领取", new Vector2(260, 112), new Vector2(-235, y), Ui.BtnDark, Close, 44);
+                var goTavern = Ui.CartoonBtn(c, "去酒馆免费十连", new Vector2(440, 116), new Vector2(145, y), Ui.BtnRed, () =>
+                {
+                    JoinPanel.WantTavern = true;
+                    Close();
+                }, 40);
+                Ui.AddSheen(goTavern.Find("body") as RectTransform, 3.2f, 0.34f);
+                Breathe(goTavern);
+                Ui.Label(c, "首通迎新豪礼：已赠十连聚义券×1，回山寨即可在忠义酒馆免费十连！", 26, Pal.RedDeep, new Vector2(0, y - 90), new Vector2(840, 44)).fontStyle = FontStyle.Bold;
             }
             else
             {

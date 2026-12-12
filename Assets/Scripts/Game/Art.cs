@@ -154,6 +154,23 @@ namespace Rescue
         /// <summary>好汉动作帧：0 站、1 蓄力、2 出手，画布和兵一样。包没装上返回 null。</summary>
         public static Sprite HeroFrame(HeroId id, int frame) => ArtPack.Find($"hr_{HeroKey(id)}_{frame}");
 
+        static readonly Dictionary<HeroId, Sprite> PortraitCache = new Dictionary<HeroId, Sprite>();
+
+        /// <summary>好汉 UI 紧裁切立绘：基于 640×640 原画零拷贝裁掉 82% 透明留白，彻底消除 UI 小卡缩采样锯齿。</summary>
+        public static Sprite HeroPortrait(HeroId id)
+        {
+            var src = HeroFrame(id, 0);
+            if (src == null || src.texture == null) return null;
+            if (PortraitCache.TryGetValue(id, out var cached) && cached != null && cached.texture == src.texture)
+                return cached;
+            var b = HeroPortraitRects.Resolve(HeroKey(id), src.rect.x, src.rect.y, src.rect.width, src.rect.height);
+            var rect = new Rect(b.X, b.Y, b.W, b.H);
+            var tight = Sprite.Create(src.texture, rect, new Vector2(0.5f, 0.5f), src.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            tight.name = "portrait_" + HeroKey(id);
+            PortraitCache[id] = tight;
+            return tight;
+        }
+
         /// <summary>好汉帧里身子（不算兵器）占画布高的比例。</summary>
         public const float HeroFigure = 330f / 640f;
 

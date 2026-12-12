@@ -163,6 +163,21 @@ namespace Rescue.Sim
         public const int MasterSummonBuns = 8;
         public const float MasterSummonSlowSec = 1.5f;
 
+        /// <summary>首通第 1 回迎新赠礼：赠送 1 张免费十连聚义券，直接打通首次抽卡体验闭环。</summary>
+        public const int FirstClearL1Tickets = 1;
+
+        /// <summary>
+        /// 好汉卡面品质阶梯（供好汉谱/点将/亲兵共享）：
+        /// 0 = 地煞/未入伙青铜素纹框；1 = 天罡鎏金祥云框；2 = 5★宗师或金印圆满朱漆红金框。
+        /// </summary>
+        public static int HeroCardTier(bool disha, int rank, int star, bool bioFull, bool owned = true)
+        {
+            if (!owned) return 0;
+            if (ClampStar(star) >= MaxHeroStar || bioFull) return 2;
+            if (rank > 0 && !disha) return 1;
+            return 0;
+        }
+
         public static string StarGlyphs(int star)
         {
             int s = ClampStar(star);

@@ -347,6 +347,7 @@ namespace Rescue
                         JoinPanel.WantChronicleFocus = -1;
                         _home.ShowChronicles(tab, foc);
                     }
+                    else if (JoinPanel.WantTavern) { JoinPanel.WantTavern = false; _home.ShowShop(true); }
                     else if (JoinPanel.WantCodex) { JoinPanel.WantCodex = false; _home.ShowCodex(); }
                     else if (Save.D.unlocked >= 3) _home.ShowShop();
                 }));

@@ -454,7 +454,11 @@ namespace Rescue
                     if (Save.TavernAdTenLeft <= 0) { Nope("今天的视频十连用完了，明天再来"); return; }
                     AdStub.Show("酒馆十连", () => ExecPull(TavernPullMode.AdTen));
                 }, adLeft > 0 ? 32 : 30, "ui_video");
-            if (adLeft > 0) Shine(adBtn);
+            if (adLeft > 0)
+            {
+                Shine(adBtn);
+                Ui.AddSheen(adBtn.Find("body") as RectTransform, 3.6f, 0.34f);
+            }
 
             // 4. 次排两颗对称按钮：左单抽 / 右十连（y = -250，各宽 376 高 118）
             bool hasFree = freeLeft > 0;
@@ -604,46 +608,52 @@ namespace Rescue
         static void BuildRevealCard(RectTransform parent, TavernDrop dr, Vector2 size, Vector2 pos, float delay, bool compact)
         {
             var d = HeroDef.Get(dr.Hero);
-            // 统一水浒宣纸英雄帖色系：红金天罡绝品 / 古金天罡珍品 / 黛青宣纸地煞良品（彻底告别廉价紫框惨白卡）
-            Color rim = dr.Tier >= 2 ? Pal.Hex("B8291E") : dr.Tier == 1 ? Pal.Hex("B57C28") : Pal.Hex("52646E");
-            Color tagBg = dr.Tier >= 2 ? Pal.Hex("B8291E") : dr.Tier == 1 ? Pal.Hex("8A530B") : Pal.Hex("435660");
-            Color bg = dr.Tier >= 2 ? Pal.Hex("FFF0C4") : dr.Tier == 1 ? Pal.Hex("F8ECD0") : Pal.Hex("EFE7D4");
+            // 统一水浒雕塑三阶品质卡：青铜地煞良品 / 鎏金天罡珍品 / 朱漆红金天罡绝品 + 旋转金芒与扫光
+            Color tagBg = dr.Tier >= 2 ? Pal.Hex("B8291E") : dr.Tier == 1 ? Pal.Hex("8A530B") : Pal.Hex("4D5A62");
+            Color bg = dr.Tier >= 2 ? Pal.Hex("FFF0C4") : dr.Tier == 1 ? Pal.Hex("F8EAC8") : Pal.Hex("EFE6D2");
             string tierName = dr.Tier >= 2 ? "天罡绝品" : dr.Tier == 1 ? "天罡珍品" : "地煞良品";
 
-            var face = Ui.Framed(parent, size, pos, bg, rim, dr.Tier >= 2 ? 7f : 4.5f, "dropCard");
+            var face = Ui.PrestigeCard(parent, size, pos, bg, dr.Tier, "dropCard");
             var t = face.transform;
 
             if (dr.Tier >= 2)
             {
-                var g = Ui.Box(t, new Vector2(size.x * 0.92f, size.x * 0.92f), new Vector2(0, compact ? 18 : 40), Pal.Hex("F5B82E").A(0.32f), Art.SoftDot, "goldGlow");
+                var raysClip = Ui.Rect(t, "raysClip");
+                raysClip.sizeDelta = size - new Vector2(16, 16);
+                raysClip.gameObject.AddComponent<RectMask2D>();
+                var rays = Ui.Icon(raysClip, "ui_rays", size.x * 1.45f, new Vector2(0, compact ? 28 : 48), "goldRays");
+                rays.color = Pal.Hex("FFD866").A(0.42f);
+                Ui.Spin(rays.transform, 18f);
+                var g = Ui.Box(t, new Vector2(size.x * 0.88f, size.x * 0.88f), new Vector2(0, compact ? 26 : 48), Pal.Hex("F5B82E").A(0.32f), Art.SoftDot, "goldGlow");
                 g.type = Image.Type.Simple;
             }
 
-            var tag = Ui.Box(t, new Vector2(size.x - 16, compact ? 30 : 48), new Vector2(0, size.y * 0.5f - (compact ? 22 : 34)), tagBg, null, "tierTag");
+            var tag = Ui.Box(t, new Vector2(size.x - 24, compact ? 28 : 46), new Vector2(0, size.y * 0.5f - (compact ? 25 : 38)), tagBg, null, "tierTag");
             tag.pixelsPerUnitMultiplier = 1.4f;
-            Ui.Label(tag.transform, tierName, compact ? 20 : 32, Pal.Paper, Vector2.zero, new Vector2(size.x - 20, compact ? 28 : 44)).fontStyle = FontStyle.Bold;
+            Ui.Label(tag.transform, tierName, compact ? 19 : 31, Pal.Paper, Vector2.zero, new Vector2(size.x - 28, compact ? 26 : 42)).fontStyle = FontStyle.Bold;
 
-            JoinPanel.Portrait(t, d.Id, new Vector2(0, compact ? 24 : 54), compact ? new Vector2(162, 158) : new Vector2(336, 326));
+            JoinPanel.Portrait(t, d.Id, new Vector2(0, compact ? 32 : 56), compact ? new Vector2(158, 162) : new Vector2(352, 336));
 
             var nm = Ui.Label(t, d.Name, compact ? (d.Name.Length > 2 ? 26 : 32) : 58, Pal.Ink,
-                new Vector2(0, compact ? -68 : -144), new Vector2(size.x - 14, compact ? 40 : 72), TextAnchor.MiddleCenter, Fonts.Brush);
+                new Vector2(0, compact ? -68 : -144), new Vector2(size.x - 18, compact ? 40 : 72), TextAnchor.MiddleCenter, Fonts.Brush);
             Ui.Stroke(nm, Pal.Hex("FFF6E2"), compact ? 1.2f : 2f);
 
-            var pill = Ui.Box(t, new Vector2(size.x - 24, compact ? 38 : 64), new Vector2(0, compact ? -118 : -224),
+            var pill = Ui.Box(t, new Vector2(size.x - 28, compact ? 36 : 62), new Vector2(0, compact ? -116 : -222),
                 dr.Tier >= 2 ? Pal.Hex("B8291E") : Pal.Hex("3B2A1E"), null, "shardPill");
             pill.pixelsPerUnitMultiplier = 1.4f;
-            Ui.Label(pill.transform, $"残卷 ×{dr.Shards}", compact ? 23 : 38, Pal.GoldBright, Vector2.zero, new Vector2(size.x - 28, compact ? 36 : 58)).fontStyle = FontStyle.Bold;
+            Ui.Label(pill.transform, $"残卷 ×{dr.Shards}", compact ? 22 : 38, Pal.GoldBright, Vector2.zero, new Vector2(size.x - 32, compact ? 34 : 56)).fontStyle = FontStyle.Bold;
 
             bool readyUp = Save.CanUpgradeHeroStar(dr.Hero) || Save.CanEarlyRecruit(dr.Hero);
             if (readyUp)
             {
-                var up = Ui.Box(t, new Vector2(compact ? 74 : 130, compact ? 28 : 42),
-                    new Vector2(size.x * 0.5f - (compact ? 40 : 72), size.y * 0.5f - (compact ? 54 : 84)),
+                var up = Ui.Box(t, new Vector2(compact ? 72 : 128, compact ? 26 : 40),
+                    new Vector2(size.x * 0.5f - (compact ? 42 : 74), size.y * 0.5f - (compact ? 56 : 86)),
                     Pal.Hex("2E7D32"), null, "upReady");
                 up.pixelsPerUnitMultiplier = 1.6f;
-                Ui.Label(up.transform, Save.CanEarlyRecruit(dr.Hero) ? "可入伙" : "可升星", compact ? 18 : 26, Pal.Paper, Vector2.zero, new Vector2(compact ? 70 : 124, compact ? 26 : 38)).fontStyle = FontStyle.Bold;
+                Ui.Label(up.transform, Save.CanEarlyRecruit(dr.Hero) ? "可入伙" : "可升星", compact ? 17 : 25, Pal.Paper, Vector2.zero, new Vector2(compact ? 68 : 122, compact ? 24 : 36)).fontStyle = FontStyle.Bold;
             }
 
+            if (dr.Tier >= 2) Ui.AddSheen(face.rectTransform, 3.0f, 0.36f);
             Tween.Pop(face.transform.parent, 0.28f, delay);
         }
 

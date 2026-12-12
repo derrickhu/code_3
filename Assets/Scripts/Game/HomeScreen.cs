@@ -133,6 +133,8 @@ namespace Rescue
 
             Save.RefreshShopDay();
             PageBg(_root, 0f).SetAsFirstSibling();
+            var atm = HomeAtmosphere.Attach(_root);
+            atm.SetSiblingIndex(1);
 
             var tl = Corner(0f, 1f, "topLeft");
             BuildHud(tl, out _coins, out _stamina, true);
@@ -141,9 +143,9 @@ namespace Rescue
             MedalBtn(tl, "设", "设置", new Vector2(80, -228), 88, ShowSettings);
             _codexDot = MedalBtn(tl, "谱", "好汉谱", new Vector2(80, -384), 108, ShowCodex);
             _codexEntry = (RectTransform)_codexDot.transform.parent;
-            _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -546), 108, ShowChapters);
+            _chaptersDot = MedalBtn(tl, "回", "回目讲堂", new Vector2(80, -546), 108, () => { _chaptersVisited = true; ShowChapters(); });
             _chaptersEntry = (RectTransform)_chaptersDot.transform.parent;
-            _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -708), 108, ShowDailyBattle);
+            _dailyDot = MedalBtn(tl, "战", "每日一战", new Vector2(80, -708), 108, () => { _dailyVisited = true; ShowDailyBattle(); });
             _dailyEntry = (RectTransform)_dailyDot.transform.parent;
             _clubDot = MedalBtn(tl, "圈", "游戏圈", new Vector2(80, -870), 108, ShowGameClub);
             _clubEntry = (RectTransform)_clubDot.transform.parent;
@@ -179,7 +181,7 @@ namespace Rescue
             _rankPlateRoot = BuildRankPlate(top, new Vector2(0, -548));
 
             var hero = Corner(0.5f, 0.5f, "hero");
-            hero.SetSiblingIndex(1);
+            hero.SetSiblingIndex(2);
             BuildHero(hero);
 
             var bottom = Corner(0.5f, 0f, "bottom");
@@ -351,6 +353,7 @@ namespace Rescue
             Ui.Label(parent, text, font, Ui.GoldText, pos + new Vector2(0, 1), new Vector2(w, font + 16), TextAnchor.MiddleCenter, Fonts.Brush, "labelText");
         }
 
+        static bool _chaptersVisited, _dailyVisited;
         Image _codexDot, _chaptersDot, _dailyDot, _clubDot, _shopDot, _liveOpsDot, _offlineDot, _chronicleDot;
         RectTransform _codexEntry, _chaptersEntry, _dailyEntry, _clubEntry, _shopEntry, _liveOpsEntry, _offlineEntry, _rankEntry, _chronicleEntry, _bagEntry, _rankPlateRoot;
 
@@ -377,7 +380,7 @@ namespace Rescue
             shadow.type = Image.Type.Simple;
             var art = Ui.Icon(c, "home_hero", 860, new Vector2(10, 20), "heroArt");
             art.rectTransform.sizeDelta = new Vector2(860, 473);
-            Bob(art.transform, 0f);
+            BobWithShadow(art.transform, shadow.transform, 0f);
 
             _selected = Mathf.Clamp(Save.D.unlocked, 0, ChapterDef.StoryCount);
             var strip = Ui.Skin(c, Ui.SkinSlot, new Vector2(580, 96), new Vector2(0, -300), Color.white, "chapterStrip");
@@ -471,6 +474,7 @@ namespace Rescue
             Ui.Stroke(Ui.Label(body, "-" + Stamina.Cost, 28, Ui.GoldText, new Vector2(196, -26), new Vector2(60, 40)), Pal.Hex("5A140C"), 1.5f);
             var hit = Ui.Box(holder, new Vector2(600, 150), Vector2.zero, new Color(0, 0, 0, 0), null, "hit");
             Ui.Tap(hit, () => Fight(), body, 10f);
+            Ui.AddSheen(body, 4.0f, 0.30f);
             Breathe(holder);
         }
 
@@ -479,6 +483,25 @@ namespace Rescue
             var basePos = ((RectTransform)t).anchoredPosition;
             Tween.Run(t, 1.6f, k => { if (t) ((RectTransform)t).anchoredPosition = basePos + new Vector2(0, Mathf.Sin((k + phase) * Mathf.PI * 2) * 6f); },
                 () => { if (t) { ((RectTransform)t).anchoredPosition = basePos; Bob(t, phase); } });
+        }
+
+        static void BobWithShadow(Transform t, Transform shadow, float phase)
+        {
+            var basePos = ((RectTransform)t).anchoredPosition;
+            Tween.Run(t, 1.8f, k =>
+            {
+                float s = Mathf.Sin((k + phase) * Mathf.PI * 2f);
+                if (t) ((RectTransform)t).anchoredPosition = basePos + new Vector2(0, s * 6f);
+                if (shadow) shadow.localScale = new Vector3(1f - s * 0.03f, 1f - s * 0.04f, 1f);
+            }, () =>
+            {
+                if (t)
+                {
+                    ((RectTransform)t).anchoredPosition = basePos;
+                    if (shadow) shadow.localScale = Vector3.one;
+                    BobWithShadow(t, shadow, phase);
+                }
+            });
         }
 
         static void Breathe(Transform t)
@@ -700,10 +723,11 @@ namespace Rescue
             RefreshCrossPromo(showBasic, showLiveOps, showOffline);
 
             bool newbieFocus = Save.D.unlocked <= 1;
+            // 红点降噪：仅高价值立领/可升星常亮，信息类「回目讲堂」仅前 10 回引导期提示、点过即静默
             if (_codexDot) _codexDot.gameObject.SetActive(Save.CodexPending > 0 || Save.AnyHeroStarUpgradeable);
             if (_shopDot) _shopDot.gameObject.SetActive(!newbieFocus && Save.HasShopBadge);
-            if (_chaptersDot) _chaptersDot.gameObject.SetActive(!newbieFocus && Save.LoreQuizPending > 0);
-            if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday);
+            if (_chaptersDot) _chaptersDot.gameObject.SetActive(!newbieFocus && !_chaptersVisited && Save.D.unlocked < 10 && Save.LoreQuizPending > 0);
+            if (_dailyDot) _dailyDot.gameObject.SetActive(Save.DailyOpen && !Save.DailyWonToday && !_dailyVisited);
             if (_clubDot) _clubDot.gameObject.SetActive(Save.ClubBadge);
             if (_chronicleDot) _chronicleDot.gameObject.SetActive(anyBioOpenNew || anyCamOpenNew);
             if (_liveOpsDot) _liveOpsDot.gameObject.SetActive(Save.LiveOpsBadgeTotal > 0);

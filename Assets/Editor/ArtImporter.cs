@@ -8,16 +8,24 @@ namespace Rescue.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
 
         void OnPreprocessTexture()
         {
             bool cdn = assetPath.StartsWith(ArtPacks.Src + "/");
             if (!assetPath.Contains("/Resources/Art/") && !cdn) return;
+            var file = System.IO.Path.GetFileName(assetPath);
+            bool isSkin = file.StartsWith("skin_");
+            bool isTex = file.StartsWith("tex_");
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Sprite;
             ti.spriteImportMode = SpriteImportMode.Single;
-            ti.mipmapEnabled = false;
+            // 角色/好汉/道具在 UI 卡片与小屏上存在 2–5× 缩采样：开启 Mipmap + 轻负偏移可彻底消除锯齿像素化，
+            // 同时保持 9-Slice skin_* 与地表拼砖 tex_* 的像素边线零渗透。
+            bool useMip = !isSkin && !isTex;
+            ti.mipmapEnabled = useMip;
+            ti.filterMode = useMip ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Bilinear;
+            ti.mipMapBias = useMip ? -0.35f : 0f;
             ti.alphaIsTransparency = true;
             ti.npotScale = TextureImporterNPOTScale.None;
             ti.textureCompression = TextureImporterCompression.Uncompressed;
@@ -28,7 +36,6 @@ namespace Rescue.EditorTools
             ti.SetTextureSettings(s);
             ti.GetSourceTextureWidthAndHeight(out int w, out int h);
             if (w > 0) ti.spritePixelsPerUnit = System.Math.Max(w, h);
-            var file = System.IO.Path.GetFileName(assetPath);
             if (cdn || file.StartsWith("pc_") || file.StartsWith("hr_") || file.StartsWith("en_")) ti.SetPlatformTextureSettings(Figure());
             if (file.StartsWith("loading."))
             {

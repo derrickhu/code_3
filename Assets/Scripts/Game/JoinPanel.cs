@@ -11,10 +11,12 @@ namespace Rescue
     {
         static readonly Color Edge = Ui.Edge;
         static readonly Color TianColor = Pal.Hex("C8962E");
-        static readonly Color DiColor = Pal.Hex("8A54C0");
+        static readonly Color DiColor = Pal.Hex("535D66");
 
         /// <summary>入伙流程里点了「查看好汉谱」：回到主页后直接打开好汉谱。</summary>
         public static bool WantCodex;
+        /// <summary>首通迎新点了「去酒馆免费十连」：回到主页后直接打开忠义酒馆。</summary>
+        public static bool WantTavern;
         /// <summary>小课堂里点了「直奔下一回」：回到主页后直接开下一回。</summary>
         public static int WantNextChapter = -1;
         /// <summary>入伙/小课堂/战败页点了「去看列传/去夺神兵」：回到主页后直接打开列传名役对应页签与条目。</summary>
@@ -195,7 +197,8 @@ namespace Rescue
         }
 
         /// <summary>
-        /// 立绘窗。画布 640，脚在 0.86、头高的能到 0.25、兵器最宽约 0.58，把这段装进窗口并裁掉窗外。
+        /// 立绘窗：优先使用 Art.HeroPortrait 紧包围盒零拷贝立绘（裁去 82% 透明留白），
+        /// 在好汉谱/酒馆十连/点将卡槽里饱满高清呈现粗描边 Q 版水墨人物。
         /// </summary>
         public static RectTransform Portrait(Transform parent, HeroId id, Vector2 pos, Vector2 window)
         {
@@ -203,23 +206,22 @@ namespace Rescue
             clip.anchoredPosition = pos;
             clip.sizeDelta = window;
             clip.gameObject.AddComponent<RectMask2D>();
-            var ground = Ui.Box(clip, new Vector2(window.x * 0.52f, 16f), new Vector2(0, -window.y * 0.44f),
-                new Color(0.22f, 0.13f, 0.06f, 0.32f), Art.Circle, "ground");
+            var ground = Ui.Box(clip, new Vector2(window.x * 0.56f, Mathf.Clamp(window.y * 0.11f, 12f, 22f)),
+                new Vector2(0, -window.y * 0.43f),
+                new Color(0.22f, 0.13f, 0.06f, 0.34f), Art.SoftDot, "ground");
             ground.type = Image.Type.Simple;
             ground.raycastTarget = false;
 
-            const float top = 0.23f, bot = 0.90f, wide = 0.62f;
-            float canvas = Mathf.Min(window.y / (bot - top), window.x / wide);
-            var fig = Ui.Box(clip, new Vector2(canvas, canvas), Vector2.zero, Color.white, null, "figure");
+            var fig = Ui.Box(clip, new Vector2(window.x * 0.94f, window.y * 0.92f),
+                new Vector2(0f, window.y * 0.02f), Color.white, null, "figure");
             fig.type = Image.Type.Simple;
             fig.preserveAspect = true;
             fig.raycastTarget = false;
             fig.enabled = false;
-            fig.rectTransform.anchoredPosition = new Vector2(0f, ((top + bot) * 0.5f - 0.5f) * canvas);
             ArtPack.Ensure(Art.HeroPack(id), () =>
             {
                 if (!fig) return;
-                var sp = Art.HeroFrame(id, 0);
+                var sp = Art.HeroPortrait(id) ?? Art.HeroFrame(id, 0);
                 if (sp == null) return;
                 fig.sprite = sp;
                 fig.enabled = true;

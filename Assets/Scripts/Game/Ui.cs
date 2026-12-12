@@ -405,9 +405,13 @@ namespace Rescue
             return t;
         }
 
-        // ── 界面皮：黑漆、金边、宣纸，和启动页同一套（tools/build_ui_skin.py）──
+        // ── 界面皮：黑漆、金边、宣纸，和启动页同一套（tools/build_ui_skin.py & build_card_skins.py）──
         public static Sprite SkinPanel => Art.Skin("skin_panel", 68);
         public static Sprite SkinPaper => Art.Skin("skin_paper", 40);
+        public static Sprite SkinCardPaper => Art.Skin("skin_card_paper", 34);
+        public static Sprite SkinCardBronze => Art.Skin("skin_card_bronze", 34);
+        public static Sprite SkinCardGold => Art.Skin("skin_card_gold", 34);
+        public static Sprite SkinCardCrimson => Art.Skin("skin_card_crimson", 34);
         public static Sprite SkinBtn => Art.Skin("skin_btn", 44);
         public static Sprite SkinRim => Art.Skin("skin_btn_rim", 44);
         public static Sprite SkinSlot => Art.Skin("skin_slot", 46);
@@ -473,16 +477,66 @@ namespace Rescue
 
         public static void SetText(Button b, string s) => b.transform.Find("text").GetComponent<Text>().text = s;
 
-        /// <summary>卡通描边块：底下一层深色描边，上面一层面色。返回面色那层。</summary>
+        /// <summary>立体宣纸描边块：柔和底影 + 深色描边 + 45°顶光纤维宣纸面。返回面色那层。</summary>
         public static Image Framed(Transform parent, Vector2 size, Vector2 pos, Color face, Color edge, float thick = 6f, string name = "framed")
         {
             var holder = Rect(parent, name);
             holder.sizeDelta = size;
             holder.anchoredPosition = pos;
             float s = Mathf.Max(2f, 80f / Mathf.Max(1f, Mathf.Min(size.x, size.y)) * 2f);
+            if (size.y >= 54f)
+            {
+                var sh = Box(holder, size + Vector2.one * (thick * 2f), new Vector2(0, -4f), Pal.Shadow.A(0.32f), Art.Rounded, "shadow");
+                sh.pixelsPerUnitMultiplier = 25f / (18f / s + thick);
+            }
             // 描边圆角 = 纸面圆角 + 描边厚：Rounded 的圆角在 multiplier 1 时是 25 单位，纸面是 18/s。
             Skin(holder, Art.Rounded, size + Vector2.one * thick * 2f, Vector2.zero, edge, "edge", 25f / (18f / s + thick));
-            return Skin(holder, SkinPaper, size, Vector2.zero, face, "face", s);
+            return Skin(holder, SkinCardPaper, size, Vector2.zero, face, "face", s);
+        }
+
+        /// <summary>
+        /// 三阶雕塑金漆品质卡（地煞青铜 / 天罡鎏金 / 绝品或满星朱漆红金）：
+        /// 底部 AO 软阴影 + 45° 顶光立体宣纸面 + 雕塑金属九宫格边框（同源大漆金边主美体系）。
+        /// 返回面色 Image（可直接挂内容与 Ui.Tap）。
+        /// </summary>
+        public static Image PrestigeCard(Transform parent, Vector2 size, Vector2 pos, Color bg, int tier, string name = "card")
+        {
+            var holder = Rect(parent, name);
+            holder.sizeDelta = size;
+            holder.anchoredPosition = pos;
+            if (tier >= 2)
+            {
+                var aura = Box(holder, size + new Vector2(28f, 28f), new Vector2(0, -2f), Pal.Hex("F6B838").A(0.28f), Art.SoftDot, "aura");
+                aura.type = Image.Type.Simple;
+            }
+            var sh = Box(holder, size + new Vector2(8f, 8f), new Vector2(0, -6f), Pal.Shadow.A(0.46f), Art.Rounded, "shadow");
+            sh.pixelsPerUnitMultiplier = 1.3f;
+
+            float scale = Mathf.Clamp(2.2f * (220f / Mathf.Max(120f, Mathf.Min(size.x, size.y))), 1.8f, 2.8f);
+            var face = Skin(holder, SkinCardPaper, size, Vector2.zero, bg, "face", scale);
+            var borderSprite = tier >= 2 ? SkinCardCrimson : tier == 1 ? SkinCardGold : SkinCardBronze;
+            var frame = Skin(face.transform, borderSprite, size, Vector2.zero, Color.white, "frame", scale);
+            frame.raycastTarget = false;
+            return face;
+        }
+
+        /// <summary>为按钮或红金绝品卡添加定时斜向流光扫光（零 Shader 风险，纯 uGUI RectMask2D）。</summary>
+        public static void AddSheen(RectTransform host, float interval = 4.2f, float alpha = 0.30f)
+        {
+            if (host == null) return;
+            var clip = Rect(host, "sheenClip");
+            clip.anchorMin = Vector2.zero;
+            clip.anchorMax = Vector2.one;
+            clip.offsetMin = new Vector2(8f, 8f);
+            clip.offsetMax = new Vector2(-8f, -8f);
+            clip.gameObject.AddComponent<RectMask2D>();
+            var w = Mathf.Max(60f, host.sizeDelta.y * 0.62f);
+            var h = Mathf.Max(160f, host.sizeDelta.y * 2.2f);
+            var band = Box(clip, new Vector2(w, h), new Vector2(-host.sizeDelta.x, 0f), Pal.Hex("FFF3C4").A(alpha), Art.SoftDot, "sheen");
+            band.type = Image.Type.Simple;
+            band.rectTransform.localRotation = Quaternion.Euler(0, 0, -22f);
+            var fx = clip.gameObject.AddComponent<UiSheenFx>();
+            fx.Setup(band.rectTransform, host.sizeDelta.x, interval);
         }
 
         public static Text Stroke(Text t, Color c, float d = 3f)
@@ -984,5 +1038,39 @@ namespace Rescue
         static bool Near(Color a, Color b) =>
             Mathf.Abs(a.r - b.r) < 0.02f && Mathf.Abs(a.g - b.g) < 0.02f
             && Mathf.Abs(a.b - b.b) < 0.02f && Mathf.Abs(a.a - b.a) < 0.02f;
+    }
+
+    /// <summary>按钮与红金卡的周期性斜向暖金扫光（零 GC）。</summary>
+    public sealed class UiSheenFx : MonoBehaviour
+    {
+        RectTransform _band;
+        float _span, _interval, _t;
+
+        public void Setup(RectTransform band, float hostWidth, float interval)
+        {
+            _band = band;
+            _span = Mathf.Max(220f, hostWidth) * 0.72f + 120f;
+            _interval = Mathf.Max(1.6f, interval);
+            _t = _interval * 0.55f;
+        }
+
+        void Update()
+        {
+            if (_band == null) return;
+            _t += Time.unscaledDeltaTime;
+            if (_t >= _interval) _t -= _interval;
+            const float sweep = 0.68f;
+            if (_t <= sweep)
+            {
+                float k = _t / sweep;
+                float eased = k * k * (3f - 2f * k);
+                _band.anchoredPosition = new Vector2(Mathf.Lerp(-_span, _span, eased), 0f);
+                if (!_band.gameObject.activeSelf) _band.gameObject.SetActive(true);
+            }
+            else if (_band.gameObject.activeSelf)
+            {
+                _band.gameObject.SetActive(false);
+            }
+        }
     }
 }

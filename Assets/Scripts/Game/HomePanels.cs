@@ -850,34 +850,46 @@ namespace Rescue
                 var d = list[i];
                 bool have = Save.Joined(d.Id) || (d.Hidden && Save.D.heroes.Contains((int)d.Id));
                 var pos = Ui.Top(content, -342 + (i % cols) * cw, 10 + (i / cols) * ch + ch * 0.5f);
-                Color tone = d.Rank <= 0 ? Pal.Hex("8C6B4E") : d.Disha ? Pal.Hex("8A54C0") : Pal.Hex("C8962E");
-                Color bg = have ? (d.Rank <= 0 ? Pal.Hex("EAD9BC") : d.Disha ? Pal.Hex("E4D2F2") : Pal.TileHero) : Pal.Hex("B8AE9C");
-                var face = Ui.Framed(content, new Vector2(214, 352), pos, bg, have ? tone : Edge, have ? 7f : 4f, "framedHero");
-                face.pixelsPerUnitMultiplier = 0.9f;
+                int star = have ? Save.HeroStar(d.Id) : 1;
+                bool bioFull = have && Save.HeroBioFull(d.Id);
+                int cardTier = MetaGrowth.HeroCardTier(d.Disha, d.Rank, star, bioFull, have);
+                Color tone = !have ? Pal.Hex("6D6457")
+                    : cardTier >= 2 ? Pal.Hex("B8291E")
+                    : cardTier == 1 ? Pal.Hex("9B6A18")
+                    : Pal.Hex("535D66");
+                Color bg = !have ? Pal.Hex("BEB4A1")
+                    : cardTier >= 2 ? Pal.Hex("FFF0C4")
+                    : cardTier == 1 ? Pal.Hex("F8EAC5")
+                    : Pal.Hex("EFE6D2");
+                var face = Ui.PrestigeCard(content, new Vector2(214, 352), pos, bg, cardTier, "framedHero");
                 var t = face.transform;
                 if (have)
                 {
-                    JoinPanel.Portrait(t, d.Id, new Vector2(0, 38), new Vector2(198, 166));
-                    bool owed = Save.CodexClaimable((int)d.Id);
-                    int star = Save.HeroStar(d.Id);
-                    bool canUp = Save.CanUpgradeHeroStar(d.Id);
-                    if (!owed && Save.HeroBioFull(d.Id))
+                    if (cardTier >= 2)
                     {
-                        var seal = Ui.Box(t, new Vector2(42, 42), new Vector2(-78, 102), Pal.Hex("B83227"), Art.Circle, "bioFullMark");
+                        var glow = Ui.Box(t, new Vector2(180, 180), new Vector2(0, 34), Pal.Hex("F6B838").A(0.28f), Art.SoftDot, "goldGlow");
+                        glow.type = Image.Type.Simple;
+                    }
+                    JoinPanel.Portrait(t, d.Id, new Vector2(0, 34), new Vector2(198, 174));
+                    bool owed = Save.CodexClaimable((int)d.Id);
+                    bool canUp = Save.CanUpgradeHeroStar(d.Id);
+                    if (!owed && bioFull)
+                    {
+                        var seal = Ui.Box(t, new Vector2(40, 40), new Vector2(-74, 102), Pal.Hex("B83227"), Art.Circle, "bioFullMark");
                         seal.type = Image.Type.Simple;
-                        Ui.Label(seal.transform, "传", 24, Pal.GoldBright, Vector2.zero, new Vector2(42, 42), TextAnchor.MiddleCenter, Fonts.Brush);
+                        Ui.Label(seal.transform, "传", 23, Pal.GoldBright, Vector2.zero, new Vector2(40, 40), TextAnchor.MiddleCenter, Fonts.Brush);
                     }
                     if (!owed && canUp)
                     {
-                        var upDot = Ui.Box(t, new Vector2(28, 28), new Vector2(90, 158), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                        var upDot = Ui.Box(t, new Vector2(28, 28), new Vector2(88, 156), Pal.Hex("E8392B"), Art.Circle, "redDot");
                         upDot.type = Image.Type.Simple;
                     }
                     string starStr = canUp
                         ? $"<color=#2A6F2B><b>★{star} 可升星</b></color>"
                         : $"<color=#C98212>{new string('★', star)}</color><color=#A3937D>{new string('☆', MetaGrowth.MaxHeroStar - star)}</color>";
-                    var starLbl = Ui.Label(t, starStr, 20, Pal.Ink, new Vector2(0, owed ? -62 : -68), new Vector2(196, 26), TextAnchor.MiddleCenter);
+                    var starLbl = Ui.Label(t, starStr, 20, Pal.Ink, new Vector2(0, owed ? -64 : -70), new Vector2(194, 26), TextAnchor.MiddleCenter);
                     starLbl.supportRichText = true;
-                    var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 34 : 44, Pal.Ink, new Vector2(0, owed ? -96 : -106), new Vector2(196, 46), TextAnchor.MiddleCenter, Fonts.Brush);
+                    var nm = Ui.Label(t, d.Name, d.Name.Length > 2 ? 34 : 44, Pal.Ink, new Vector2(0, owed ? -98 : -108), new Vector2(194, 46), TextAnchor.MiddleCenter, Fonts.Brush);
                     Ui.Stroke(nm, Pal.Hex("FFF6E2"), 1.5f);
                     if (owed) CodexClaimChip(t, d, refill);
                     else
@@ -885,7 +897,7 @@ namespace Rescue
                         string subLine = d.Rank > 0
                             ? $"<color=#9B2418><b>{d.Nick}</b></color> <color=#6B5744>{d.Rank108}</color>"
                             : $"<color=#9B2418><b>{d.Nick}</b></color>";
-                        var sub = Ui.Label(t, subLine, 21, Pal.InkSoft, new Vector2(0, -149), new Vector2(198, 34), TextAnchor.MiddleCenter);
+                        var sub = Ui.Label(t, subLine, 21, Pal.InkSoft, new Vector2(0, -148), new Vector2(194, 32), TextAnchor.MiddleCenter);
                         sub.supportRichText = true;
                         sub.resizeTextForBestFit = true;
                         sub.resizeTextMinSize = 18;
@@ -904,7 +916,7 @@ namespace Rescue
                         var recPill = Ui.Box(t, new Vector2(174, 34), new Vector2(0, -148), Pal.Hex("2E7D32"), null, "recruitPill");
                         recPill.pixelsPerUnitMultiplier = 1.5f;
                         Ui.Label(recPill.transform, "残卷满 · 拜山", 20, Pal.Paper, Vector2.zero, new Vector2(168, 30)).fontStyle = FontStyle.Bold;
-                        var recDot = Ui.Box(t, new Vector2(28, 28), new Vector2(90, 158), Pal.Hex("E8392B"), Art.Circle, "redDot");
+                        var recDot = Ui.Box(t, new Vector2(28, 28), new Vector2(88, 156), Pal.Hex("E8392B"), Art.Circle, "redDot");
                         recDot.type = Image.Type.Simple;
                     }
                     else if (sh > 0 && !d.Hidden)
@@ -912,7 +924,7 @@ namespace Rescue
                         Ui.Label(t, $"残卷 {sh}/{MetaGrowth.EarlyRecruitShards}", 20, Pal.Hex("FFE7A8"), new Vector2(0, -148), new Vector2(196, 28)).fontStyle = FontStyle.Bold;
                     }
                 }
-                Ui.Tag(t, d.Rank > 0 ? d.Star : "隐藏", have ? tone : Pal.Hex("7A7062"), new Vector2(0, 142), 128, 22);
+                Ui.Tag(t, d.Rank > 0 ? d.Star : "隐藏", tone, new Vector2(0, 140), 124, 21);
                 Ui.Tap(face, () => HeroDetail(layer, d, have, refill));
             }
         }
