@@ -1,0 +1,21 @@
+{
+  "game_name": "营救宋江",
+  "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
+  "total_dur_sec": 13.733,
+  "cta_button": "微信搜「营救宋江」免下载即玩",
+  "voiceovers": [
+    {
+      "file": "/tmp/m23_sgrade_forge/vo/songjiang_vo_h1.wav",
+      "start_sec": 0.15,
+      "duration_sec": 10.345,
+      "end_sec": 10.495,
+      "transcript": "花炊饼招汉字兵，凑字秒召九纹龙史进，一枪横扫官兵太爽了！微信搜营救宋江，免下载即玩！"
+    }
+  ],
+  "full_vo_transcript": "花炊饼招汉字兵，凑字秒召九纹龙史进，一枪横扫官兵太爽了！微信搜营救宋江，免下载即玩！",
+  "max_vo_overlap_sec": 0.0,
+  "last_vo_end_sec": 10.495,
+  "vo_tail_margin_sec": 3.238,
+  "video_file": "songjiang_sgrade_h1_v4.mp4",
+  "final_dur_sec": 13.733
+}

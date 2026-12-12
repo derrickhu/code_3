@@ -1,0 +1,21 @@
+{
+  "game_name": "营救宋江",
+  "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
+  "total_dur_sec": 13.933,
+  "cta_button": "微信搜「营救宋江」免下载即玩",
+  "voiceovers": [
+    {
+      "file": "/tmp/m23_sgrade_forge/vo/songjiang_vo_h3.wav",
+      "start_sec": 0.15,
+      "duration_sec": 10.937,
+      "end_sec": 11.087,
+      "transcript": "宋画水墨排兵布阵，忠义酒馆十连聚义红金大爆，一百单八将随你点将！微信搜营救宋江，免下载即玩！"
+    }
+  ],
+  "full_vo_transcript": "宋画水墨排兵布阵，忠义酒馆十连聚义红金大爆，一百单八将随你点将！微信搜营救宋江，免下载即玩！",
+  "max_vo_overlap_sec": 0.0,
+  "last_vo_end_sec": 11.087,
+  "vo_tail_margin_sec": 2.846,
+  "video_file": "songjiang_sgrade_h3_v4.mp4",
+  "final_dur_sec": 13.933
+}

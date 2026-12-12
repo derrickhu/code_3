@@ -1,0 +1,21 @@
+{
+  "game_name": "营救宋江",
+  "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
+  "total_dur_sec": 13.633,
+  "cta_button": "微信搜「营救宋江」免下载即玩",
+  "voiceovers": [
+    {
+      "file": "/tmp/m23_sgrade_forge/vo/songjiang_vo_h2.wav",
+      "start_sec": 0.15,
+      "duration_sec": 9.009,
+      "end_sec": 9.159,
+      "transcript": "官兵压境差点守不住？豪赌聚义听牌出金字，双将合体少华龙蛇阵瞬间清场！微信搜营救宋江，免下载即玩！"
+    }
+  ],
+  "full_vo_transcript": "官兵压境差点守不住？豪赌聚义听牌出金字，双将合体少华龙蛇阵瞬间清场！微信搜营救宋江，免下载即玩！",
+  "max_vo_overlap_sec": 0.0,
+  "last_vo_end_sec": 9.159,
+  "vo_tail_margin_sec": 4.474,
+  "video_file": "songjiang_sgrade_h2_v4.mp4",
+  "final_dur_sec": 13.633
+}
