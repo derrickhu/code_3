@@ -1,42 +1,42 @@
 {
   "game_name": "营救宋江",
   "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
-  "total_dur_sec": 15.167,
+  "total_dur_sec": 18.367,
   "cta_button": "微信搜「营救宋江」免下载即玩",
   "voiceovers": [
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b1.wav",
-      "start_sec": 0.15,
-      "duration_sec": 3.154,
-      "end_sec": 3.304,
-      "transcript": "两个字摆一起，九纹龙史进当场劈穿官兵！"
+      "file": "/tmp/v6_hooks/vo_tight/sj1_b1.wav",
+      "start_sec": 0.12,
+      "duration_sec": 4.628,
+      "end_sec": 4.748,
+      "transcript": "摸鱼玩小游戏被老板抓包，我以为要扣绩效了，结果老板眼睛都亮了！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b2.wav",
-      "start_sec": 3.5,
-      "duration_sec": 3.333,
-      "end_sec": 6.833,
-      "transcript": "再把朱武拼出来，直接激活少华龙蛇阵！"
+      "file": "/tmp/v6_hooks/vo_tight/sj1_b2.wav",
+      "start_sec": 4.92,
+      "duration_sec": 4.278,
+      "end_sec": 9.198,
+      "transcript": "棋盘把史和进摆一块，九纹龙史进当场劈穿官兵！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b3.wav",
-      "start_sec": 7.05,
-      "duration_sec": 4.282,
-      "end_sec": 11.332,
-      "transcript": "一发豪赌必出大吉，满屏龙蛇合体绝技直接清场！"
+      "file": "/tmp/v6_hooks/vo_tight/sj1_b3.wav",
+      "start_sec": 9.38,
+      "duration_sec": 5.122,
+      "end_sec": 14.502,
+      "transcript": "再拼朱武开少华龙蛇阵，满屏玄雷直接清场，老板问我这叫啥名！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b4.wav",
-      "start_sec": 11.55,
-      "duration_sec": 3.058,
-      "end_sec": 14.608,
-      "transcript": "微信搜一搜营救宋江，点开免下载直接玩！"
+      "file": "/tmp/v6_hooks/vo_tight/sj1_b4.wav",
+      "start_sec": 14.68,
+      "duration_sec": 3.417,
+      "end_sec": 18.097,
+      "transcript": "微信搜一搜营救宋江，免下载点开直接摸鱼！"
     }
   ],
-  "full_vo_transcript": "两个字摆一起，九纹龙史进当场劈穿官兵！ 再把朱武拼出来，直接激活少华龙蛇阵！ 一发豪赌必出大吉，满屏龙蛇合体绝技直接清场！ 微信搜一搜营救宋江，点开免下载直接玩！",
+  "full_vo_transcript": "摸鱼玩小游戏被老板抓包，我以为要扣绩效了，结果老板眼睛都亮了！ 棋盘把史和进摆一块，九纹龙史进当场劈穿官兵！ 再拼朱武开少华龙蛇阵，满屏玄雷直接清场，老板问我这叫啥名！ 微信搜一搜营救宋江，免下载点开直接摸鱼！",
   "max_vo_overlap_sec": 0.0,
-  "last_vo_end_sec": 14.608,
-  "vo_tail_margin_sec": 0.559,
+  "last_vo_end_sec": 18.097,
+  "vo_tail_margin_sec": 0.27,
   "video_file": "songjiang_sgrade_h1_v4.mp4",
-  "final_dur_sec": 15.167
+  "final_dur_sec": 18.367
 }

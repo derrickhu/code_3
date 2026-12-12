@@ -1,42 +1,42 @@
 {
   "game_name": "营救宋江",
   "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
-  "total_dur_sec": 17.133,
+  "total_dur_sec": 18.867,
   "cta_button": "微信搜「营救宋江」免下载即玩",
   "voiceovers": [
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b1.wav",
-      "start_sec": 0.15,
-      "duration_sec": 3.993,
-      "end_sec": 4.143,
-      "transcript": "进忠义酒馆一发十连聚义，红金天罡好汉直接连翻！"
+      "file": "/tmp/v6_hooks/vo_tight/sj3_b1.wav",
+      "start_sec": 0.12,
+      "duration_sec": 5.4,
+      "end_sec": 5.52,
+      "transcript": "千万别让对象碰这款水墨小游戏，抢我手机一发十连直接连翻红金天罡！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b2.wav",
-      "start_sec": 4.32,
-      "duration_sec": 5.07,
-      "end_sec": 9.39,
-      "transcript": "拿完好汉直接上棋盘，史进朱武合体大招横扫官兵！"
+      "file": "/tmp/v6_hooks/vo_tight/sj3_b2.wav",
+      "start_sec": 5.75,
+      "duration_sec": 4.189,
+      "end_sec": 9.939,
+      "transcript": "拿完好汉直接上棋盘，史进宿命对决五倍硬破铁布衫！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b3.wav",
-      "start_sec": 9.58,
-      "duration_sec": 3.448,
-      "end_sec": 13.028,
-      "transcript": "百八好汉随便组，字怎么拼，全看你脑洞！"
+      "file": "/tmp/v6_hooks/vo_tight/sj3_b3.wav",
+      "start_sec": 10.12,
+      "duration_sec": 4.265,
+      "end_sec": 14.385,
+      "transcript": "百八好汉随便拼字组阵，结果她玩到半夜不还我手机！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b4.wav",
-      "start_sec": 13.25,
-      "duration_sec": 3.153,
-      "end_sec": 16.403,
-      "transcript": "微信搜一搜营救宋江，免下载点开直接开局！"
+      "file": "/tmp/v6_hooks/vo_tight/sj3_b4.wav",
+      "start_sec": 14.55,
+      "duration_sec": 3.964,
+      "end_sec": 18.514,
+      "transcript": "微信搜一搜营救宋江，免下载点开试试手气！"
     }
   ],
-  "full_vo_transcript": "进忠义酒馆一发十连聚义，红金天罡好汉直接连翻！ 拿完好汉直接上棋盘，史进朱武合体大招横扫官兵！ 百八好汉随便组，字怎么拼，全看你脑洞！ 微信搜一搜营救宋江，免下载点开直接开局！",
+  "full_vo_transcript": "千万别让对象碰这款水墨小游戏，抢我手机一发十连直接连翻红金天罡！ 拿完好汉直接上棋盘，史进宿命对决五倍硬破铁布衫！ 百八好汉随便拼字组阵，结果她玩到半夜不还我手机！ 微信搜一搜营救宋江，免下载点开试试手气！",
   "max_vo_overlap_sec": 0.0,
-  "last_vo_end_sec": 16.403,
-  "vo_tail_margin_sec": 0.73,
+  "last_vo_end_sec": 18.514,
+  "vo_tail_margin_sec": 0.353,
   "video_file": "songjiang_sgrade_h3_v4.mp4",
-  "final_dur_sec": 17.133
+  "final_dur_sec": 18.867
 }

@@ -5,38 +5,38 @@
   "cta_button": "微信搜「营救宋江」免下载即玩",
   "voiceovers": [
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h2_b1.wav",
-      "start_sec": 0.15,
-      "duration_sec": 4.625,
-      "end_sec": 4.775,
-      "transcript": "重甲官兵配头目压到家门口，还剩两格血怎么翻盘？"
+      "file": "/tmp/v6_hooks/vo_tight/sj2_b1.wav",
+      "start_sec": 0.12,
+      "duration_sec": 5.172,
+      "end_sec": 5.292,
+      "transcript": "官兵十万围到城门口，绝境只剩最后一招——把这两块金字拍在棋盘上！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h2_b2.wav",
-      "start_sec": 4.95,
-      "duration_sec": 4.428,
-      "end_sec": 9.378,
-      "transcript": "看这波三层玄雷叠加少华龙蛇阵，一招直接清屏！"
+      "file": "/tmp/v6_hooks/vo_tight/sj2_b2.wav",
+      "start_sec": 5.42,
+      "duration_sec": 4.6,
+      "end_sec": 10.02,
+      "transcript": "轰！三层玄雷叠少华龙蛇阵，重甲头目一秒清空！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h2_b3.wav",
-      "start_sec": 9.58,
-      "duration_sec": 3.881,
-      "end_sec": 13.461,
-      "transcript": "边打边拼第三名好汉，满屏暴击根本停不下来！"
+      "file": "/tmp/v6_hooks/vo_tight/sj2_b3.wav",
+      "start_sec": 10.2,
+      "duration_sec": 4.045,
+      "end_sec": 14.245,
+      "transcript": "边打边拼水浒名将，一局三分钟翻盘爽到停不下！"
     },
     {
-      "file": "/tmp/m23_v5_top/vo_tight/sj_h2_b4.wav",
-      "start_sec": 13.68,
-      "duration_sec": 3.607,
-      "end_sec": 17.287,
-      "transcript": "微信搜营救宋江，一局三分钟爽到停不下！"
+      "file": "/tmp/v6_hooks/vo_tight/sj2_b4.wav",
+      "start_sec": 14.42,
+      "duration_sec": 3.055,
+      "end_sec": 17.475,
+      "transcript": "微信搜营救宋江，点开免下载直接开局！"
     }
   ],
-  "full_vo_transcript": "重甲官兵配头目压到家门口，还剩两格血怎么翻盘？ 看这波三层玄雷叠加少华龙蛇阵，一招直接清屏！ 边打边拼第三名好汉，满屏暴击根本停不下来！ 微信搜营救宋江，一局三分钟爽到停不下！",
+  "full_vo_transcript": "官兵十万围到城门口，绝境只剩最后一招——把这两块金字拍在棋盘上！ 轰！三层玄雷叠少华龙蛇阵，重甲头目一秒清空！ 边打边拼水浒名将，一局三分钟翻盘爽到停不下！ 微信搜营救宋江，点开免下载直接开局！",
   "max_vo_overlap_sec": 0.0,
-  "last_vo_end_sec": 17.287,
-  "vo_tail_margin_sec": 0.58,
+  "last_vo_end_sec": 17.475,
+  "vo_tail_margin_sec": 0.392,
   "video_file": "songjiang_sgrade_h2_v4.mp4",
   "final_dur_sec": 17.867
 }
