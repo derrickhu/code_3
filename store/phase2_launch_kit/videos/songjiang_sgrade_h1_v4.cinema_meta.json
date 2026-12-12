@@ -1,21 +1,42 @@
 {
   "game_name": "营救宋江",
   "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
-  "total_dur_sec": 13.733,
+  "total_dur_sec": 15.167,
   "cta_button": "微信搜「营救宋江」免下载即玩",
   "voiceovers": [
     {
-      "file": "/tmp/m23_sgrade_forge/vo/songjiang_vo_h1.wav",
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b1.wav",
       "start_sec": 0.15,
-      "duration_sec": 10.345,
-      "end_sec": 10.495,
-      "transcript": "花炊饼招汉字兵，凑字秒召九纹龙史进，一枪横扫官兵太爽了！微信搜营救宋江，免下载即玩！"
+      "duration_sec": 3.154,
+      "end_sec": 3.304,
+      "transcript": "两个字摆一起，九纹龙史进当场劈穿官兵！"
+    },
+    {
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b2.wav",
+      "start_sec": 3.5,
+      "duration_sec": 3.333,
+      "end_sec": 6.833,
+      "transcript": "再把朱武拼出来，直接激活少华龙蛇阵！"
+    },
+    {
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b3.wav",
+      "start_sec": 7.05,
+      "duration_sec": 4.282,
+      "end_sec": 11.332,
+      "transcript": "一发豪赌必出大吉，满屏龙蛇合体绝技直接清场！"
+    },
+    {
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h1_b4.wav",
+      "start_sec": 11.55,
+      "duration_sec": 3.058,
+      "end_sec": 14.608,
+      "transcript": "微信搜一搜营救宋江，点开免下载直接玩！"
     }
   ],
-  "full_vo_transcript": "花炊饼招汉字兵，凑字秒召九纹龙史进，一枪横扫官兵太爽了！微信搜营救宋江，免下载即玩！",
+  "full_vo_transcript": "两个字摆一起，九纹龙史进当场劈穿官兵！ 再把朱武拼出来，直接激活少华龙蛇阵！ 一发豪赌必出大吉，满屏龙蛇合体绝技直接清场！ 微信搜一搜营救宋江，点开免下载直接玩！",
   "max_vo_overlap_sec": 0.0,
-  "last_vo_end_sec": 10.495,
-  "vo_tail_margin_sec": 3.238,
+  "last_vo_end_sec": 14.608,
+  "vo_tail_margin_sec": 0.559,
   "video_file": "songjiang_sgrade_h1_v4.mp4",
-  "final_dur_sec": 13.733
+  "final_dur_sec": 15.167
 }

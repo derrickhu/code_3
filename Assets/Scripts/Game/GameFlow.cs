@@ -109,12 +109,13 @@ namespace Rescue
             Ui.Init(transform);
 #if STUDIO_TEST_HARNESS
             AuditInstance = this;
-            if (Studio.TestHarness.DualResAuditRunner.HasCliAuditFlag(out _, out _, out _))
+            bool isPromoCapture = Array.IndexOf(Environment.GetCommandLineArgs(), "-promo-out") >= 0;
+            if (isPromoCapture || Studio.TestHarness.DualResAuditRunner.HasCliAuditFlag(out _, out _, out _))
             {
                 Sfx.Music = false;
                 Save.Volatile = true;
-                Save.D.tutorial = 0;
-                Gm.Force = true;
+                Save.D.tutorial = isPromoCapture ? ~0 : 0;
+                Gm.Force = !isPromoCapture;
                 return;
             }
 #endif

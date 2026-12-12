@@ -1,21 +1,42 @@
 {
   "game_name": "营救宋江",
   "entry_guide": "微信搜一搜《营救宋江》免下载即玩",
-  "total_dur_sec": 13.933,
+  "total_dur_sec": 17.133,
   "cta_button": "微信搜「营救宋江」免下载即玩",
   "voiceovers": [
     {
-      "file": "/tmp/m23_sgrade_forge/vo/songjiang_vo_h3.wav",
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b1.wav",
       "start_sec": 0.15,
-      "duration_sec": 10.937,
-      "end_sec": 11.087,
-      "transcript": "宋画水墨排兵布阵，忠义酒馆十连聚义红金大爆，一百单八将随你点将！微信搜营救宋江，免下载即玩！"
+      "duration_sec": 3.993,
+      "end_sec": 4.143,
+      "transcript": "进忠义酒馆一发十连聚义，红金天罡好汉直接连翻！"
+    },
+    {
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b2.wav",
+      "start_sec": 4.32,
+      "duration_sec": 5.07,
+      "end_sec": 9.39,
+      "transcript": "拿完好汉直接上棋盘，史进朱武合体大招横扫官兵！"
+    },
+    {
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b3.wav",
+      "start_sec": 9.58,
+      "duration_sec": 3.448,
+      "end_sec": 13.028,
+      "transcript": "百八好汉随便组，字怎么拼，全看你脑洞！"
+    },
+    {
+      "file": "/tmp/m23_v5_top/vo_tight/sj_h3_b4.wav",
+      "start_sec": 13.25,
+      "duration_sec": 3.153,
+      "end_sec": 16.403,
+      "transcript": "微信搜一搜营救宋江，免下载点开直接开局！"
     }
   ],
-  "full_vo_transcript": "宋画水墨排兵布阵，忠义酒馆十连聚义红金大爆，一百单八将随你点将！微信搜营救宋江，免下载即玩！",
+  "full_vo_transcript": "进忠义酒馆一发十连聚义，红金天罡好汉直接连翻！ 拿完好汉直接上棋盘，史进朱武合体大招横扫官兵！ 百八好汉随便组，字怎么拼，全看你脑洞！ 微信搜一搜营救宋江，免下载点开直接开局！",
   "max_vo_overlap_sec": 0.0,
-  "last_vo_end_sec": 11.087,
-  "vo_tail_margin_sec": 2.846,
+  "last_vo_end_sec": 16.403,
+  "vo_tail_margin_sec": 0.73,
   "video_file": "songjiang_sgrade_h3_v4.mp4",
-  "final_dur_sec": 13.933
+  "final_dur_sec": 17.133
 }
