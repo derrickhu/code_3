@@ -86,6 +86,8 @@ namespace Rescue
                 "好汉兵器匣\n+10体力",
                 "神兵秘匣\n+300铜钱",
             };
+            string[] tierIcons = { "wp_fan", "it_wine", "ui_chest", "ui_crown1" };
+            int[] tierStyles = { 0, 1, 1, 2 };
             for (int i = 0; i < AdMilestoneRules.Tiers.Length; i++)
             {
                 int idx = i;
@@ -93,17 +95,17 @@ namespace Rescue
                 bool taken = Save.AdMilestoneClaimed(i);
                 bool can = Save.AdMilestoneCanClaim(i);
                 float x = -312f + i * 208f;
-                Color bg = taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFE285") : Pal.Hex("F6EEDA");
-                Color bd = can ? Pal.Hex("D63B2F") : Edge;
-                var cell = Ui.Framed(adBox.transform, new Vector2(196, 174), new Vector2(x, -44), bg, bd, can ? 5f : 3f, "adTier_" + i);
-                Ui.Icon(cell.transform, i == 3 ? "ui_crown1" : "ui_chest", 34, new Vector2(-64, 54));
-                Ui.Label(cell.transform, i == 0 ? "首看1次" : $"满 {tier.NeedAds} 次", 23, Pal.Ink, new Vector2(22, 54), new Vector2(120, 34), TextAnchor.MiddleLeft, Fonts.Brush);
+                Color bg = taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFF0BC") : Pal.Hex("F6EEDA");
+                int styleTier = can ? 2 : (i < tierStyles.Length ? tierStyles[i] : 0);
+                var cell = Ui.PrestigeCard(adBox.transform, new Vector2(196, 174), new Vector2(x, -44), bg, styleTier, "adTier_" + i);
+                Ui.Icon(cell.transform, i < tierIcons.Length ? tierIcons[i] : "ui_chest", 40, new Vector2(-62, 52));
+                Ui.Label(cell.transform, i == 0 ? "首看1次" : $"满 {tier.NeedAds} 次", 23, Pal.Ink, new Vector2(22, 52), new Vector2(120, 34), TextAnchor.MiddleLeft, Fonts.Brush);
                 string shortPrize = i < tierPrizes.Length ? tierPrizes[i] : tier.Title;
-                var sub = Ui.Label(cell.transform, shortPrize, 20, Pal.InkSoft, new Vector2(0, -4), new Vector2(182, 56));
+                var sub = Ui.Label(cell.transform, shortPrize, 20, Pal.InkSoft, new Vector2(0, -6), new Vector2(176, 56));
                 sub.lineSpacing = 1.04f;
                 string btnLbl = taken ? "✓ 已领" : can ? "点我领取！" : $"还差 {Mathf.Max(0, tier.NeedAds - adsToday)} 次";
-                var st = Ui.Label(cell.transform, btnLbl, 22, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
-                    new Vector2(0, -60), new Vector2(184, 34));
+                var st = Ui.Label(cell.transform, btnLbl, 21, taken ? Pal.InkSoft : can ? Pal.RedDeep : Pal.Hex("8C6B4E"),
+                    new Vector2(0, -58), new Vector2(178, 32));
                 st.fontStyle = FontStyle.Bold;
                 if (can)
                 {
@@ -180,6 +182,7 @@ namespace Rescue
             float totalH = SevenDayRules.Logins.Length * rowH + 24f;
             var content = Ui.Scroll(body, new Vector2(868, 844), new Vector2(0, -300), totalH, "sevenScroll");
 
+            string[] dayIcons = { "wp_fan", "ui_chest", "it_tianshu", "shovel", "it_menghan", "ui_bolt", "ui_crown1" };
             for (int i = 0; i < SevenDayRules.Logins.Length; i++)
             {
                 int idx = i;
@@ -189,12 +192,19 @@ namespace Rescue
                 bool locked = (i + 1) > curDay;
                 var row = Ui.Framed(content, new Vector2(844, 114), Ui.Top(content, 0, 12f + i * rowH + 57f),
                     taken ? Pal.Hex("DDD2BC") : can ? Pal.Hex("FFF3CE") : Pal.Hex("EFE4CC"),
-                    can ? Pal.Hex("D9822B") : Edge, can ? 5f : 3f, "login_" + i);
+                    can ? Pal.Hex("C88628") : Edge, can ? 5f : 3f, "login_" + i);
                 var t = row.transform;
-                var dayBadge = Ui.Framed(t, new Vector2(106, 78), new Vector2(-346, 0), locked ? Pal.Hex("8A7E70") : Pal.Hex("B83227"), Edge, 3f, "dTag");
-                Ui.Label(dayBadge.transform, $"第{def.Day}天", 30, Pal.Paper, Vector2.zero, new Vector2(102, 74), TextAnchor.MiddleCenter, Fonts.Brush);
-                Ui.Label(t, def.Title, 32, Pal.Ink, new Vector2(-92, 22), new Vector2(360, 44), TextAnchor.MiddleLeft, Fonts.Brush);
-                Ui.Label(t, def.Sub, 24, Pal.InkSoft, new Vector2(-92, -24), new Vector2(390, 38), TextAnchor.MiddleLeft);
+                var dayBadge = Ui.Framed(t, new Vector2(96, 76), new Vector2(-354, 0), locked ? Pal.Hex("6D6457") : Pal.Hex("B83227"), Edge, 3f, "dTag");
+                Ui.Label(dayBadge.transform, $"第{def.Day}天", 28, Pal.Paper, Vector2.zero, new Vector2(92, 72), TextAnchor.MiddleCenter, Fonts.Brush);
+                // 补齐实感道具图标圆章（告别纯文字签到表）
+                var medal = Ui.Medal(t, 82f, new Vector2(-248, 0), "rewardMedal");
+                var ico = Ui.Icon(medal.transform, i < dayIcons.Length ? dayIcons[i] : "coin", 52f, Vector2.zero, "rewardIcon");
+                if (taken) ico.color = new Color(0.75f, 0.72f, 0.68f, 0.75f);
+                Ui.Label(t, def.Title, 30, Pal.Ink, new Vector2(-42, 22), new Vector2(310, 42), TextAnchor.MiddleLeft, Fonts.Brush);
+                var sub = Ui.Label(t, def.Sub, 23, Pal.InkSoft, new Vector2(-42, -22), new Vector2(310, 36), TextAnchor.MiddleLeft);
+                sub.resizeTextForBestFit = true;
+                sub.resizeTextMinSize = 18;
+                sub.resizeTextMaxSize = 23;
 
                 if (taken)
                 {

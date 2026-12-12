@@ -121,6 +121,15 @@ namespace Rescue
                 new Vector4(border, 0, border, 0));
         });
 
+        /// <summary>世界空间（BattleView）专用九宫格皮肤：用高 PPU 将 2× 金漆纹理精准缩至世界单位边厚。</summary>
+        public static Sprite WorldSkin(string name, float border, float ppu = 260f) => Get($"wskin_{name}_{Mathf.RoundToInt(ppu)}", () =>
+        {
+            var src = Resources.Load<Sprite>("Art/" + name);
+            if (src == null) return Rounded;
+            return Sprite.Create(src.texture, src.rect, new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect,
+                new Vector4(border, border, border, border));
+        });
+
         static readonly Dictionary<string, Sprite> OptCache = new Dictionary<string, Sprite>();
 
         /// <summary>没画到的图返回 null，调用方照旧写字。</summary>

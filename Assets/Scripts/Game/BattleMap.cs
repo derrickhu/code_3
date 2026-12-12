@@ -87,18 +87,43 @@ namespace Rescue
             }
         }
 
-        /// <summary>路边一溜卵石，比一根线更像原作的石子路沿。</summary>
+        /// <summary>
+        /// 2.5D 下沉官道护坡与自然碎石：废除生硬灰圆点虚线，改用北/西侧坡影压暗 + 南/东侧日光砂沿提亮，
+        /// 仅在约 30% 边沿零星点缀 1 枚低对比度自然鹅卵石，呈现手绘微缩沙盘立体路堑感。
+        /// </summary>
         void PathPebbles(Transform t, Vector2 delta, int side, int c, int r, int salt)
         {
             bool vertical = Mathf.Abs(delta.x) > 0.01f;
             var along = vertical ? Vector2.up : Vector2.right;
-            for (int i = 0; i < 4; i++)
+            // 北边(delta.y > 0)与西边(delta.x < 0)承受 45° 左上光投下的草坡内阴影；南/东边呈现暖砂高光沿
+            bool shadowSide = delta.y > 0.01f || delta.x < -0.01f;
+            if (shadowSide)
             {
-                float u = -0.39f + i * 0.26f + (Hash01(side, c, r, salt * 10 + i) - 0.5f) * 0.08f;
-                float s = 0.09f + Hash01(side, c, r, salt * 10 + i + 5) * 0.05f;
-                var p = delta * 0.93f + along * u;
-                Gfx.Sprite(t, Art.Circle, Pal.InkSoft.A(0.85f), p + new Vector2(0.01f, -0.015f), new Vector2(s * 1.25f, s), 10);
-                Gfx.Sprite(t, Art.Circle, Pal.Hex("B9AE9C"), p, new Vector2(s * 1.05f, s * 0.8f), 10);
+                var bankShadow = Gfx.Sprite(t, Art.White, Pal.Hex("3E2A18").A(0.28f),
+                    delta * 0.84f, vertical ? new Vector2(0.16f, 1.02f) : new Vector2(1.02f, 0.16f), 9);
+                bankShadow.transform.localRotation = Quaternion.identity;
+                var bankRim = Gfx.Sprite(t, Art.White, Pal.Hex("4D3924").A(0.52f),
+                    delta * 0.96f, vertical ? new Vector2(0.055f, 1.02f) : new Vector2(1.02f, 0.055f), 10);
+                bankRim.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                var lipHi = Gfx.Sprite(t, Art.White, Pal.Hex("FFF1CE").A(0.34f),
+                    delta * 0.88f, vertical ? new Vector2(0.09f, 1.01f) : new Vector2(1.01f, 0.09f), 9);
+                lipHi.transform.localRotation = Quaternion.identity;
+                var lipLine = Gfx.Sprite(t, Art.White, Pal.Hex("7C6345").A(0.45f),
+                    delta * 0.96f, vertical ? new Vector2(0.04f, 1.01f) : new Vector2(1.01f, 0.04f), 10);
+                lipLine.transform.localRotation = Quaternion.identity;
+            }
+
+            // 仅稀疏点缀极少量自然小卵石（32% 概率 1 颗），彻底告别密集圆点虚线
+            if (Hash01(side, c, r, salt * 17 + 3) < 0.32f)
+            {
+                float u = (Hash01(side, c, r, salt * 17 + 7) - 0.5f) * 0.62f;
+                float s = 0.075f + Hash01(side, c, r, salt * 17 + 11) * 0.04f;
+                var p = delta * 0.86f + along * u;
+                Gfx.Sprite(t, Art.SoftDot, Pal.Hex("4E3B28").A(0.42f), p + new Vector2(0.012f, -0.015f), new Vector2(s * 1.4f, s * 1.05f), 10);
+                Gfx.Sprite(t, Art.Circle, Pal.Hex("C7B89C").A(0.82f), p, new Vector2(s * 1.05f, s * 0.78f), 10);
             }
         }
 

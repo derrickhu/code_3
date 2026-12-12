@@ -1022,21 +1022,29 @@ namespace Rescue
         {
             Enqueue(() =>
             {
+                // 精简高级的大漆金边卷轴横幅（176px 瘦身高度，不再像旧版巨型宣纸块盖住半个战场）
                 var layer = Ui.Rect(_bannerLayer, "banner");
                 layer.anchoredPosition = new Vector2(0, 260);
                 var g = layer.gameObject.AddComponent<CanvasGroup>();
                 g.blocksRaycasts = false;
-                Ui.Box(layer, new Vector2(1000, 296), new Vector2(0, -12), Pal.Shadow.A(0.5f), null, "shadow");
-                Ui.Framed(layer, new Vector2(980, 280), Vector2.zero, Pal.Hex("F6EEDA"), Ui.Edge, 6f, "frame");
-                Ui.Box(layer, new Vector2(18, 220), new Vector2(-470, 0), color, null, "ribbonL").pixelsPerUnitMultiplier = 1f;
-                Ui.Box(layer, new Vector2(18, 220), new Vector2(470, 0), color, null, "ribbonR").pixelsPerUnitMultiplier = 1f;
-                int size = Mathf.Min(120, 900 / Mathf.Max(1, title.Length));
-                var t = Ui.Label(layer, title, size, color, new Vector2(0, 30), new Vector2(1000, 160), TextAnchor.MiddleCenter, Fonts.Brush);
-                Ui.Stroke(t, Pal.Hex("FFF6E2"), 2.5f);
-                if (!string.IsNullOrEmpty(sub)) Ui.Label(layer, sub, 38, Pal.Ink, new Vector2(0, -80), new Vector2(980, 60));
-                Tween.Pop(t.transform, 0.3f);
+                Ui.Box(layer, new Vector2(900, 190), new Vector2(0, -10), Pal.Shadow.A(0.62f), null, "shadow");
+                Ui.Skin(layer, Ui.SkinSlot, new Vector2(888, 178), Vector2.zero, Color.white, "frame", 1.8f);
+                Ui.GoldRule(layer, new Vector2(0, 68), 640f, 0f);
+                Ui.GoldRule(layer, new Vector2(0, -68), 640f, 0f);
+                int size = Mathf.Min(78, 760 / Mathf.Max(1, title.Length));
+                Color titleCol = color.grayscale < 0.45f ? Ui.GoldText : color;
+                var t = Ui.Label(layer, title, size, titleCol, new Vector2(0, string.IsNullOrEmpty(sub) ? 4 : 24), new Vector2(840, 96), TextAnchor.MiddleCenter, Fonts.Brush);
+                Ui.Stroke(t, Pal.Hex("120B07"), 2.5f);
+                if (!string.IsNullOrEmpty(sub))
+                {
+                    var s = Ui.Label(layer, sub, 30, Pal.Paper, new Vector2(0, -40), new Vector2(820, 44));
+                    s.resizeTextForBestFit = true;
+                    s.resizeTextMinSize = 22;
+                    s.resizeTextMaxSize = 30;
+                }
+                Tween.Pop(t.transform, 0.28f);
                 Tween.FadeGroup(g, 0, 1, 0.12f);
-                Tween.FadeGroup(g, 1, 0, 0.3f, () => Destroy(layer.gameObject), hold);
+                Tween.FadeGroup(g, 1, 0, 0.28f, () => Destroy(layer.gameObject), hold);
             }, hold * 0.8f + 0.2f);
         }
 
@@ -1066,15 +1074,19 @@ namespace Rescue
             _hintGroup = _hint.gameObject.AddComponent<CanvasGroup>();
             _hintGroup.blocksRaycasts = false;
             _hintGroup.interactable = false;
-            Ui.Box(_hint, new Vector2(HintW, HintH), Vector2.zero, Pal.Ink.A(0.86f));
-            Ui.Box(_hint, new Vector2(96, 96), new Vector2(-HintW * 0.5f + 72, 6), Pal.Red);
-            Ui.Label(_hint, "吴用", 34, Pal.Paper, new Vector2(-HintW * 0.5f + 72, 6), new Vector2(96, 96), TextAnchor.MiddleCenter, Fonts.Brush);
-            _hintText = Ui.Label(_hint, "", 37, Pal.Paper, new Vector2(62, 8), new Vector2(HintW - 170, HintH - 30), TextAnchor.MiddleLeft);
-            Ui.Label(_hint, "轻点收起", 25, Pal.Paper.A(0.55f), new Vector2(HintW * 0.5f - 110, -HintH * 0.5f + 26), new Vector2(170, 32), TextAnchor.MiddleRight);
+            Ui.Box(_hint, new Vector2(HintW + 10, HintH + 10), new Vector2(0, -6), Pal.Shadow.A(0.55f));
+            Ui.Skin(_hint, Ui.SkinSlot, new Vector2(HintW, HintH), Vector2.zero, Color.white, "hintBg", 1.8f);
+            var disc = Ui.Medal(_hint, 114f, new Vector2(-HintW * 0.5f + 80, 0), "wuyongMedal");
+            JoinPanel.Portrait(disc.transform, HeroId.WuYong, new Vector2(0, 4), new Vector2(92, 92));
+            _hintText = Ui.Label(_hint, "", 33, Pal.Paper, new Vector2(64, 8), new Vector2(HintW - 196, HintH - 36), TextAnchor.MiddleLeft);
+            _hintText.resizeTextForBestFit = true;
+            _hintText.resizeTextMinSize = 24;
+            _hintText.resizeTextMaxSize = 33;
+            Ui.Label(_hint, "军师吴用 · 轻点收起", 22, Ui.GoldText.A(0.75f), new Vector2(HintW * 0.5f - 144, -HintH * 0.5f + 24), new Vector2(240, 30), TextAnchor.MiddleRight);
             _hint.gameObject.SetActive(false);
         }
 
-        const float HintW = 1000f, HintH = 196f;
+        const float HintW = 960f, HintH = 154f;
 
         void ShowHint(string text, float dur)
         {
@@ -1113,7 +1125,10 @@ namespace Rescue
             if (_hintWant && Input.GetMouseButtonDown(0)
                 && RectTransformUtility.RectangleContainsScreenPoint(_hint, Input.mousePosition, null))
                 _hintWant = false;
-            _hintGroup.alpha = Mathf.MoveTowards(_hintGroup.alpha, _hintWant ? 1f : 0f, Time.unscaledDeltaTime * 6f);
+            // 中央回目/合体横幅播报期间自动退让军师贴士，彻底杜绝首波双浮层叠压
+            bool bannerBusy = _bannerLayer != null && _bannerLayer.childCount > 0;
+            float target = (_hintWant && !bannerBusy) ? 1f : 0f;
+            _hintGroup.alpha = Mathf.MoveTowards(_hintGroup.alpha, target, Time.unscaledDeltaTime * 6f);
             if (!_hintWant && _hintGroup.alpha <= 0f) _hint.gameObject.SetActive(false);
         }
 
