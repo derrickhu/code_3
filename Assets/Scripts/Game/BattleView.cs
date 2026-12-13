@@ -4623,8 +4623,9 @@ namespace Rescue
                     if (_walk != null)
                     {
                         _canvas = h / Art.EnemyFigure;
-                        _body = Gfx.Sprite(Root, _walk[0], Color.white, new Vector2(0, WalkBodyY(1f)), Vector2.one * _canvas, 32);
-                        _walkFrame = (int)(hash >> 4) & 3;
+                        _walkPhase = ((hash >> 4) & 0xff) / 256f;
+                        int initIdx = Mathf.FloorToInt(_walkPhase * _walk.Length) % _walk.Length;
+                        _body = Gfx.Sprite(Root, _walk[initIdx], Color.white, new Vector2(0, WalkBodyY(1f)), Vector2.one * _canvas, 32);
                     }
                     else _body = Gfx.Sprite(Root, Body, Color.white, Vector2.zero, Vector2.one * h, 32);
                 }
@@ -4661,11 +4662,20 @@ namespace Rescue
             readonly SpriteRenderer _body;
             readonly Sprite[] _walk, _front, _back;
             readonly float _canvas;
-            int _walkFrame;
-            float _travel;
+            float _walkPhase;
             /// <summary>0 侧面左右走，1 往上走看后背，-1 往下走看正脸。</summary>
             int _vert;
             public float Face { get; private set; } = 1f;
+
+            /// <summary>按官兵体型标定「一个完整双步循环」对应的真实地面行进距离（消除滑步/原地空转）。</summary>
+            static float StrideCycle(EnemyKind k, float h) => k switch
+            {
+                EnemyKind.Chai => h * 1.24f,
+                EnemyKind.Jia => h * 0.94f,
+                EnemyKind.Bu => h * 0.94f,
+                EnemyKind.Boss => h * 0.90f,
+                _ => h * 1.08f,
+            };
 
             /// <summary>走路帧是方画布、脚在画布 0.86 处；按竖向缩放算画布中心，脚始终踩在 -h/2。</summary>
             float WalkBodyY(float sy) => -GlyphHeight * 0.5f + (Art.FigureFoot - 0.5f) * _canvas * sy;
@@ -4745,10 +4755,11 @@ namespace Rescue
                 if (_hasLast)
                 {
                     var d = pos - _lastPos;
-                    // 竖着走比横着走更明显时换正背：往上脸朝路的前方（宋江在上方就朝他），往下才是正脸。
-                    if (Mathf.Abs(d.y) > Mathf.Abs(d.x) && Mathf.Abs(d.y) > 0.002f)
+                    // 转弯方向滞回：要求主轴明显占优（1.25×），避免拐角或轻微击退时侧/正/背闪烁抖动。
+                    float ax = Mathf.Abs(d.x), ay = Mathf.Abs(d.y);
+                    if (ay > ax * 1.25f && ay > 0.003f)
                         _vert = d.y > 0f ? 1 : -1;
-                    else if (Mathf.Abs(d.x) > 0.002f)
+                    else if (ax > ay * 1.25f && ax > 0.003f)
                     {
                         _vert = 0;
                         Face = d.x < 0f ? 1f : -1f;
@@ -4765,19 +4776,25 @@ namespace Rescue
                 float sy = (1f - squash * 0.6f) * grow;
                 if (_walk != null)
                 {
-                    // 按走过的路程翻帧，走得快腿就迈得快；定身、站住时停在当前步。
+                    // 连续步态相位 [0,1)：按真实地面行进距离推进，拐弯切换侧/正/背时左右脚相位无缝衔接，定身时稳停当前步。
                     if (e.StunT <= 0 && step < 0.5f)
                     {
-                        _travel += step;
-                        float stride = h * 0.2f;
-                        while (_travel >= stride) { _travel -= stride; _walkFrame = (_walkFrame + 1) & 3; }
+                        float cycleDist = StrideCycle(e.Def.Kind, h);
+                        _walkPhase = (_walkPhase + step / Mathf.Max(0.1f, cycleDist)) % 1f;
                     }
                     var frames = _vert > 0 && _back != null ? _back : _vert < 0 && _front != null ? _front : _walk;
                     float face = frames == _walk ? Face : 1f;
-                    _body.sprite = frames[_walkFrame % frames.Length];
+                    int frameIdx = Mathf.FloorToInt(_walkPhase * frames.Length) % frames.Length;
+                    _body.sprite = frames[frameIdx];
                     t.localScale = new Vector3((1f + squash) * face * grow, sy, 1f) * _canvas;
                     t.localPosition = new Vector2(0, WalkBodyY(sy));
                     t.localRotation = Quaternion.Euler(0, 0, -_kick.x * 40f);
+                    // 脚底投影随两步跨幅微呼吸（迈步略宽、并脚略收），强化贴地重量感。
+                    if (_shadow != null)
+                    {
+                        float sw = 1f + 0.06f * Mathf.Cos(_walkPhase * Mathf.PI * 4f);
+                        _shadow.transform.localScale = new Vector3(h * 1.1f * sw * grow, h * 0.35f * grow, 1f);
+                    }
                     return;
                 }
                 float walk = e.StunT > 0 ? 0f : Mathf.Sin(Time.time * 10f + e.Id) * 5f;

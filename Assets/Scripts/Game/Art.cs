@@ -227,12 +227,15 @@ namespace Rescue
         /// <summary>兵和官兵帧里脚底离画布顶的比例。</summary>
         public const float FigureFoot = 0.86f;
 
-        /// <summary>官兵走路帧，四帧一个循环，人物连兵器占画布高 340/512。没有时返回 null。侧面朝左；front 是正脸朝下，back 是后背朝上。</summary>
+        /// <summary>官兵走路帧，优先 8 帧自然行走循环（向下兼容 4 帧），人物连兵器占画布高 340/512。没有时返回 null。侧面朝左；front 是正脸朝下，back 是后背朝上。</summary>
         public static Sprite[] EnemyWalk(EnemyKind k, int id, string bossName) => EnemyFrames(k, id, bossName, "walk");
 
         public static Sprite[] EnemyFront(EnemyKind k, int id, string bossName) => EnemyFrames(k, id, bossName, "front");
 
         public static Sprite[] EnemyBack(EnemyKind k, int id, string bossName) => EnemyFrames(k, id, bossName, "back");
+
+        static readonly Dictionary<string, Sprite[]> EnemyClipCache = new Dictionary<string, Sprite[]>();
+        static int _enemyClipCacheVer = -1;
 
         static Sprite[] EnemyFrames(EnemyKind k, int id, string bossName, string facing)
         {
@@ -245,9 +248,22 @@ namespace Rescue
                 _ => bossName == "县尉" ? "en_xianwei" : null,
             };
             if (key == null) return null;
-            var frames = new Sprite[4];
-            for (int i = 0; i < 4; i++)
-                if ((frames[i] = ArtPack.Find($"{key}_{facing}_{i}")) == null) return null;
+            if (_enemyClipCacheVer != ArtPack.Version)
+            {
+                EnemyClipCache.Clear();
+                _enemyClipCacheVer = ArtPack.Version;
+            }
+            string ck = $"{key}_{facing}";
+            if (EnemyClipCache.TryGetValue(ck, out var cached)) return cached;
+            var list = new List<Sprite>(8);
+            for (int i = 0; i < 8; i++)
+            {
+                var sp = ArtPack.Find($"{ck}_{i}");
+                if (sp == null) break;
+                list.Add(sp);
+            }
+            var frames = list.Count >= 4 ? list.ToArray() : null;
+            EnemyClipCache[ck] = frames;
             return frames;
         }
 
