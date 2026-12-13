@@ -141,20 +141,21 @@ namespace Rescue.Tests
 
                 if (p.id == 0)
                 {
-                    Assert.GreaterOrEqual(s.HasteAllT, 3.4f);
-                    Assert.GreaterOrEqual(s.Buns, bunsBefore + 8);
+                    Assert.GreaterOrEqual(s.HasteAllT, 2.4f);
+                    Assert.GreaterOrEqual(s.Buns, bunsBefore + 4);
                 }
                 else if (p.id == 2)
                 {
-                    Assert.GreaterOrEqual(s.Buns, bunsBefore + 12);
-                    Assert.GreaterOrEqual(s.ShieldT, 3.9f);
+                    Assert.GreaterOrEqual(s.Buns, bunsBefore + 6);
+                    Assert.GreaterOrEqual(s.ShieldT, 2.7f);
                 }
                 else if (p.id == 3)
                 {
-                    Assert.GreaterOrEqual(s.EnemySlowT, 2.9f);
+                    Assert.GreaterOrEqual(s.EnemySlowT, 1.9f);
                 }
 
-                // 冷却转完后再次就绪
+                // 冷却转完后再次就绪（清理残敌避免单步巨幅 Tick 直接将残兵瞬移过终点）
+                s.Enemies.Clear();
                 s.Tick(s.ActiveCombo.Cooldown + 0.2f);
                 Assert.IsTrue(s.ComboReady, $"合体绝技 #{p.id} 冷却结束后应再次就绪");
             }

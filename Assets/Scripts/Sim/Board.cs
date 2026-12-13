@@ -160,7 +160,8 @@ namespace Rescue.Sim
         public bool OnWater;
         public float Xp;
 
-        public static int XpNeed(int level) => 10 + 12 * level;
+        /// <summary>好汉实战升级所需经验（v1.3.8 调慢被动吃经验节奏：Lv1→2 需 44，Lv2→3 需 68；4–5 级靠主动喂同名金字灌注突破）。</summary>
+        public static int XpNeed(int level) => 20 + 24 * level;
 
         public V2 Pos
         {

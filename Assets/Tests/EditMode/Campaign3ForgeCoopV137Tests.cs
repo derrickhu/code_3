@@ -73,9 +73,9 @@ namespace Rescue.Tests
 
             var hBare = mBare.Player.Heroes[0];
             var hSoul = mSoul.Player.Heroes[0];
-            Assert.Less(mSoul.Player.UltMax(hSoul), mBare.Player.UltMax(hBare) * 0.85f, "天罡疾蓄词条应显著缩短好汉大招冷却");
+            Assert.Less(mSoul.Player.UltMax(hSoul), mBare.Player.UltMax(hBare) * 0.88f, "天罡疾蓄词条应显著缩短好汉大招冷却");
 
-            // 花荣全图射程直接远程射中出兵口外重甲兵，校验天罡破军 +24% 真实提升战中普攻伤害
+            // 花荣全图射程直接远程射中出兵口外重甲兵，校验天罡破军 +16%（受控加区）真实提升战中普攻伤害
             var eBare = mBare.SpawnOn(mBare.Player, EnemyKind.Jia, Tuning.SpawnCover + 1.2f);
             var eSoul = mSoul.SpawnOn(mSoul.Player, EnemyKind.Jia, Tuning.SpawnCover + 1.2f);
             float hpBefore = eBare.Hp;
@@ -84,7 +84,7 @@ namespace Rescue.Tests
             float dmgBare = hpBefore - eBare.Hp;
             float dmgSoul = hpBefore - eSoul.Hp;
             Assert.Greater(dmgBare, 0f, "基线花荣应命中敌军");
-            Assert.Greater(dmgSoul, dmgBare * 1.15f, "天罡破军词条应真实提升战中普攻伤害");
+            Assert.Greater(dmgSoul, dmgBare * 1.08f, "天罡破军词条应真实提升战中普攻伤害");
         }
 
         [Test]

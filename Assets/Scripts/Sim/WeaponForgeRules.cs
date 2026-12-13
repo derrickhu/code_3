@@ -79,14 +79,14 @@ namespace Rescue.Sim
             int t = Math.Max(1, Math.Min(4, tier)) - 1;
             return kind switch
             {
-                WeaponSoulKind.DmgPct => new[] { 0.06f, 0.10f, 0.16f, 0.24f }[t],
-                WeaponSoulKind.CritPct => new[] { 0.04f, 0.07f, 0.12f, 0.18f }[t],
-                WeaponSoulKind.AtkSpeed => new[] { 0.05f, 0.09f, 0.14f, 0.22f }[t],
-                WeaponSoulKind.UltHaste => new[] { 0.05f, 0.09f, 0.14f, 0.20f }[t],
-                WeaponSoulKind.UltDmg => new[] { 0.10f, 0.16f, 0.24f, 0.36f }[t],
-                WeaponSoulKind.BossSlayer => new[] { 0.10f, 0.18f, 0.28f, 0.42f }[t],
-                WeaponSoulKind.RangeUp => new[] { 0.15f, 0.25f, 0.40f, 0.60f }[t],
-                WeaponSoulKind.SplashUp => new[] { 0.15f, 0.25f, 0.40f, 0.60f }[t],
+                WeaponSoulKind.DmgPct => new[] { 0.04f, 0.07f, 0.11f, 0.16f }[t],
+                WeaponSoulKind.CritPct => new[] { 0.03f, 0.05f, 0.08f, 0.12f }[t],
+                WeaponSoulKind.AtkSpeed => new[] { 0.04f, 0.07f, 0.10f, 0.15f }[t],
+                WeaponSoulKind.UltHaste => new[] { 0.04f, 0.07f, 0.11f, 0.16f }[t],
+                WeaponSoulKind.UltDmg => new[] { 0.08f, 0.13f, 0.20f, 0.28f }[t],
+                WeaponSoulKind.BossSlayer => new[] { 0.08f, 0.14f, 0.22f, 0.32f }[t],
+                WeaponSoulKind.RangeUp => new[] { 0.12f, 0.20f, 0.32f, 0.45f }[t],
+                WeaponSoulKind.SplashUp => new[] { 0.12f, 0.20f, 0.32f, 0.45f }[t],
                 _ => 0f,
             };
         }

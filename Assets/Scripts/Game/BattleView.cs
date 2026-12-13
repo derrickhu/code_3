@@ -935,16 +935,10 @@ namespace Rescue
             }
             if (rescue) _rescueRoot.localScale = Vector3.one * (1f + Mathf.Sin(Time.time * 8f) * 0.06f) * (_rescueDown ? 0.9f : 1f);
 
-            string buildBadge = "";
-            if (p.DominantBuild(out var domPath, out int domTier))
-            {
-                var bp = BuildPathDef.Get(domPath);
-                buildBadge = domTier >= 3 ? $" · {bp.ShortName}质变" : $" · {bp.ShortName}{domTier}/3";
-            }
             if (M.Chapter.IsCoop)
             {
                 _waveText.text = (M.Wave > 0 ? $"共守第 {M.Wave}/{M.Chapter.MaxWaves} 波" : "双人备战")
-                    + (buildBadge.Length > 0 ? buildBadge : " · " + M.Chapter.RivalName);
+                    + " · " + M.Chapter.RivalName;
                 if (_intelText != null && _intelBg != null)
                 {
                     if (p.CoopGiftCd > 0.1f)
@@ -968,7 +962,7 @@ namespace Rescue
             {
                 _waveText.text = (M.Chapter.MaxWaves > 0
                     ? (M.Wave > 0 ? $"第 {M.Wave}/{M.Chapter.MaxWaves} 波" : $"共 {M.Chapter.MaxWaves} 波")
-                    : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + (buildBadge.Length > 0 ? buildBadge : " · 宿敌" + M.Chapter.RivalName);
+                    : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + " · 宿敌" + M.Chapter.RivalName;
             }
             SyncRecipeStrip();
             float next = M.NextWaveIn;
@@ -1681,19 +1675,8 @@ namespace Rescue
                 case Ev.DecreePicked:
                     if (ev.Flag == 1)
                     {
-                        WallNotice($"宿敌颁令【{ev.Text}】！", 3.0f);
+                        WallNotice($"朝廷敕令【{ev.Text}】！", 3.0f);
                         TryRivalSay($"接我{ev.Text}！");
-                    }
-                    else if (mine)
-                    {
-                        Sfx.Play(Snd.Hero, 0.65f, 1.15f);
-                        if (ev.B >= 3)
-                        {
-                            var bp = BuildPathDef.Get((BuildPath)Mathf.RoundToInt(ev.Val));
-                            WallNotice($"【{bp.Name}】3层天罡质变已成！", 3.4f);
-                            _shake = Mathf.Max(_shake, 0.95f);
-                        }
-                        else WallNotice($"梁山军令【{ev.Text}】已生效！", 2.4f);
                     }
                     break;
                 case Ev.Gamble:
@@ -1705,9 +1688,6 @@ namespace Rescue
                         Sfx.PlayComboVoice(ev.A);
                         PlayComboUltFx(ev);
                     }
-                    break;
-                case Ev.BuildProc:
-                    PlayBuildProcFx(ev);
                     break;
                 case Ev.CoopGift:
                 {
@@ -3111,24 +3091,16 @@ namespace Rescue
                 if (!tips.Contains(tip)) tips.Add(tip);
             }
             string ruleLine = M.Chapter.Rule == BattleRule.None ? "" : $"战场规则：【{M.Chapter.RuleTitle}】{M.Chapter.RuleDesc}";
-            string myDecreeLine = "";
-            if (M.Player.Decrees.Count > 0)
-            {
-                var dNames = new List<string>();
-                foreach (var d in M.Player.Decrees) dNames.Add(DecreeDef.Get(d).Name);
-                myDecreeLine = "我军军令：" + string.Join("、", dNames);
-            }
             string rivalDecreeLine = "";
             if (M.RivalDecrees.Count > 0)
             {
                 var rNames = new List<string>();
                 foreach (var rd in M.RivalDecrees) rNames.Add(RivalDecreeDef.Get(rd).Name);
-                rivalDecreeLine = "宿敌反制：" + string.Join("、", rNames);
+                rivalDecreeLine = "朝廷反制：" + string.Join("、", rNames);
             }
             string body = Lines(
                 $"本回好汉：{string.Join("、", names)}",
                 ruleLine,
-                myDecreeLine,
                 rivalDecreeLine,
                 $"头目：{ch.Boss.Title}{ch.Boss.Name}",
                 $"克星：{nem}（伤×5+宿命加速）",
@@ -3194,9 +3166,11 @@ namespace Rescue
                 float bond = M.Player.BondBonus(d.Id);
                 float water = h.OnWater ? d.WaterBonus * aff.Water
                     : (d.WaterBonus > 1f && M.Player.HasBondTrait(d.Id, BondTrait.WaveWater) ? 1f + (d.WaterBonus - 1f) * 0.4f : 1f);
-                float power = d.DamageAt(h.Level) * water * wmul * aff.Dmg * M.Player.BioDamageMul(d.Id) * (1f + bond);
+                float power = M.Player.PreviewHeroDamage(h);
                 float cd = d.CooldownAt(h.Level) * (aff.Cd <= 0f ? 1f : aff.Cd) * (M.Player.HasBondTrait(d.Id, BondTrait.SwornGuard) ? 0.85f : 1f);
-                string xp = h.Level >= UnitDef.MaxLevel ? "已满级（仍享攻速符加成）" : $"经验值 {Mathf.FloorToInt(h.Xp)}/{HeroInstance.XpNeed(h.Level)}";
+                string xp = h.Level >= UnitDef.MaxLevel ? "已满级（仍享攻速符加成）"
+                    : h.Level >= Tuning.MaxPassiveHeroLevel ? "实战满阶（喂同名金字突破4~5级）"
+                    : $"经验值 {Mathf.FloorToInt(h.Xp)}/{HeroInstance.XpNeed(h.Level)}";
                 string xpCap = h.Level >= UnitDef.MaxLevel ? "" : $"满级{UnitDef.MaxLevel}级";
                 string atk = d.NoAttack ? "不出手" : $"攻击力：{power:0.#}";
                 string spd = d.NoAttack ? "" : $"攻速：{1f / cd:0.0}次/秒";
@@ -4236,9 +4210,8 @@ namespace Rescue
             Vector2 _pathSize, _size;
             float _lastK, _burstT;
             Gradient _grad;
-            /// <summary>画了这位好汉时：框里站好汉本人，脚底接触阴影、流派微光法阵，框底一块红名牌。</summary>
-            readonly SpriteRenderer _back, _body, _plate, _footShadow, _buildSeal;
-            BuildPath _sealPath = (BuildPath)(-1);
+            /// <summary>画了这位好汉时：框里站好汉本人，脚底接触阴影，框底一块红名牌。</summary>
+            readonly SpriteRenderer _back, _body, _plate, _footShadow;
             readonly Sprite[] _art;
             Vector2 _bodyAt, _lungeDir;
             float _bodyH, _lungeT = -1f, _face = 1f;
@@ -4296,8 +4269,7 @@ namespace Rescue
                     _glint = Gfx.Sprite(_root, Art.SoftDot, Color.white.A(0f), Vector2.zero, Vector2.one * 0.42f, 24);
                     _mark = Gfx.Text(_root, h.Def.Name.Substring(0, 1), Fonts.Brush, 1f, _tintBright.A(0.18f), Vector2.zero, 20);
                     _halo = Gfx.Sprite(_root, Art.SoftDot, _tintBright.A(0.32f), Vector2.zero, Vector2.one, 21);
-                    // 脚底地面接触软阴影 + 流派觉醒旋转地面法阵（2-3层肉鸽流派成型时亮起）
-                    _buildSeal = Gfx.Sprite(_root, Art.Img("vfx_blade_seal") ?? Art.Ring, Color.white.A(0f), Vector2.zero, Vector2.one, 22);
+                    // 脚底地面接触软阴影
                     _footShadow = Gfx.Sprite(_root, Art.SoftDot, new Color(0.06f, 0.04f, 0.02f, 0.44f), Vector2.zero, Vector2.one, 24);
                     _body = Gfx.Sprite(_root, art, Color.white, Vector2.zero, Vector2.one, BodyOrder);
                     _body.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
@@ -4390,10 +4362,6 @@ namespace Rescue
                         _footShadow.transform.localPosition = new Vector2(0f, feet + 0.06f);
                         _footShadow.transform.localScale = new Vector3(Mathf.Min(size.x * 0.72f, 1.15f), 0.34f, 1f);
                     }
-                    if (_buildSeal != null)
-                    {
-                        _buildSeal.transform.localPosition = new Vector2(0f, feet + 0.09f);
-                    }
                     // 横着的好汉等级章挨着名牌右端；竖着的框太窄，挪到名牌上面的右角。
                     float lvX = Mathf.Min(0.63f, size.x * 0.5f - 0.17f);
                     var lv = new Vector2(lvX, lvX < 0.6f ? plateY + 0.33f : plateY);
@@ -4446,23 +4414,6 @@ namespace Rescue
                 _xpFg.transform.localPosition = _xpBg.transform.localPosition - new Vector3(_barW * (1 - k) * 0.5f, 0, 0);
                 if (_lv != null) _lv.text = h.Level.ToString();
                 if (_halo != null) _halo.color = _tintBright.A(0.32f + 0.12f * breathe + _pulse * 0.5f);
-                if (_buildSeal != null)
-                {
-                    if (_side == 0 && _v.M.Player.DominantBuild(out var dp, out int dtier) && dtier >= 2)
-                    {
-                        if (_sealPath != dp)
-                        {
-                            _sealPath = dp;
-                            string sName = dp == Rescue.Sim.BuildPath.Thunder ? "vfx_thunder_seal" : dp == Rescue.Sim.BuildPath.Volley ? "vfx_frost_vortex" : dp == Rescue.Sim.BuildPath.Blaze ? "vfx_fire_ring" : "vfx_blade_seal";
-                            _buildSeal.sprite = Art.Img(sName) ?? Art.Ring;
-                        }
-                        float sW = Mathf.Min(_size.x * 0.96f, 1.55f) * (dtier >= 3 ? 1.14f : 0.94f);
-                        _buildSeal.transform.localScale = new Vector3(sW, sW * 0.44f, 1f);
-                        _buildSeal.transform.localRotation = Quaternion.Euler(0, 0, Time.time * (dtier >= 3 ? 42f : 24f));
-                        _buildSeal.color = Color.white.A((dtier >= 3 ? 0.46f : 0.28f) + 0.10f * breathe);
-                    }
-                    else _buildSeal.color = Color.white.A(0f);
-                }
                 if (_body != null) Pose(h, dt);
             }
 

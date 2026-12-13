@@ -133,7 +133,6 @@ namespace Songjiang.TestHarness
             b.ShotPlay();
             b.StopAuto();
             b.M.Hold = false;
-            b.M.AutoPauseOnDecree = false;
             b.View.InputEnabled = false;
             b.View.Speed = speed;
             return b;
@@ -250,8 +249,6 @@ namespace Songjiang.TestHarness
             if (zc0 >= 0) PlaceHeroCharViaCamp(s, '朱', 2, zc0, zr0);
             yield return WaitBattleSec(b, 0.9f);
             if (zc1 >= 0) PlaceHeroCharViaCamp(s, '武', 2, zc1, zr1);
-            s.ApplyDecree(DecreeId.HeroHaste);
-            s.ApplyDecree(DecreeId.ThunderChain);
             SpawnWave(b, 5, 5, 2, false);
             yield return WaitBattleSec(b, 1.8f);
 
@@ -285,9 +282,6 @@ namespace Songjiang.TestHarness
             var b = OpenCleanBattle(1, 1.25f);
             var s = b.M.Player;
             s.Buns = 160;
-            s.ApplyDecree(DecreeId.HeroHaste);
-            s.ApplyDecree(DecreeId.OrphanBoost);
-            s.ApplyDecree(DecreeId.ThunderChain);
 
             // 先放「史进」+「朱武」确保石地格子不被小兵占满，必定激活【少华龙蛇阵】！
             string[] duo = { "史进", "朱武" };
@@ -355,8 +349,6 @@ namespace Songjiang.TestHarness
             var b = OpenCleanBattle(2, 1.25f);
             var s = b.M.Player;
             s.Buns = 160;
-            s.ApplyDecree(DecreeId.HeroHaste);
-            s.ApplyDecree(DecreeId.ThunderChain);
 
             string[] duo = { "史进", "朱武" };
             for (int k = 0; k < duo.Length; k++)

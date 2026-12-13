@@ -88,7 +88,6 @@ namespace Rescue
             uint seed = ch.IsDaily ? ch.Seed : (uint)(DateTime.Now.Ticks & 0x7fffffff);
             M = new Match(ch, seed, items);
             M.Hold = true;
-            M.AutoPauseOnDecree = !Autoplay;
             bool onboarding = ch.MaxWaves > 0;
             M.Rival.IncomeMul = ch.RivalIncome + (onboarding ? 0f : Mathf.Min(0.1f, Save.Major * 0.012f));
             float skill = Mathf.Clamp01(ch.RivalSkill + (onboarding ? 0f : Save.Major * 0.015f));
@@ -254,7 +253,7 @@ namespace Rescue
                 var adef = HeroDef.Get((HeroId)M.Player.Items.AssistHero);
                 int astar = SocialAssistRules.ClampAssistStar(M.Player.Items.AssistStar);
                 string owner = string.IsNullOrEmpty(M.Player.Items.AssistOwner) ? "梁山义兄" : M.Player.Items.AssistOwner;
-                Banner("义兄跨山驰援！", $"{owner}的 {astar}★{adef.Name} 已携2级金字+12炊饼进寨助阵！", Pal.GoldBright, 1.45f);
+                Banner("义兄跨山驰援！", $"{owner}的 {astar}★{adef.Name} 已携2级金字+{SocialAssistRules.AssistStartBuns}炊饼进寨助阵！", Pal.GoldBright, 1.45f);
             }
         }
 
@@ -594,14 +593,10 @@ namespace Rescue
                         else StartTut(Tut.Place);
                     }
                     break;
-                case Ev.DecreeOffer:
-                    if (Autoplay) M.PickDecree(0);
-                    else ShowDecreeModal();
-                    break;
                 case Ev.DecreePicked when ev.Flag == 1:
                 {
                     var rd = RivalDecreeDef.Get((RivalDecreeId)ev.A);
-                    Banner($"宿敌颁令 · {rd.Name}", rd.Desc, Pal.RedDeep, 1.15f);
+                    Banner($"朝廷敕令 · {rd.Name}", rd.Desc, Pal.RedDeep, 1.15f);
                     break;
                 }
                 case Ev.Gamble when mine:
@@ -624,8 +619,6 @@ namespace Rescue
                     break;
             }
         }
-
-        RectTransform _decreeLayer;
 
         bool TryOpenGambleJackpotOffer()
         {
@@ -702,161 +695,6 @@ namespace Rescue
             Tween.Pop(card, 0.24f);
         }
 
-        /// <summary>v1.3.6 局内「梁山军令三选一」流派构筑弹窗：宋风黑漆鎏金卡框 + 4大流派层数进度 + 3层天罡质变高光预告。</summary>
-        void ShowDecreeModal()
-        {
-            if (_decreeLayer) Destroy(_decreeLayer.gameObject);
-            if (!M.HasPendingDecree || M.Over || _ending) return;
-            View.Paused = true;
-            M.Hold = true;
-
-            var layer = Ui.Fill(_overlay, new Color(0.06f, 0.04f, 0.03f, 0.80f), true, "decreeModal");
-            _decreeLayer = layer;
-            var card = Ui.WoodPanel(Ui.Fit(layer, 1520), new Vector2(950, 1340), new Vector2(0, 12), Pal.Hex("8C6B4E"), Pal.Hex("F3E6C6"));
-            Ui.Title(card, "梁山军令", new Vector2(0, 646), 92);
-            Ui.Label(card, $"第 {M.Wave} 波 · 叠满同流派 3 层触发【天罡质变】满屏绝技", 29, Pal.InkSoft, new Vector2(0, 548), new Vector2(860, 44)).fontStyle = FontStyle.Bold;
-
-            // 4 大流派当前层数总览栏
-            var bar = Ui.Skin(card, Ui.SkinSlot, new Vector2(866, 62), new Vector2(0, 480), Color.white, "buildPathBar");
-            for (int i = 0; i < 4; i++)
-            {
-                var bp = BuildPathDef.All[i];
-                int cur = M.Player.BuildTier(bp.Path);
-                float x = -315f + i * 210f;
-                string dots = cur >= 3 ? "★★★" : cur == 2 ? "★★☆" : cur == 1 ? "★☆☆" : "☆☆☆";
-                var col = cur >= 3 ? Pal.Hex("FFE285") : cur > 0 ? Pal.Hex("F6D98E") : Pal.Hex("9E9180");
-                var lbl = Ui.Label(bar.transform, $"{bp.ShortName} {dots}", 23, col, new Vector2(x, 0), new Vector2(204, 46));
-                lbl.fontStyle = cur > 0 ? FontStyle.Bold : FontStyle.Normal;
-            }
-
-            bool hasRival = M.PendingRivalDecree != RivalDecreeId.None;
-            if (hasRival)
-            {
-                var rd = RivalDecreeDef.Get(M.PendingRivalDecree);
-                var warn = Ui.Framed(card, new Vector2(866, 76), new Vector2(0, 400), Pal.Hex("F7DCD6"), Pal.Hex("B83227"), 3.5f, "rivalDecreeWarn");
-                var wl = Ui.Label(warn.transform, $"⚠ 宿敌同步颁令【{rd.Name}】：{rd.Desc}", 24, Pal.RedDeep, Vector2.zero, new Vector2(830, 64));
-                wl.fontStyle = FontStyle.Bold;
-                wl.resizeTextForBestFit = true;
-                wl.resizeTextMinSize = 19;
-                wl.resizeTextMaxSize = 24;
-            }
-
-            var body = Ui.Rect(card, "decreeChoices");
-            void FillChoices()
-            {
-                for (int i = body.childCount - 1; i >= 0; i--) Destroy(body.GetChild(i).gameObject);
-                var offers = M.PendingDecrees;
-                if (offers == null) return;
-                float topY = hasRival ? 226f : 272f;
-                float stepY = 246f;
-                for (int i = 0; i < offers.Length; i++)
-                {
-                    int idx = i;
-                    var def = DecreeDef.Get(offers[i]);
-                    var bp = BuildPathDef.Get(def.Path);
-                    var pathCol = Pal.Hex(bp.ColorHex);
-                    int curTier = M.Player.BuildTier(def.Path);
-                    int nextTier = Mathf.Min(3, curTier + 1);
-                    bool hitsBreakthrough = curTier == 2 && nextTier == 3;
-                    float y = topY - i * stepY;
-
-                    int cardTier = hitsBreakthrough ? 3 : curTier >= 1 ? 2 : 0;
-                    var cardBg = hitsBreakthrough ? Pal.Hex("3E1A16") : curTier >= 1 ? Pal.Hex("322419") : Pal.Hex("FBF3DE");
-                    var face = Ui.PrestigeCard(body, new Vector2(866, 220), new Vector2(0, y), cardBg, cardTier, "decree_" + i);
-                    var t = face.transform;
-                    if (hitsBreakthrough) Ui.AddSheen(face.rectTransform, 2.8f, 0.36f);
-
-                    bool darkCard = cardTier >= 2;
-                    var titleCol = darkCard ? Pal.Hex("FFF2CC") : Pal.Ink;
-                    var bodyCol = darkCard ? Pal.Hex("E8DAC0") : Pal.Hex("4A3A2C");
-                    var perkCol = hitsBreakthrough ? Pal.Hex("FFE27A") : darkCard ? Pal.Hex("F6C96E") : Pal.RedDeep;
-
-                    var iconBg = darkCard
-                        ? Ui.Skin(t, Ui.SkinSlot, new Vector2(132, 132), new Vector2(-342, 0), Color.white, "icBg")
-                        : Ui.Framed(t, new Vector2(132, 132), new Vector2(-342, 0), Pal.Hex("EFE0BC"), Pal.Hex("A67E45"), 3.5f, "icBg");
-                    Ui.Icon(iconBg.transform, def.Icon, 98, Vector2.zero);
-
-                    Ui.Label(t, def.Name, 46, titleCol, new Vector2(-68, 56), new Vector2(360, 62), TextAnchor.MiddleLeft, Fonts.Brush);
-                    string badgeTxt = hitsBreakthrough ? $"{bp.ShortName} · 质变！" : $"{bp.ShortName} {curTier}→{nextTier}层";
-                    Ui.Tag(t, badgeTxt, hitsBreakthrough ? Pal.Hex("C8281E") : pathCol, new Vector2(134, 58), 186, 22);
-
-                    var desc = Ui.Label(t, def.Desc, 25, bodyCol, new Vector2(8, -2), new Vector2(534, 58), TextAnchor.MiddleLeft);
-                    desc.resizeTextForBestFit = true;
-                    desc.resizeTextMinSize = 20;
-                    desc.resizeTextMaxSize = 25;
-
-                    string tierPerk = nextTier == 1 ? bp.Tier1 : nextTier == 2 ? bp.Tier2 : bp.Tier3;
-                    var perkLbl = Ui.Label(t, "★ " + tierPerk, 22, perkCol, new Vector2(8, -62), new Vector2(534, 42), TextAnchor.MiddleLeft);
-                    perkLbl.fontStyle = FontStyle.Bold;
-                    perkLbl.resizeTextForBestFit = true;
-                    perkLbl.resizeTextMinSize = 18;
-                    perkLbl.resizeTextMaxSize = 22;
-
-                    var pickBtn = Ui.Skin(t, Ui.SkinBtn, new Vector2(134, 118), new Vector2(348, 0), hitsBreakthrough ? Pal.Hex("D63022") : Ui.BtnRed, "pickBtn");
-                    Ui.Skin(pickBtn.transform, Ui.SkinRim, new Vector2(134, 118), Vector2.zero, Color.white, "rim");
-                    Ui.Label(pickBtn.transform, hitsBreakthrough ? "质变" : "颁令", 38, Pal.Hex("FFF6DC"), Vector2.zero, new Vector2(124, 96), TextAnchor.MiddleCenter, Fonts.Brush);
-
-                    Ui.Tap(face, () =>
-                    {
-                        Sfx.Play(Snd.Hero, 0.85f, hitsBreakthrough ? 1.25f : 1.1f);
-                        if (_decreeLayer) Destroy(_decreeLayer.gameObject);
-                        _decreeLayer = null;
-                        View.Paused = false;
-                        M.PickDecree(idx);
-                        Save.NoteDecreePicked();
-                        Analytics.DecreePick(def.Name, false);
-                        if (hitsBreakthrough) Banner($"天罡质变 · {bp.Name}！", bp.Tier3, Pal.GoldBright, 1.5f);
-                        else Banner($"军令 · {def.Name}", $"{bp.ShortName} {nextTier}/3层 · {def.Desc}", Pal.Gold, 1.15f);
-                    });
-                }
-
-                if (!M.DecreeRerolled)
-                {
-                    var reroll = Ui.CartoonBtn(body, "换一批军令", new Vector2(360, 102), new Vector2(-206, -548), Ui.BtnBlue, () =>
-                    {
-                        AdStub.Show("重摇军令", () =>
-                        {
-                            if (M.RerollDecrees())
-                            {
-                                Sfx.Play(Snd.Recruit);
-                                FillChoices();
-                            }
-                        });
-                    }, 38, "ui_video");
-                    AdStub.Badge(reroll, new Vector2(160, 48), "重摇军令");
-                }
-                if (offers.Length >= 2)
-                {
-                    var both = Ui.CartoonBtn(body, "双令齐发!", new Vector2(360, 102), new Vector2(M.DecreeRerolled ? 0 : 206, -548), Ui.BtnRed, () =>
-                    {
-                        AdStub.Show("双令齐发", () =>
-                        {
-                            var d0 = DecreeDef.Get(offers[0]);
-                            var d1 = DecreeDef.Get(offers[1]);
-                            if (M.PickTwoDecrees(0, 1))
-                            {
-                                Sfx.Play(Snd.Hero, 0.9f, 1.15f);
-                                if (_decreeLayer) Destroy(_decreeLayer.gameObject);
-                                _decreeLayer = null;
-                                View.Paused = false;
-                                Save.NoteDecreePicked();
-                                Analytics.DecreePick(d0.Name + "+" + d1.Name, true);
-                                Banner("双令齐发！", $"{d0.Name} + {d1.Name} 同步生效！", Pal.GoldBright, 1.35f);
-                            }
-                        });
-                    }, 38, "ui_video");
-                    AdStub.Badge(both, new Vector2(160, 48), "双令齐发");
-                }
-            }
-            FillChoices();
-            layer.SetAsLastSibling();
-            Tween.Pop(card, 0.28f);
-        }
-
-#if STUDIO_TEST_HARNESS
-        public void AuditShowDecreeModal() => ShowDecreeModal();
-#endif
-
         /// <summary>第一回新手防劝退软保护：宋江危急（≤2心）时鲁提辖自动震退一次并赠炊饼与代笔，稳住首关通过率。</summary>
         void UpdateL1SafetyNet()
         {
@@ -887,7 +725,7 @@ namespace Rescue
         /// <summary>卡字救急·精准提示「缺『X』? 补出YY」：孤字等待满 6 秒或已聚义≥5 次时侧边轻浮提示看视频请萧让代笔（每局最多 2 次，冷却 35s）。</summary>
         void UpdatePenRescueOffer()
         {
-            if (Autoplay || _tutorialRun || _penRescueCount >= 2 || Time.unscaledTime < _penRescueCd || _decreeLayer != null || M.Hold || View.Paused)
+            if (Autoplay || _tutorialRun || _penRescueCount >= 2 || Time.unscaledTime < _penRescueCd || M.Hold || View.Paused)
             {
                 if (_penRescueBtn) _penRescueBtn.gameObject.SetActive(false);
                 return;

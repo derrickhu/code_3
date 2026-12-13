@@ -30,8 +30,8 @@ namespace Rescue.Sim
         public const float FirstCutMul = 1.6f;
         public const float HookSlowT = 1.5f;
         public const float HookSlowMul = 0.6f;
-        /// <summary>原主带自己的兵器，伤害再乘这一截。</summary>
-        public const float OwnerMul = 1.1f;
+        /// <summary>原主带自己的兵器，伤害再乘这一截（v1.3.8 收敛为 +6%）。</summary>
+        public const float OwnerMul = 1.06f;
 
         /// <summary>按兵器出自谁认名兵器，不看是谁带着。</summary>
         public static WeaponMove MoveOf(HeroDef weapon)
@@ -240,7 +240,7 @@ namespace Rescue.Sim
     /// </summary>
     public static class WeaponLadder
     {
-        public const float Follow = 0.5f;
+        public const float Follow = 0.62f;
         public const int BaseSlots = 3;
         public const int MaxSlots = 5;
         /// <summary>每日一战按第几回的进度配兵器。</summary>

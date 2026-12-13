@@ -44,14 +44,14 @@ namespace Rescue.Tests
                 Assert.AreEqual(0, MetaGrowth.RelicUpgradeCost(rid, MetaGrowth.MaxRelicLevel));
             }
 
-            Assert.AreEqual(30, MetaGrowth.GangBuns(1));
-            Assert.AreEqual(66, MetaGrowth.GangBuns(10));
-            Assert.AreEqual(1.22f, MetaGrowth.FlagDamageMul(1), 0.001f);
-            Assert.AreEqual(1.58f, MetaGrowth.FlagDamageMul(10), 0.001f);
-            Assert.GreaterOrEqual(MetaGrowth.MarshSpeedMul(10), 0.55f);
+            Assert.AreEqual(10, MetaGrowth.GangBuns(1));
+            Assert.AreEqual(19, MetaGrowth.GangBuns(10));
+            Assert.AreEqual(1.08f, MetaGrowth.FlagDamageMul(1), 0.001f);
+            Assert.AreEqual(1.26f, MetaGrowth.FlagDamageMul(10), 0.001f);
+            Assert.GreaterOrEqual(MetaGrowth.MarshSpeedMul(10), 0.80f);
             Assert.Greater(MetaGrowth.WineCharChance(10), Tuning.WineCharChance);
-            Assert.LessOrEqual(MetaGrowth.WineCharChance(10), 0.40f);
-            Assert.AreEqual(4, MetaGrowth.ShovelCount(10));
+            Assert.LessOrEqual(MetaGrowth.WineCharChance(10), 0.37f);
+            Assert.AreEqual(3, MetaGrowth.ShovelCount(10));
         }
 
         [Test]
@@ -120,13 +120,13 @@ namespace Rescue.Tests
             var mMax = new Match(ch, 1001u, maxLoadout);
 
             Assert.AreEqual(MetaGrowth.GangBuns(10) - MetaGrowth.GangBuns(1), mMax.Player.Buns - mBase.Player.Buns,
-                "生辰纲 Lv.10 应比 Lv.1 多出 36 个开局炊饼");
+                "生辰纲 Lv.10 应比 Lv.1 多出 9 个开局炊饼");
             Assert.AreEqual(MetaGrowth.XumingHearts(10) - MetaGrowth.XumingHearts(1), mMax.Player.Hearts - mBase.Player.Hearts,
-                "续命丹 Lv.10 应比 Lv.1 多出 4 颗开局红心");
+                "续命丹 Lv.10 应比 Lv.1 多出 2 颗开局红心（封顶防挂机）");
 
-            // 验证 5★ 宗师成将瞬间返还 +8 炊饼与 3★+ 首招预充能
-            Assert.AreEqual(1.65f, MetaGrowth.StarDamageMul(5), 0.001f);
-            Assert.AreEqual(0.75f, MetaGrowth.StarUltCdMul(5), 0.001f);
+            // 验证 v1.3.8 受控升星曲线与 3★/5★ 质变天赋
+            Assert.AreEqual(1.30f, MetaGrowth.StarDamageMul(5), 0.001f);
+            Assert.AreEqual(0.85f, MetaGrowth.StarUltCdMul(5), 0.001f);
             Assert.IsTrue(MetaGrowth.HasFastFirstUlt(3));
             Assert.IsTrue(MetaGrowth.HasMasterSummonBurst(5));
         }

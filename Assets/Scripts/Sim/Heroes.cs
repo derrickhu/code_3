@@ -69,13 +69,13 @@ namespace Rescue.Sim
         const string TianStars = "魁罡机闲勇雄猛威英贵富满孤伤立捷暗佑空速异杀微究退寿剑平罪损败牢慧暴哭巧";
         const string DiStars = "魁煞勇杰雄威英奇猛文正阔阖强暗轴会佐佑灵兽微慧暴默猖狂飞走巧明进退满遂周隐异理俊乐捷速镇羁魔妖幽伏僻空孤全短角囚藏平损奴察恶丑数阴刑壮劣健耗贼狗";
 
-        /// <summary>装备兵器的伤害。品级定底子，每多缴获一阶再加，五阶封顶。</summary>
+        /// <summary>装备兵器的伤害（v1.3.8 并入局外加区桶：1阶利器 1.26× → 5阶神兵 1.62×，单件有感且总加区受 2.25× 封顶）。</summary>
         public static float ArmedMul(int copies, int grade = 1)
         {
             if (copies <= 0) return 1f;
             int lv = copies > 5 ? 5 : copies;
-            float b = grade <= 0 ? 1.25f : grade == 1 ? 1.32f : grade == 2 ? 1.40f : 1.50f;
-            return b + 0.10f * (lv - 1);
+            float b = grade <= 0 ? 1.20f : grade == 1 ? 1.26f : grade == 2 ? 1.32f : 1.38f;
+            return b + 0.06f * (lv - 1);
         }
 
         /// <summary>御敌千里：远程射程翻倍。全图射程不再放大。</summary>

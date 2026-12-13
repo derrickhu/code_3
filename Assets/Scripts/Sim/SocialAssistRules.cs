@@ -14,7 +14,7 @@ namespace Rescue.Sim
         public const int DailyBorrowLimit = 3;
         public const int MinAssistStar = 3;
         public const int MaxAssistStar = 5;
-        public const int AssistStartBuns = 12;
+        public const int AssistStartBuns = 6;
         public const int AssistStartCharLevel = 2;
 
         /// <summary>梁山六大招牌天罡义兄（易凑合体绝技且口碑辨识度最高）。</summary>

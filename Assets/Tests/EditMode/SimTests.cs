@@ -411,7 +411,7 @@ namespace Rescue.Tests
         {
             var m = new Match(ChapterDef.All[0], 42, new Loadout { Xuming = true });
             Assert.AreEqual(Tuning.MaxHp + Tuning.XumingHearts, m.Player.Hp);
-            Assert.AreEqual(11, m.Player.MaxHearts);
+            Assert.AreEqual(Tuning.MaxHp + MetaGrowth.XumingHearts(1), m.Player.MaxHearts);
             Assert.AreEqual(Tuning.MaxHp, m.Rival.Hp);
         }
 
@@ -430,14 +430,19 @@ namespace Rescue.Tests
         }
 
         [Test]
-        public void XumingSurvivesTenGruntLeaks()
+        public void XumingSurvivesExtraGruntLeaksWithoutInvincibility()
         {
             var m = new Match(ChapterDef.All[0], 7, new Loadout { Xuming = true });
             var s = m.Player;
-            for (int i = 0; i < 10; i++) m.SpawnOn(s, EnemyKind.Zu, s.Board.PathLength - 0.01f);
+            int survive = Tuning.MaxHp + MetaGrowth.XumingHearts(1) - 1;
+            for (int i = 0; i < survive; i++) m.SpawnOn(s, EnemyKind.Zu, s.Board.PathLength - 0.01f);
             m.Step(0.05f);
-            Assert.AreEqual(1, s.Hp, "十一颗心吃满十个卒还剩一颗");
+            Assert.AreEqual(1, s.Hp, "续命丹提供受控容错心数，吃满后只剩 1 颗心");
             Assert.IsFalse(s.Dead);
+            // 再漏 1 卒即阵亡，绝不允许挂机硬扛一整波
+            m.SpawnOn(s, EnemyKind.Zu, s.Board.PathLength - 0.01f);
+            m.Step(0.05f);
+            Assert.IsTrue(s.Dead);
         }
 
         [Test]
@@ -2178,45 +2183,20 @@ namespace Rescue.Tests
         }
 
         [Test]
-        public void DecreesAndRivalCounterDecreesWorkAndEscalate()
+        public void PureBoardCombatHasNoInterruptingDecreePopups()
         {
+            // v1.3.8 彻底移除打断节奏的局内三选一肉鸽军令，主线推进至第 8 波全程流畅无暂停
             var m = new Match(ChapterDef.All[12], 123);
-            m.AutoPauseOnDecree = true;
-            // 推进到第 4 波触发军令三选一 + 宿敌同步反制
             float t = 0f;
-            while (m.Wave < 4 && t < 180f && !m.Over)
+            while (m.Wave < 8 && t < 180f && !m.Over)
             {
                 m.Step(0.1f);
                 m.Player.Hp = m.Player.MaxHp;
                 m.Rival.Hp = m.Rival.MaxHp;
                 t += 0.1f;
             }
-            Assert.AreEqual(4, m.Wave, "应推进到第4波");
-            Assert.IsTrue(m.HasPendingDecree, "第4波应弹出梁山军令三选一");
-            Assert.AreEqual(3, m.PendingDecrees.Length, "每次应提供3条不重复军令");
-            Assert.AreNotEqual(RivalDecreeId.None, m.PendingRivalDecree, "中后期回目宿敌应同步亮出反制军令");
-            Assert.IsTrue(m.Hold, "开启 AutoPauseOnDecree 时弹窗期间应暂停模拟");
-
-            // 重摇一次有效，第二次拒绝
-            Assert.IsTrue(m.RerollDecrees());
-            Assert.IsFalse(m.RerollDecrees(), "每轮军令最多重摇一次");
-
-            var picked = m.PendingDecrees[1];
-            var rivalPicked = m.PendingRivalDecree;
-            Assert.IsTrue(m.PickDecree(1));
-            Assert.IsFalse(m.HasPendingDecree);
-            Assert.IsFalse(m.Hold, "选定军令后应立刻恢复战斗");
-            Assert.IsTrue(m.Player.HasDecree(picked), "我方应激活所选军令");
-            Assert.IsTrue(m.HasRivalDecree(rivalPicked), "宿敌反制军令应同步生效");
-
-            // 验证全部 10 条军令的即时/持续效果可安全生效
-            var m2 = new Match(ChapterDef.All[10], 77);
-            Clear(m2.Player);
-            var spot = FindRun(m2.Player, 2, new CellPos(1, 0));
-            m2.Player.Board.Pieces[spot.c, spot.r] = Piece.Unit(UnitKind.Dao, 1);
-            foreach (var def in DecreeDef.All) m2.Player.ApplyDecree(def.Id);
-            Assert.AreEqual(DecreeDef.All.Length, m2.Player.Decrees.Count);
-            Assert.GreaterOrEqual(m2.Player.Board.Pieces[spot.c, spot.r].Level, 2, "沙场点兵应立刻升级低阶兵");
+            Assert.AreEqual(8, m.Wave, "主线对局应平滑推进至第 8 波且不被肉鸽弹窗暂停");
+            Assert.IsFalse(m.Hold, "对局推进中不应因肉鸽军令弹窗自动暂停");
         }
 
         [Test]
@@ -2284,16 +2264,26 @@ namespace Rescue.Tests
         }
 
         [Test]
-        public void GrownPlayerWithDecreesAndGuestStillFacesChallenge()
+        public void GrownPlayerWithMetaAndGuestStillFacesChallenge()
         {
-            // 验证核心平衡承诺：即便满配神兵 + 带亲兵 + 局内军令三选一，宿敌靠兵器天梯 + 跨墙施压 + 同步反制军令，仍不至于闭眼 100% 碾压！
+            // v1.3.8 真实满配养成（4件Lv8宝物 + 4-5★好汉 + 5阶神兵 + 铸魂 + 亲兵）：宿敌同步跟随 + 章节血量爬坡，绝不闭眼 100% 碾压！
+            var stars = new Dictionary<HeroId, int>();
+            foreach (HeroId id in System.Enum.GetValues(typeof(HeroId))) stars[id] = 4;
+            stars[HeroId.WuSong] = 5;
+            stars[HeroId.LinChong] = 5;
             var maxed = new Loadout
             {
+                Flag = true,
+                Marsh = true,
+                Stele = true,
+                Xuming = true,
                 GuestHero = (int)HeroId.WuSong,
                 Rack = new List<int> { (int)HeroId.LinChong, (int)HeroId.WuSong, (int)HeroId.HuaRong, (int)HeroId.LuZhiShen, (int)HeroId.GuanSheng },
                 RackLv = new List<int> { 5, 5, 5, 5, 5 },
+                RelicLevels = new Dictionary<int, int> { [1] = 8, [2] = 8, [3] = 8, [7] = 8 },
+                HeroStars = stars,
             };
-            int[] chapters = { 14, 27, 46, 71 };
+            int[] chapters = { 14, 29, 49, 71 };
             int wins = 0, total = 0;
             foreach (var ci in chapters)
             {
@@ -2305,7 +2295,6 @@ namespace Rescue.Tests
                     var ai1 = new RivalAI(m.Rival, m.Chapter.RivalSkill, seed + 2);
                     for (int step = 0; step < 3000 && !m.Over; step++)
                     {
-                        if (m.HasPendingDecree) m.PickDecree(0);
                         ai0.Tick(0.1f);
                         ai1.Tick(0.1f);
                         m.Step(0.1f);
@@ -2315,8 +2304,8 @@ namespace Rescue.Tests
                 }
             }
             float rate = wins / (float)total;
-            Assert.LessOrEqual(rate, 0.85f, $"满配+亲兵+军令胜率 {rate:P0} 过高：成长后仍须保留挑战度，不得闭眼碾压！");
-            Assert.GreaterOrEqual(rate, 0.25f, $"满配+亲兵+军令胜率 {rate:P0} 过低：成长须有正反馈！");
+            Assert.LessOrEqual(rate, 0.85f, $"真满配养成胜率 {rate:P0} 过高：成长后仍须保留挑战度，不得闭眼碾压！");
+            Assert.GreaterOrEqual(rate, 0.30f, $"真满配养成胜率 {rate:P0} 过低：成长须有明确正反馈！");
         }
 
         [Test]
@@ -2380,22 +2369,13 @@ namespace Rescue.Tests
         }
 
         [Test]
-        public void DoubleDecreeAndRevengeBlessingLoadoutWork()
+        public void RevengeAndSevenDayBlessingLoadoutAreModerated()
         {
             var lo = new Loadout { RevengeBuff = true, SevenDayBlessing = true, WeeklyTheme = 0 };
             var m0 = new Match(ChapterDef.All[0], 77, lo);
-            // 开局 20 + 复仇30 + 祝福15 + 水泊周8 = 73，且自带 1 支萧让代笔
-            Assert.AreEqual(Tuning.StartBuns + 30 + 15 + 8, m0.Player.Buns);
+            // v1.3.8 开局经济收敛：基础20 + 复仇15 + 祝福6 + 水泊周4 = 45，且自带 1 支萧让代笔
+            Assert.AreEqual(Tuning.StartBuns + 15 + 6 + 4, m0.Player.Buns);
             Assert.AreEqual(1, m0.Player.Items.Pen);
-
-            // 主线常规回（非速战回）在第 4 波弹出军令，测试「双令齐发」一次生效两条
-            var m = new Match(ChapterDef.All[5], 88);
-            m.Player.AddMaxHp(99);
-            m.Rival.AddMaxHp(99);
-            for (int i = 0; i < 1200 && !m.HasPendingDecree && !m.Over; i++) m.Step(0.1f);
-            Assert.IsTrue(m.HasPendingDecree, "第4波应弹出军令三选一");
-            Assert.IsTrue(m.PickTwoDecrees(0, 1));
-            Assert.AreEqual(2, m.Player.Decrees.Count, "双令齐发应同时激活两条我军军令");
         }
 
         [Test]

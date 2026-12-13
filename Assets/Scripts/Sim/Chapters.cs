@@ -672,14 +672,19 @@ namespace Rescue.Sim
                     "宋江饮了毒酒，怕李逵再反坏了梁山的忠义之名，叫来李逵同饮，一起葬在楚州蓼儿洼。吴用、花荣也在墓前自缢。"),
             };
             int n = list.Length;
+            float[] saw = { 0.95f, 1.00f, 1.05f, 1.11f, 0.96f };
             for (int i = 0; i < n; i++)
             {
                 list[i].Index = i;
                 float k = Math.Min(1f, i / 50f);
+                float prog = n > 1 ? i / (float)(n - 1) : 0f;
                 list[i].RivalSkill = i == 0 ? 0.36f : i == 1 ? 0.48f : 0.55f + 0.45f * Math.Min(1f, i / 12f);
-                list[i].RivalIncome = i == 0 ? 0.72f : Math.Min(0.95f + 0.08f * k, 0.82f + 0.03f * i);
+                list[i].RivalIncome = i == 0 ? 0.76f : Math.Min(0.98f + 0.12f * prog, 0.85f + 0.03f * i);
                 list[i].RivalFoeHp = 1f;
-                list[i].FoeHp = 1f + 0.16f * k;
+                // v1.3.8 72 回锯齿阶梯爬坡（Ch1 1.00× 严格保基线 → Ch15 1.15× → Ch35 1.38× → Ch72 1.82×；叠加 W8 陡坡后终章波次血量较原版翻倍以上）
+                float baseHp = i == 0 ? 1.00f : i == 1 ? 1.00f : i == 2 ? 1.04f : 1.02f + 0.50f * prog + 0.30f * prog * prog;
+                float sawMul = (i >= 3 && i < n - 1) ? saw[i % 5] : 1f;
+                list[i].FoeHp = (float)Math.Round(baseHp * sawMul, 3);
                 list[i].Rule = StoryRuleOf(list[i].Name);
             }
             // 前两回做成紧凑速战（第1回5波约80秒、第2回6波约95秒），击退头目即胜，避免新手首局被拖进三四分钟拉锯。
@@ -769,9 +774,9 @@ namespace Rescue.Sim
 
             bool hard = tiangang || inferno;
             float k = Math.Min(1f, (round - 1) / 20f);
-            float midClimb = Math.Max(0, round - 4) * 0.04f;
-            float over20 = Math.Max(0, round - 20) * 0.03f;
-            float foeHp = (1.15f + 0.22f * k + midClimb + over20) * (inferno ? CoopRules.InfernoHpMul : tiangang ? 1.38f : 1f);
+            float midClimb = Math.Max(0, round - 4) * 0.06f;
+            float over20 = Math.Max(0, round - 20) * 0.05f;
+            float foeHp = (1.55f + 0.55f * k + midClimb + over20) * (inferno ? CoopRules.InfernoHpMul : tiangang ? 1.38f : 1f);
             float rivalInc = 1.15f + 0.16f * k + Math.Min(0.28f, (midClimb + over20) * 0.45f) + (inferno ? 0.22f : tiangang ? 0.14f : 0f);
             var endlessRules = new[] { BattleRule.ScorchingSun, BattleRule.IronCavalry, BattleRule.FloodedMarsh, BattleRule.Blizzard, BattleRule.Labyrinth };
             var rule = round >= 2 ? endlessRules[(round - 2) % endlessRules.Length] : (hard ? BattleRule.IronCavalry : BattleRule.None);
@@ -1059,9 +1064,9 @@ namespace Rescue.Sim
                 RivalName = rival,
                 Story = story,
                 Lore = BioHeroes[idx / 3].Poem,
-                RivalSkill = Math.Min(0.92f, 0.54f + actNo * 0.09f + unlockAt * 0.004f),
-                RivalIncome = 0.88f + actNo * 0.05f,
-                FoeHp = 1f + 0.04f * (actNo - 1) + 0.14f * (tierRef / 60f),
+                RivalSkill = Math.Min(0.92f, 0.56f + actNo * 0.09f + unlockAt * 0.004f),
+                RivalIncome = 0.90f + actNo * 0.05f,
+                FoeHp = All[tierRef].FoeHp * (0.96f + 0.06f * (actNo - 1)),
             };
         }
 
@@ -1169,8 +1174,8 @@ namespace Rescue.Sim
                 Story = story,
                 Lore = "名役推演：顺应战场天象与兵种克制排兵布阵，首通必缴获镇寨名兵器！",
                 RivalSkill = Math.Min(0.98f, 0.65f + 0.30f * k),
-                RivalIncome = 1.02f + 0.14f * k,
-                FoeHp = 1.08f + 0.18f * k,
+                RivalIncome = 1.04f + 0.14f * k,
+                FoeHp = All[Math.Min(All.Length - 1, unlockAt + 4)].FoeHp * 1.10f,
             };
         }
 

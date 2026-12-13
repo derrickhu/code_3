@@ -45,7 +45,7 @@ namespace Rescue.Sim
 
         public static readonly WeeklyThemeDef[] All =
         {
-            new WeeklyThemeDef(0, "水泊奇兵周", "水战加持", "开局多赠 8 炊饼，聚义厅与名役水泊地形轮换发威"),
+            new WeeklyThemeDef(0, "水泊奇兵周", "水战加持", "开局多赠 4 炊饼，聚义厅与名役水泊地形轮换发威"),
             new WeeklyThemeDef(1, "快刀斩乱麻周", "疾风破阵", "首波整备更紧凑，周末冲阵刀步好汉积分加成"),
             new WeeklyThemeDef(2, "同姓争锋周", "合将赏饼", "每凑出一名梁山好汉立赏 +4 炊饼，拼字更畅快"),
             new WeeklyThemeDef(3, "铁壁破阵周", "重甲演武", "重甲官兵考验阵型，破阵通关战令经验额外 +15%"),
@@ -128,7 +128,7 @@ namespace Rescue.Sim
             new SevenDayMissionDef(4, 2, "缴获 3 件好汉兵器", 3, 20, LiveGift.Coins(150)),
             new SevenDayMissionDef(5, 3, "闯过第 7 回「柴进庄」", 7, 25, LiveGift.Item(5, 1)),
             new SevenDayMissionDef(6, 3, "累计看 5 次激励视频", 5, 20, LiveGift.Item(14, 2)),
-            new SevenDayMissionDef(7, 4, "累计颁布 3 次梁山军令", 3, 20, LiveGift.Coins(200)),
+            new SevenDayMissionDef(7, 4, "入伙 12 位梁山好汉", 12, 20, LiveGift.Coins(200)),
             new SevenDayMissionDef(8, 5, "闯过第 10 回解锁聚义厅", 10, 25, LiveGift.Weapon(1)),
             new SevenDayMissionDef(9, 6, "聚义厅闯至第 3 阵", 3, 30, LiveGift.LegendWeapon(1)),
         };
@@ -163,7 +163,7 @@ namespace Rescue.Sim
             4 => weapons,
             5 => unlocked,
             6 => adsTotal,
-            7 => decreesTotal,
+            7 => joined,
             8 => unlocked,
             9 => endlessBest,
             _ => 0,

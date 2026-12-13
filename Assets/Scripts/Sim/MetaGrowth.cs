@@ -43,6 +43,10 @@ namespace Rescue.Sim
         public const int MaxRelicLevel = 10;
         public const int MaxHeroStar = 5;
         public const int EarlyRecruitShards = 20;
+        /// <summary>v1.3.8 局外加区伤害总增幅硬上限（替天旗 + 升星 + 兵器 + 铸魂 + 列传合计封顶 +125%，即最高 2.25×，杜绝 15× 乘区爆炸）。</summary>
+        public const float MaxMetaDmgAdd = 1.25f;
+        /// <summary>宿敌对玩家完整局外综合战力的跟随比例（56%：养成永有明显正反馈，同时防止高回宿敌早夭导致挂机躺赢）。</summary>
+        public const float RivalMetaFollow = 0.56f;
 
         public const int SingleCoinCost = 60;
         public const int TenCoinCost = 500;
@@ -76,18 +80,70 @@ namespace Rescue.Sim
             return Math.Max(60, rounded);
         }
 
-        public static int GangBuns(int lv) => lv <= 0 ? 0 : 30 + (ClampRelicLv(lv) - 1) * 4;
-        public static float FlagDamageMul(int lv) => lv <= 0 ? 1f : 1.22f + (ClampRelicLv(lv) - 1) * 0.04f;
-        public static float MarshSpeedMul(int lv) => lv <= 0 ? 1f : Math.Max(0.57f, 0.75f - (ClampRelicLv(lv) - 1) * 0.02f);
-        public static float SteleDamageMul(int lv) => lv <= 0 ? 0f : 1f + (ClampRelicLv(lv) - 1) * 0.18f;
-        public static float SteleCooldown(int lv) => lv <= 0 ? 9f : Math.Max(5.4f, 9f - (ClampRelicLv(lv) - 1) * 0.4f);
-        public static int XumingHearts(int lv) => lv <= 0 ? 0 : Tuning.XumingHearts + (ClampRelicLv(lv) - 1) / 2;
-        public static int ShovelCount(int lv) => lv <= 0 ? 0 : (ClampRelicLv(lv) >= 9 ? 4 : ClampRelicLv(lv) >= 5 ? 3 : 2);
-        public static float FarRangedDmgMul(int lv) => lv <= 0 ? 1f : 1f + (ClampRelicLv(lv) - 1) * 0.04f;
-        public static float StoveCapMul(int lv) => lv <= 0 ? 1f : 1f + (ClampRelicLv(lv) - 1) * 0.12f;
+        public static int GangBuns(int lv) => lv <= 0 ? 0 : 10 + (ClampRelicLv(lv) - 1);
+        public static float FlagDamageMul(int lv) => lv <= 0 ? 1f : 1.08f + (ClampRelicLv(lv) - 1) * 0.02f;
+        public static float MarshSpeedMul(int lv) => lv <= 0 ? 1f : Math.Max(0.82f, 0.92f - (ClampRelicLv(lv) - 1) * 0.011f);
+        public static float SteleDamageMul(int lv) => lv <= 0 ? 0f : 1f + (ClampRelicLv(lv) - 1) * 0.10f;
+        public static float SteleCooldown(int lv) => lv <= 0 ? 18f : Math.Max(12f, 18f - (ClampRelicLv(lv) - 1) * 0.65f);
+        public static int XumingHearts(int lv) => lv <= 0 ? 0 : (ClampRelicLv(lv) >= 7 ? 2 : 1);
+        public static int ShovelCount(int lv) => lv <= 0 ? 0 : (ClampRelicLv(lv) >= 9 ? 3 : ClampRelicLv(lv) >= 5 ? 2 : 1);
+        public static float FarRangedDmgMul(int lv) => lv <= 0 ? 1f : 1f + (ClampRelicLv(lv) - 1) * 0.02f;
+        public static float StoveCapMul(int lv) => lv <= 0 ? 1f : 1f + (ClampRelicLv(lv) - 1) * 0.08f;
         public static float WineCharChance(int lv) => lv <= 0
             ? Tuning.HeroCharChance
-            : Math.Min(Tuning.WineCharChance + 0.072f, Tuning.WineCharChance + (ClampRelicLv(lv) - 1) * 0.008f);
+            : Math.Min(0.36f, Tuning.WineCharChance + (ClampRelicLv(lv) - 1) * 0.006f);
+
+        /// <summary>估算玩家本局超出基础 1 级宝物以上的进阶局外综合战力（供 1V1 宿敌配平：既让刚买 1 级宝物立竿见影，又绝不允许高养成号挂机躺赢）。</summary>
+        public static float ComputePlayerMetaPower(Loadout l)
+        {
+            if (l == null) return 0f;
+            float add = 0f;
+            if (l.Flag)
+            {
+                int lv = l.RelicLv(1, true);
+                if (lv > 1) add += FlagDamageMul(lv) - FlagDamageMul(1);
+            }
+            if (l.Marsh)
+            {
+                int lv = l.RelicLv(2, true);
+                if (lv > 1) add += (1f / MarshSpeedMul(lv) - 1f / MarshSpeedMul(1)) * 1.4f;
+            }
+            if (l.Xuming) add += XumingHearts(l.RelicLv(7, true)) * 0.22f;
+            if (l.Stele)
+            {
+                int lv = l.RelicLv(3, true);
+                if (lv > 1) add += (lv - 1) * 0.025f;
+            }
+            if (l.HeroStars != null && l.HeroStars.Count > 0)
+            {
+                float sum = 0f;
+                int cnt = 0;
+                foreach (var kv in l.HeroStars)
+                {
+                    if (kv.Value > 1) { sum += StarDamageMul(kv.Value) - 1f; cnt++; }
+                }
+                if (cnt > 0) add += sum / cnt;
+            }
+            if (l.WeaponSouls != null && l.WeaponSouls.Count > 0)
+            {
+                float sum = 0f;
+                int cnt = 0;
+                foreach (var kv in l.WeaponSouls)
+                {
+                    if (kv.Value == null || kv.Value.Length < 2) continue;
+                    var aff = WeaponAffix.Bare;
+                    WeaponForgeRules.ApplySouls(ref aff, kv.Value[0], kv.Value[1], out _);
+                    float eff = (aff.Dmg - 1f) + (1f / Math.Max(0.5f, aff.Cd) - 1f) * 0.8f;
+                    sum += eff;
+                    cnt++;
+                }
+                if (cnt > 0) add += sum / cnt;
+            }
+            return Math.Min(MaxMetaDmgAdd, Math.Max(0f, add));
+        }
+
+        public static float ComputeRivalFollowBonus(Loadout playerItems) =>
+            ComputePlayerMetaPower(playerItems) * 0.68f;
 
         public static string RelicEffectText(int itemId, int lv)
         {
@@ -133,35 +189,35 @@ namespace Rescue.Sim
             }
         }
 
-        /// <summary>好汉星阶伤害倍率（1★=1.00, 2★=1.12, 3★=1.25, 4★=1.42, 5★=1.65，封顶防膨胀）。</summary>
+        /// <summary>好汉星阶伤害倍率（v1.3.8 受控加区：1★=1.00, 2★=1.06, 3★=1.13, 4★=1.21, 5★=1.30）。</summary>
         public static float StarDamageMul(int star)
         {
             switch (ClampStar(star))
             {
-                case 2: return 1.12f;
-                case 3: return 1.25f;
-                case 4: return 1.42f;
-                case 5: return 1.65f;
+                case 2: return 1.06f;
+                case 3: return 1.13f;
+                case 4: return 1.21f;
+                case 5: return 1.30f;
                 default: return 1.00f;
             }
         }
 
-        /// <summary>好汉星阶绝技冷却倍率（3★质变 -15%，5★宗师质变 -25%）。</summary>
+        /// <summary>好汉星阶绝技冷却倍率（3★质变 -8%，5★宗师质变 -15%）。</summary>
         public static float StarUltCdMul(int star)
         {
             int s = ClampStar(star);
-            if (s >= 5) return 0.75f;
-            if (s >= 3) return 0.85f;
+            if (s >= 5) return 0.85f;
+            if (s >= 3) return 0.92f;
             return 1.00f;
         }
 
-        /// <summary>3★ 质变：首次拼出好汉时绝技立即预充能 30%。</summary>
+        /// <summary>3★ 质变：首次拼出好汉时绝技立即预充能 20%。</summary>
         public static bool HasFastFirstUlt(int star) => ClampStar(star) >= 3;
 
-        /// <summary>5★ 宗师质变：拼出该好汉瞬间返还 +8 炊饼并全军震慑减速 1.5s。</summary>
+        /// <summary>5★ 宗师质变：拼出该好汉瞬间返还 +4 炊饼并全军震慑减速 0.8s。</summary>
         public static bool HasMasterSummonBurst(int star) => ClampStar(star) >= 5;
-        public const int MasterSummonBuns = 8;
-        public const float MasterSummonSlowSec = 1.5f;
+        public const int MasterSummonBuns = 4;
+        public const float MasterSummonSlowSec = 0.8f;
 
         /// <summary>首通第 1 回迎新赠礼：赠送 1 张免费十连聚义券，直接打通首次抽卡体验闭环。</summary>
         public const int FirstClearL1Tickets = 1;
@@ -189,10 +245,10 @@ namespace Rescue.Sim
             switch (ClampStar(star))
             {
                 case 1: return "1★ 初入梁山 · 基础威势";
-                case 2: return "2★ 初露锋芒 · 伤害 +12%";
-                case 3: return "3★【质变】伤害 +25% · 绝技冷却 -15% · 首招提速 30%";
-                case 4: return "4★ 威震水泊 · 伤害 +42% · 绝技冷却 -15%";
-                default: return "5★【宗师】伤害 +65% · 冷却 -25% · 成将返8炊饼+减速1.5s";
+                case 2: return "2★ 初露锋芒 · 伤害 +6%";
+                case 3: return "3★【质变】伤害 +13% · 绝技冷却 -8% · 首招提速 20%";
+                case 4: return "4★ 威震水泊 · 伤害 +21% · 绝技冷却 -8%";
+                default: return "5★【宗师】伤害 +30% · 冷却 -15% · 成将返4炊饼+减速0.8s";
             }
         }
 

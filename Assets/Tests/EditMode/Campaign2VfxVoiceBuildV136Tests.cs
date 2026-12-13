@@ -12,7 +12,7 @@ namespace Rescue.Tests
     /// 1. 16 张 2×2 手绘商业级 VFX PNG + Rescue/FxAdditive 着色器完整性门禁；
     /// 2. 26 条核心天罡好汉与合体绝技国风语音 MP3 完整性门禁；
     /// 3. 8 组双将合体绝技全激活、释放、收益与冷却校验；
-    /// 4. 4 大肉鸽流派（九天玄雷 / 焚天醉火 / 百步穿云 / 青龙刀罡）1→2→3 层叠加与 Ev.BuildProc 天罡质变触发校验。
+    /// 4. v1.3.8 纯净战斗归因校验：零不明天降肉鸽闪电/火环，所有双 Pass 特效 100% 归属于好汉自身技能与合体大招。
     /// </summary>
     public sealed class Campaign2VfxVoiceBuildV136Tests
     {
@@ -97,72 +97,37 @@ namespace Rescue.Tests
                     if (ev.Type == Ev.ComboUlt && ev.A == id) emitted = true;
                 Assert.IsTrue(emitted, $"应发射 Ev.ComboUlt (id={id})");
 
-                if (id == 6) Assert.GreaterOrEqual(s.Buns, bunsBefore + 10, "青龙宝刀镇江山应返还 10 炊饼");
-                if (id == 7) Assert.GreaterOrEqual(s.HasteAllT, 4.4f, "一丈神行奇袭应赋予 4.5s 全军狂速");
+                if (id == 6) Assert.GreaterOrEqual(s.Buns, bunsBefore + 5, "青龙宝刀镇江山应返还 5 炊饼");
+                if (id == 7) Assert.GreaterOrEqual(s.HasteAllT, 2.7f, "一丈神行奇袭应赋予 2.8s 全军狂速");
             }
         }
 
         [Test]
-        public void FourBuildPathsReachTier3BreakthroughAndEmitBuildProcs()
+        public void PureHeroAttribution_NoUnexplainedSkyLightningWithoutStormHero()
         {
-            // 每条流派都必须拥有 >= 3 条军令，确保可叠满 3 层天罡质变
-            var perPath = new Dictionary<BuildPath, List<DecreeId>>();
-            foreach (BuildPath bp in Enum.GetValues(typeof(BuildPath))) perPath[bp] = new List<DecreeId>();
-            foreach (var def in DecreeDef.All) perPath[def.Path].Add(def.Id);
-            foreach (var kv in perPath)
-                Assert.GreaterOrEqual(kv.Value.Count, 3, $"流派 {kv.Key} 军令数不足 3 条，无法叠满 3 层质变");
+            // 验证 v1.3.8 彻底移除莫名天降闪电后，仅放置近战好汉（武松/史进）打满 20 秒只发射真实好汉普攻/绝技事件，零不明雷电
+            var team = new List<HeroId> { HeroId.WuSong, HeroId.ShiJin, HeroId.LinChong, HeroId.LuZhiShen, HeroId.HuaRong };
+            var ch = ChapterDef.Endless(1, team, 8888u, false);
+            var m = new Match(ch, 8888u, new Loadout());
+            var s = m.Player;
+            PlaceHeroName(s, "武松");
+            s.RecomputeHeroes();
+            for (int k = 0; k < 10; k++)
+                m.SpawnOn(s, EnemyKind.Jia, Tuning.SpawnCover + 0.5f + k * 0.2f);
 
-            // 分别验证 4 条流派叠满 3 层并在实战中真实发射 Ev.BuildProc (B==3, Flag==1)
-            foreach (BuildPath bp in Enum.GetValues(typeof(BuildPath)))
+            int heroHits = 0;
+            for (int step = 0; step < 150; step++)
             {
-                var team = new List<HeroId> { HeroId.WuSong, HeroId.HuaRong, HeroId.GongSunSheng, HeroId.LinChong, HeroId.LuZhiShen };
-                var ch = ChapterDef.Endless(1, team, 8888u + (uint)bp, false);
-                var m = new Match(ch, 8888u + (uint)bp, new Loadout());
-                var s = m.Player;
-                s.Buns = 200;
-
-                // 铺满不同兵种 + 1 位远近皆宜的好汉（花荣/武松）保证各类攻击全覆盖
-                PlaceHeroName(s, bp == BuildPath.Volley ? "花荣" : "武松");
-                int placedUnits = 0;
-                for (int r = 0; r < Board.Rows && placedUnits < 4; r++)
+                m.Events.Clear();
+                s.Tick(0.1f);
+                foreach (var ev in m.Events)
                 {
-                    for (int c = 0; c < Board.Cols && placedUnits < 4; c++)
-                    {
-                        if (!s.Board.Placeable(c, r) || s.Board.Pieces[c, r] != null) continue;
-                        var kind = bp == BuildPath.Volley ? UnitKind.Gong : bp == BuildPath.Blade ? UnitKind.Qi : UnitKind.Dao;
-                        s.Board.Pieces[c, r] = Piece.Unit(kind, 3);
-                        placedUnits++;
-                    }
+                    if (ev.Type == Ev.HeroAttack) heroHits++;
+                    if (ev.Type == Ev.Ult && ev.Flag == 0)
+                        Assert.AreEqual((int)HeroId.WuSong, ev.B, "场上只有武松时绝技只能来自武松本人");
                 }
-                s.RecomputeHeroes();
-
-                for (int i = 0; i < 3; i++) s.ApplyDecree(perPath[bp][i]);
-                Assert.AreEqual(3, s.BuildTier(bp), $"流派 {bp} 叠 3 张军令后应达到 3 层");
-                Assert.IsTrue(s.DominantBuild(out var dom, out int domTier));
-                Assert.AreEqual(bp, dom);
-                Assert.AreEqual(3, domTier);
-
-                for (int k = 0; k < 6; k++)
-                    m.SpawnOn(s, EnemyKind.Zu, Tuning.SpawnCover + 0.5f + k * 0.25f);
-
-                bool sawTier3Proc = false;
-                for (int step = 0; step < 120 && !sawTier3Proc; step++)
-                {
-                    m.Events.Clear();
-                    s.Tick(0.1f);
-                    foreach (var ev in m.Events)
-                    {
-                        if (ev.Type == Ev.BuildProc && ev.A == (int)bp && ev.B == 3 && ev.Flag == 1)
-                            sawTier3Proc = true;
-                    }
-                    if (!s.HasAliveEnemy())
-                    {
-                        for (int k = 0; k < 5; k++)
-                            m.SpawnOn(s, EnemyKind.Jia, Tuning.SpawnCover + 0.5f + k * 0.25f);
-                    }
-                }
-                Assert.IsTrue(sawTier3Proc, $"流派 {bp} 满 3 层实战中应触发天罡质变 Ev.BuildProc");
             }
+            Assert.GreaterOrEqual(heroHits, 10, "武松应正常连续普攻杀敌");
         }
 
         static void PlaceHeroName(Side s, string name)

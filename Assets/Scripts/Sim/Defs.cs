@@ -82,8 +82,8 @@ namespace Rescue.Sim
             new EnemyDef { Kind = EnemyKind.Zu, Glyph = "卒", HpMul = 1f, Speed = 1.0f, LeakDamage = 1, Reward = 1 },
             new EnemyDef { Kind = EnemyKind.Chai, Glyph = "差", HpMul = 0.6f, Speed = 1.55f, LeakDamage = 1, Reward = 1 },
             new EnemyDef { Kind = EnemyKind.Jia, Glyph = "甲", HpMul = 2.3f, Speed = 0.74f, Armor = 0.35f, LeakDamage = 1, Reward = 2 },
-            new EnemyDef { Kind = EnemyKind.Bu, Glyph = "捕", HpMul = 9f, Speed = 0.85f, LeakDamage = 2, Reward = 5 },
-            new EnemyDef { Kind = EnemyKind.Boss, Glyph = "", HpMul = 9.5f, Speed = 0.45f, LeakDamage = 2, Reward = 20 },
+            new EnemyDef { Kind = EnemyKind.Bu, Glyph = "捕", HpMul = 9.5f, Speed = 0.85f, LeakDamage = 2, Reward = 5 },
+            new EnemyDef { Kind = EnemyKind.Boss, Glyph = "", HpMul = 13.5f, Speed = 0.48f, LeakDamage = 2, Reward = 20 },
         };
 
         public static EnemyDef Get(EnemyKind k) => All[(int)k];
@@ -98,8 +98,8 @@ namespace Rescue.Sim
         /// <summary>一颗心就是 1 点血。开局三颗，漏一只小怪掉一颗。</summary>
         public const int MaxHp = 3;
         public const int HeartHp = 1;
-        /// <summary>续命丹加的心。3 + 8 = 11，第一波十个卒全放过去还剩 1 颗。</summary>
-        public const int XumingHearts = 8;
+        /// <summary>续命丹基础加的心（Lv1=+1，Lv5=+2，Lv9=+3，最高总 6 颗心；保住 3 心容错紧迫感，严禁 15 心挂机不死）。</summary>
+        public const int XumingHearts = 1;
         /// <summary>原作开局 20 包子、首次征兵 10：摆完第一轮手里还剩 10，第一波打完就能接上第二次。</summary>
         public const int StartBuns = 20;
         public const int StartCost = 10;
@@ -111,33 +111,35 @@ namespace Rescue.Sim
         public const float RainDiscountWindow = 5f;
         public const float HeroCharChance = 0.24f;
         /// <summary>带着招贤酒时好汉字的几率。保底照旧，小兵仍占大半。</summary>
-        public const float WineCharChance = 0.32f;
+        public const float WineCharChance = 0.30f;
         /// <summary>十字坡灶：一级到三级的出饼间隔、每次几个、这一局最多出多少。</summary>
-        public static readonly float[] StoveGap = { 10f, 8.5f, 7f };
+        public static readonly float[] StoveGap = { 10.5f, 9.0f, 7.5f };
         public static readonly int[] StoveYield = { 1, 1, 2 };
-        public static readonly int[] StoveCap = { 12, 14, 16 };
+        public static readonly int[] StoveCap = { 8, 10, 12 };
         public const int StoveMaxLevel = 3;
         /// <summary>聚义自带铲子几率微提半拍，抢斩捕头亦有概率掉铲；看完广告固定给两把。</summary>
         public const float ShovelChance = 0.065f;
         public const int AdShovels = 2;
-        public const int EliteBountyBuns = 6;
-        public const int TraitorBuns = 18;
+        public const int EliteBountyBuns = 5;
+        public const int TraitorBuns = 14;
         public const int GoldPity = 5;
         public const float PairBias = 0.4f;
         public const int MaxWaveCount = 24;
-        /// <summary>每级伤害。比攻速陡，但不再一合成就翻两倍多，免得满级把血量曲线盖过去。</summary>
-        public const double LevelMul = 1.88;
-        /// <summary>每级攻速。连乘，五级大约比一级快七成半，出手节奏听得出来。</summary>
+        /// <summary>每级伤害（v1.3.8 校准为 1.78）：主动合成/灌注至 5 级依然享受 10× 爆发爽感；被动杀怪封顶 3 级防止挂机单刷。</summary>
+        public const double LevelMul = 1.78;
+        /// <summary>每级攻速：五级比一级快约 75%，出手节奏清脆利落。</summary>
         public const float SpeedMul = 1.15f;
+        /// <summary>好汉靠自然击杀经验最高升至 3 级；4–5 级须由玩家主动投喂重复金字灌注突破，杜绝单将挂机满级。</summary>
+        public const int MaxPassiveHeroLevel = 3;
         public const float BossNemesisMul = 5f;
         /// <summary>出兵口草堆盖住的那段路。怪走出之前看不见，也不能被打到。</summary>
         public const float SpawnCover = 0.72f;
         /// <summary>沿路离宋江不到这么远，才算走到跟前。看剩余路程，不看直线。</summary>
         public const float GateRange = 2.2f;
-        /// <summary>开局先让探马沿路走一圈，玩家趁这段时间征兵布阵，再出第一波。</summary>
-        public const float FirstWaveAt = 12f;
-        public const float ScoutStart = 0.8f;
-        public const float ScoutWalk = 7.5f;
+        /// <summary>开局探马侦察后即刻出第一波，兼顾布阵时间与节奏紧凑。</summary>
+        public const float FirstWaveAt = 9.5f;
+        public const float ScoutStart = 0.6f;
+        public const float ScoutWalk = 6.2f;
         /// <summary>主动道具放完要转完这一圈才能再放。攻速符和它的十二秒效果一样长，刚好接上。</summary>
         public const float CdMeng = 8f;
         public const float CdBaozi = 6f;
@@ -157,11 +159,11 @@ namespace Rescue.Sim
         public const float PressureCd = 4.5f;
         public const float PressureHpMul = 0.85f;
 
-        /// <summary>前两波之后留口气看局面，后面逐步收紧。</summary>
-        public static float WaveGap(int wave) => wave <= 2 ? 8f : wave <= 5 ? 7f : 6f;
+        /// <summary>紧凑波次节奏：缩短无怪空窗，持续给防线制造操作压力。</summary>
+        public static float WaveGap(int wave) => wave <= 2 ? 6.5f : wave <= 5 ? 5.5f : 4.8f;
 
-        /// <summary>同一波里两个官兵的间隔：头几波稀疏，越往后越密。</summary>
-        public static float SpawnInterval(int wave) => Math.Max(0.28f, wave <= 2 ? 1.3f - 0.1f * wave : 0.95f - 0.03f * wave);
+        /// <summary>同一波里两个官兵的间隔：前两波可读可操作，第 3 波起明显提密。</summary>
+        public static float SpawnInterval(int wave) => Math.Max(0.26f, wave <= 2 ? 1.18f - 0.08f * wave : 0.88f - 0.03f * wave);
 
         /// <summary>等级换算后的出手间隔。一级用基础值，之后每级按 SpeedMul 加快。</summary>
         public static float LevelCd(float cooldown, int level)
@@ -171,12 +173,12 @@ namespace Rescue.Sim
             return cooldown / (float)Math.Pow(SpeedMul, level - 1);
         }
 
-        /// <summary>普通官兵的基础血。前四波缓一缓，之后每波另加一截，第八波是开局的三倍半，一波比一波难。</summary>
+        /// <summary>普通官兵基础血量（v1.3.8 前三波平滑入戏，第 4 波起陡峭抬头：W1=8.4, W3=11.7, W8=45.7, W10=82.5）。</summary>
         public static float WaveHp(int wave)
         {
             if (wave < 1) wave = 1;
-            float grow = (float)Math.Pow(1.15, wave - 1);
-            float extra = 1f + 0.075f * Math.Max(0, wave - 4);
+            float grow = (float)Math.Pow(1.18, wave - 1);
+            float extra = 1f + 0.14f * Math.Max(0, wave - 3);
             return 8.4f * grow * extra;
         }
     }
@@ -275,100 +277,7 @@ namespace Rescue.Sim
         }
     }
 
-    /// <summary>v1.3.6 四大视觉质变肉鸽流派：同流派军令叠至 1/2/3 层时触发肉眼可见的弹道与全屏特效跃迁。</summary>
-    public enum BuildPath
-    {
-        Thunder = 0,
-        Blaze = 1,
-        Volley = 2,
-        Blade = 3,
-    }
-
-    public sealed class BuildPathDef
-    {
-        public readonly BuildPath Path;
-        public readonly string Name;
-        public readonly string ShortName;
-        public readonly string ColorHex;
-        public readonly string Tier1;
-        public readonly string Tier2;
-        public readonly string Tier3;
-
-        public BuildPathDef(BuildPath path, string name, string shortName, string colorHex, string t1, string t2, string t3)
-        {
-            Path = path; Name = name; ShortName = shortName; ColorHex = colorHex; Tier1 = t1; Tier2 = t2; Tier3 = t3;
-        }
-
-        public static readonly BuildPathDef[] All =
-        {
-            new BuildPathDef(BuildPath.Thunder, "九天玄雷", "玄雷", "8E54E9",
-                "1层：好汉每4击落玄雷", "2层：落雷3连锁并减速", "3层质变：5连全图雷劫+八卦雷阵"),
-            new BuildPathDef(BuildPath.Blaze, "焚天醉火", "醉火", "E0501E",
-                "1层：刀暴/近战附火球溅射", "2层：击杀引发炽焰殉爆", "3层质变：全屏扩散火环+烈焰焦痕"),
-            new BuildPathDef(BuildPath.Volley, "百步穿云", "穿云", "2282C4",
-                "1层：弓枪齐射附穿云冰矢", "2层：冰矢3穿透+霜雪爆裂", "3层质变：3矢扇形穿云冰矛狂潮"),
-            new BuildPathDef(BuildPath.Blade, "青龙刀罡", "刀罡", "D4962A",
-                "1层：骑/好汉每4击斩金红刀气", "2层：刀罡扩宽附击退破甲", "3层质变：十字双弧巨型剑气扫阵"),
-        };
-
-        public static BuildPathDef Get(BuildPath p) => All[(int)p];
-    }
-
-    /// <summary>局内「梁山军令三选一」：在关键波次弹出，塑造每局迥异的四大视觉质变肉鸽流派。</summary>
-    public enum DecreeId
-    {
-        DaoCrit,
-        SpearPierce,
-        BowVolley,
-        QiCharge,
-        HeroHaste,
-        GoldLuck,
-        OrphanBoost,
-        RainFavor,
-        KillBounty,
-        PromoteUnits,
-        ThunderChain,
-        BlazeRing,
-        FrostVolley,
-        BladeTempest,
-    }
-
-    public sealed class DecreeDef
-    {
-        public readonly DecreeId Id;
-        public readonly string Name;
-        public readonly string Tag;
-        public readonly string Desc;
-        public readonly string Icon;
-        public readonly BuildPath Path;
-
-        public DecreeDef(DecreeId id, string name, string tag, string desc, string icon, BuildPath path)
-        {
-            Id = id; Name = name; Tag = tag; Desc = desc; Icon = icon; Path = path;
-        }
-
-        public static readonly DecreeDef[] All =
-        {
-            new DecreeDef(DecreeId.DaoCrit, "斩马刀令", "醉火流", "刀兵25%暴击（1.8倍伤）且伤+15%，引燃醉火球", "wp_blade", BuildPath.Blaze),
-            new DecreeDef(DecreeId.SpearPierce, "长枪贯阵", "穿云流", "枪兵穿透+1人且伤+18%，齐射附穿云冰矢", "wp_spear", BuildPath.Volley),
-            new DecreeDef(DecreeId.BowVolley, "连珠神箭", "穿云流", "弓兵攻速+22%射程+0.5格，箭矢附霜雪破甲", "wp_bow", BuildPath.Volley),
-            new DecreeDef(DecreeId.QiCharge, "铁骑踏阵", "刀罡流", "骑兵击退翻倍且伤+18%，冲锋带青龙刀罡", "wp_whip", BuildPath.Blade),
-            new DecreeDef(DecreeId.HeroHaste, "天罡神威", "玄雷流", "好汉绝技蓄力快20%且伤+10%，攻击引玄雷", "ui_swords", BuildPath.Thunder),
-            new DecreeDef(DecreeId.GoldLuck, "招贤纳士", "玄雷流", "聚义出好汉字几率+10%立赠10饼，雷鸣增威", "it_wine", BuildPath.Thunder),
-            new DecreeDef(DecreeId.OrphanBoost, "义士同心", "玄雷流", "孤字助威攻速翻倍（最高快24%），雷链暴增", "it_flag", BuildPath.Thunder),
-            new DecreeDef(DecreeId.RainFavor, "及时甘霖", "刀罡流", "立获方便铲×1（满地+12饼），半价延至8秒", "shovel", BuildPath.Blade),
-            new DecreeDef(DecreeId.KillBounty, "斩将犒军", "醉火流", "每斩6官兵赏1饼立赠8饼，击杀引燃烈焰", "bun", BuildPath.Blaze),
-            new DecreeDef(DecreeId.PromoteUnits, "沙场点兵", "醉火流", "场上最多2名低阶兵立刻升1阶，全军灼焰增伤", "it_tianshu", BuildPath.Blaze),
-            new DecreeDef(DecreeId.ThunderChain, "五雷引电", "玄雷流", "天雷连锁伤害+35%，每次落雷额外减速官兵", "ui_bolt", BuildPath.Thunder),
-            new DecreeDef(DecreeId.BlazeRing, "醉火燎原", "醉火流", "醉火殉爆范围+35%且伤害+30%，连环焚营", "it_stove", BuildPath.Blaze),
-            new DecreeDef(DecreeId.FrostVolley, "穿云冰矢", "穿云流", "穿云冰矢伤害+30%并附加1.6秒霜雪减速", "wp_bow", BuildPath.Volley),
-            new DecreeDef(DecreeId.BladeTempest, "十步刀罡", "刀罡流", "刀罡剑气伤害+35%且无视官兵护甲横扫清道", "wp_blade", BuildPath.Blade),
-        };
-
-        public static DecreeDef Get(DecreeId id) => All[(int)id];
-    }
-
-    /// <summary>宿敌同步颁布的反制军令：中后期及名役/聚义厅中随玩家军令同步升级挑战，防成长后闭眼碾压。</summary>
+    /// <summary>聚义厅高难/天罡试炼/炼狱天罡的朝廷反制敕令：纯关卡升压词缀，不打断局内实时操作。</summary>
     public enum RivalDecreeId
     {
         None = 0,
