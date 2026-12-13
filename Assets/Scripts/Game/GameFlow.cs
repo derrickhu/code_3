@@ -316,9 +316,17 @@ namespace Rescue
                 return ChapterDef.Campaigns[chapter - ChapterDef.CampaignSlotBase];
             if (chapter >= ChapterDef.BioSlotBase && chapter < ChapterDef.BioSlotBase + ChapterDef.Bios.Length)
                 return ChapterDef.Bios[chapter - ChapterDef.BioSlotBase];
+            if (chapter == ChapterDef.CoopSlot)
+            {
+                string allyName = Save.HasPendingAssistHero ? $"好友·{Save.D.assistOwner}" : "";
+                var allyHero = Save.HasPendingAssistHero ? (HeroId)Save.D.assistHero : HeroId.LuZhiShen;
+                int allyStar = Save.HasPendingAssistHero ? Save.D.assistStar : 4;
+                return ChapterDef.Coop(Save.Team(), allyName, allyHero, allyStar, (uint)Environment.TickCount);
+            }
             if (chapter < ChapterDef.StoryCount) return ChapterDef.All[Mathf.Max(0, chapter)];
-            // 第 11 阵起自动进入高阶双军令升压与 1.5× 重赏，无需玩家翻找隐藏开关
-            return ChapterDef.Endless(Save.D.endlessRound, Save.Team(), (uint)Environment.TickCount, Save.D.endlessRound >= 11);
+            // 第 11 阵起自动进入高阶双军令升压，或由玩家主动开启「炼狱天罡 · 2×重赏」
+            bool inferno = Save.D.infernoMode;
+            return ChapterDef.Endless(Save.D.endlessRound, Save.Team(), (uint)Environment.TickCount, Save.D.endlessRound >= 11 || inferno, inferno);
         }
 
         void OpenBattle(int chapter, bool autoplay)

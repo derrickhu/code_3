@@ -530,19 +530,48 @@ namespace Rescue
             Ui.Label(body, $"第{BattleView.ToCn(Save.D.endlessRound)}阵　最好战绩 {Save.D.endlessBest} 阵　败一阵从头再来", 28, Pal.InkSoft,
                 new Vector2(0, 744), new Vector2(900, 40)).fontStyle = FontStyle.Bold;
 
-            // 聚义厅自动阶梯升压预告（替代原 0 点击隐藏开关：第 1–5 阵常规，第 6–10 阵铁卫，第 11+ 阵自动双军令反制+1.5×重赏）
+            // v1.3.7 聚义厅双引擎顶栏：左「炼狱天罡 · 双倍重赏」高难开关，右「双人结义共守 50 波」协作裂变入口
             int roundNow = Save.D.endlessRound;
-            bool highTier = roundNow >= 11;
-            bool midTier = roundNow >= 6 && roundNow < 11;
-            var tierBar = Ui.Framed(body, new Vector2(886, 58), new Vector2(0, 684),
-                highTier ? Pal.Hex("5A1912") : midTier ? Pal.Hex("EFE0BE") : Pal.Hex("E9D9B8"),
-                highTier ? Pal.Hex("F2B83A") : Edge, highTier ? 4f : 3f, "endlessTierBar");
-            string tierLine = highTier
-                ? $"★ 高阶天罡段（第{roundNow}阵）：敌军强化 + 双军令反制 · 胜场铜钱自动 ×1.5！"
-                : midTier
-                    ? $"★ 铁卫升压段（第{roundNow}阵）：敌军逐阶加压，第 11 阵起开启双反制 1.5×重赏"
-                    : $"本周主题【{WeeklyThemeDef.Current(LiveConfig.Now).Name}】· 每过 5 阵自动升压反制";
-            Ui.Label(tierBar.transform, tierLine, 22, highTier ? Pal.Hex("FFE699") : Pal.RedDeep, Vector2.zero, new Vector2(860, 50)).fontStyle = FontStyle.Bold;
+            bool inferno = Save.D.infernoMode;
+            bool highTier = inferno || roundNow >= 11;
+            var infBar = Ui.Framed(body, new Vector2(442, 68), new Vector2(-224, 682),
+                inferno ? Pal.Hex("6B1912") : Pal.Hex("E9D9B8"),
+                inferno ? Pal.Hex("F6C543") : Edge, inferno ? 4f : 3f, "infernoToggleBar");
+            string infText = inferno
+                ? "★ 炼狱天罡已启 · 2×双倍重赏（点关）"
+                : (highTier ? $"★ 天罡段第{roundNow}阵 · 点此启炼狱2×" : "点此开启【炼狱天罡 · 2×双倍重赏】");
+            var infLbl = Ui.Label(infBar.transform, infText, 21, inferno ? Pal.Hex("FFE699") : Pal.RedDeep, Vector2.zero, new Vector2(418, 56));
+            infLbl.fontStyle = FontStyle.Bold;
+            infLbl.resizeTextForBestFit = true; infLbl.resizeTextMinSize = 16; infLbl.resizeTextMaxSize = 21;
+            Ui.Tap(infBar, () =>
+            {
+                bool on = Save.ToggleInfernoMode();
+                Sfx.Play(on ? Snd.Hero : Snd.Tap);
+                Toast(on ? "炼狱天罡已开启！敌血×1.45双反制，胜场铜钱/残卷×2！" : "已切回常规聚义厅车轮战");
+                refill();
+            });
+
+            var coopBar = Ui.Framed(body, new Vector2(432, 68), new Vector2(226, 682),
+                Pal.Hex("293848"), Pal.Hex("F2B83A"), 4f, "coopEntryBar");
+            string coopText = Save.D.coopBestWave > 0
+                ? $"★ 结义共守 50 波（最高{Save.D.coopBestWave}波）▶"
+                : "★ 双人结义共守 50 波 · 赢十连券 ▶";
+            var coopLbl = Ui.Label(coopBar.transform, coopText, 21, Pal.Hex("FFE8A0"), Vector2.zero, new Vector2(408, 56));
+            coopLbl.fontStyle = FontStyle.Bold;
+            coopLbl.resizeTextForBestFit = true; coopLbl.resizeTextMinSize = 16; coopLbl.resizeTextMaxSize = 21;
+            Ui.Tap(coopBar, () =>
+            {
+                if (_team.Count < ChapterDef.TeamSize) { Nope($"先点满{ChapterDef.TeamSize}位好汉再进共守"); return; }
+                int fighters = 0;
+                foreach (var id in _team) if (!HeroDef.Get(id).NoAttack) fighters++;
+                if (fighters < 3) { Nope("至少带三位能出手的好汉"); return; }
+                Save.D.team.Clear();
+                foreach (var id in _team) Save.D.team.Add((int)id);
+                Save.Write();
+                Sfx.Play(Snd.Hero);
+                Destroy(layer.gameObject);
+                StartSlot(ChapterDef.CoopSlot);
+            });
 
             for (int i = 0; i < ChapterDef.TeamSize; i++)
             {

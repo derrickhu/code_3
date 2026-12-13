@@ -33,6 +33,8 @@ namespace Rescue.Sim
         ComboUlt,
         /// <summary>v1.3.6 四大视觉质变肉鸽流派触发：A=(int)BuildPath，B=层数(1..3)，P=起点，Q=目标落点，Val=波及半径或目标数，Flag=1表示3层天罡质变爆发。</summary>
         BuildProc,
+        /// <summary>v1.3.7 结义共守跨墙传饼/义兄回赠：A=传饼数，B=1表示回赠金字/0表示纯赠饼，Flag=回赠字符或槽位，P=起点，Q=终点，Text=提示语。</summary>
+        CoopGift,
     }
 
     /// <summary>A 通常是棋子 / 敌人 / 好汉的 Id；P、Q 是所在半区自己的格子坐标。</summary>

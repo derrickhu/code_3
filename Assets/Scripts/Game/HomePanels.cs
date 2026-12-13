@@ -521,6 +521,9 @@ namespace Rescue
             Ui.Tap(face, () => { _armSel = k; ShowArmory(); });
         }
 
+        bool _forgeLock0, _forgeLock1;
+        int _forgeLockWeapon = -1;
+
         public void SelectWeapon(int hero)
         {
             _armSel = hero;
@@ -530,58 +533,148 @@ namespace Rescue
         void WeaponDetail(RectTransform a, HeroDef d)
         {
             int k = (int)d.Id;
+            if (_forgeLockWeapon != k) { _forgeLockWeapon = k; _forgeLock0 = false; _forgeLock1 = false; }
             int n = Mathf.Min(5, Save.WeaponCount(k));
             bool own = n > 0;
             int slot = Save.D.rack.IndexOf(k);
             var g = Ui.GradeColor(d.WGrade);
-            var shade = Ui.Fill(a, new Color(0, 0, 0, 0.55f), true, "detail");
-            var holder = Ui.Rect(Ui.Fit(shade, 1160), "holder");
+            var shade = Ui.Fill(a, new Color(0, 0, 0, 0.62f), true, "detail");
             var move = Weapons.MoveOf(d);
-            float dy = move == WeaponMove.None ? 0f : -120f;
-            holder.anchoredPosition = new Vector2(0, 40 - dy * 0.5f);
-            Ui.Framed(holder, new Vector2(820, 1000 - dy), new Vector2(0, dy * 0.5f), Pal.Hex("F6EEDA"), g, 9f, "framedDetail");
+            bool hasMove = move != WeaponMove.None;
+            // 已缴获兵器嵌入「兵器铸魂 · 双词条洗炼」模块，收紧底部留白至黄金比例，确保双分辨率零裁切
+            float extraForge = own ? 344f : 0f;
+            float moveH = hasMove ? 112f : 0f;
+            float panelH = 886f + moveH + extraForge;
+            var holder = Ui.Rect(Ui.Fit(shade, panelH + 140f), "holder");
+            holder.anchoredPosition = Vector2.zero;
+            float topY = panelH * 0.5f;
+            Ui.Framed(holder, new Vector2(846, panelH), Vector2.zero, Pal.Hex("F6EEDA"), g, 8f, "framedDetail");
             var t = holder;
-            Ui.CloseX(holder, new Vector2(-400, 490), () => { _armSel = -1; ShowArmory(); }, 100);
+            Ui.CloseX(holder, new Vector2(-406, topY - 14f), () => { _armSel = -1; ShowArmory(); }, 96);
+
             var clip = Ui.Rect(t, "raysClip");
-            clip.anchoredPosition = new Vector2(0, 300);
-            clip.sizeDelta = new Vector2(780, 360);
+            clip.anchoredPosition = new Vector2(0, topY - 165f);
+            clip.sizeDelta = new Vector2(780, 310);
             clip.gameObject.AddComponent<RectMask2D>();
-            var rays = Ui.Icon(clip, "ui_rays", 640, Vector2.zero, "rays");
-            rays.color = g.A(own ? 0.55f : 0.2f);
+            var rays = Ui.Icon(clip, "ui_rays", 540, Vector2.zero, "rays");
+            rays.color = g.A(own ? 0.52f : 0.2f);
             Ui.Spin(rays.transform, 12f);
-            var icon = Ui.Icon(t, Weapons.Icon(d.WKind), 240, new Vector2(0, 300));
+            var icon = Ui.Icon(t, Weapons.Icon(d.WKind), 206, new Vector2(0, topY - 165f));
             if (!own) icon.color = new Color(0.25f, 0.22f, 0.18f, 0.6f);
             Tween.Pop(icon.transform, 0.35f, 0.05f);
-            Ui.Tag(t, Weapons.Grades[d.WGrade], g, new Vector2(300, 440), 140, 32);
-            Ui.Stroke(Ui.Label(t, d.Weapon, 76, Pal.Hex("B23A22"), new Vector2(0, 130), new Vector2(760, 100), TextAnchor.MiddleCenter, Fonts.Brush), Pal.Hex("FFF6E2"), 2.5f);
+            Ui.Tag(t, Weapons.Grades[d.WGrade], g, new Vector2(316, topY - 56f), 134, 30);
+            Ui.Stroke(Ui.Label(t, d.Weapon, 68, Pal.Hex("B23A22"), new Vector2(0, topY - 308f), new Vector2(760, 88), TextAnchor.MiddleCenter, Fonts.Brush), Pal.Hex("FFF6E2"), 2.5f);
             string carry = !own ? "还没缴获" : slot < 0 ? "没挂上兵器架" : "挂在兵器架第" + (slot + 1) + "格";
-            Ui.Label(t, "出自" + d.Name + "　" + carry, 34, Pal.InkSoft, new Vector2(0, 60), new Vector2(760, 50));
+            Ui.Label(t, "出自" + d.Name + "　" + carry, 30, Pal.InkSoft, new Vector2(0, topY - 368f), new Vector2(760, 42));
 
-            var box = Ui.Box(t, new Vector2(740, 330), new Vector2(0, -130), Pal.Hex("E6D9BC"), null, "statBox");
+            float statY = topY - 538f;
+            var box = Ui.Box(t, new Vector2(766, 274), new Vector2(0, statY), Pal.Hex("E6D9BC"), null, "statBox");
             box.pixelsPerUnitMultiplier = 1f;
-            Ui.Label(t, "特性：", 32, Pal.Ink, new Vector2(-260, -5), new Vector2(160, 50), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
-            Ui.Label(t, Weapons.AffixText(d.WKind), 30, Pal.RedDeep, new Vector2(70, -5), new Vector2(520, 50), TextAnchor.MiddleLeft);
-            Ui.Label(t, "阶数：", 32, Pal.Ink, new Vector2(-260, -85), new Vector2(160, 50), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            Ui.Label(t, "特性：", 28, Pal.Ink, new Vector2(-290, statY + 94f), new Vector2(120, 42), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            var affLbl = Ui.Label(t, Weapons.AffixText(d.WKind), 27, Pal.RedDeep, new Vector2(54, statY + 94f), new Vector2(586, 42), TextAnchor.MiddleLeft);
+            affLbl.resizeTextForBestFit = true; affLbl.resizeTextMinSize = 20; affLbl.resizeTextMaxSize = 27;
+            Ui.Label(t, "阶数：", 28, Pal.Ink, new Vector2(-290, statY + 34f), new Vector2(120, 42), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
             for (int i = 0; i < 5; i++)
             {
-                var seg = Ui.Box(t, new Vector2(70, 30), new Vector2(-90 + i * 76, -85), g.A(i < n ? 1f : 0.25f), null, "seg");
+                var seg = Ui.Box(t, new Vector2(70, 26), new Vector2(-120 + i * 78, statY + 34f), g.A(i < n ? 1f : 0.25f), null, "seg");
                 seg.pixelsPerUnitMultiplier = 2f;
             }
-            Ui.Label(t, "伤害：", 32, Pal.Ink, new Vector2(-260, -165), new Vector2(160, 50), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
+            Ui.Label(t, "伤害：", 28, Pal.Ink, new Vector2(-290, statY - 28f), new Vector2(120, 42), TextAnchor.MiddleLeft).fontStyle = FontStyle.Bold;
             int pct = Mathf.RoundToInt((HeroDef.ArmedMul(Mathf.Max(1, n), d.WGrade) - 1f) * 100f);
             int next = Mathf.RoundToInt((HeroDef.ArmedMul(Mathf.Min(5, n + 1), d.WGrade) - 1f) * 100f);
-            var val = Ui.Label(t, "+" + pct + "%", 52, Pal.Hex("C0392B"), new Vector2(-50, -165), new Vector2(200, 70), TextAnchor.MiddleLeft);
+            var val = Ui.Label(t, "+" + pct + "%", 46, Pal.Hex("C0392B"), new Vector2(-84, statY - 28f), new Vector2(180, 60), TextAnchor.MiddleLeft);
             val.fontStyle = FontStyle.Bold;
-            Ui.Label(t, n >= 5 ? "已满阶" : own ? $"再升一阶 → +{next}%" : "未缴获", 28, Pal.InkSoft, new Vector2(200, -165), new Vector2(320, 50), TextAnchor.MiddleLeft);
-            Ui.Label(t, "凡器+25%　利器+32%　宝器+40%　神兵+50%，每阶再+10%", 24, Pal.InkSoft, new Vector2(0, -232), new Vector2(720, 34));
-            Ui.Label(t, d.Name + "自己领到，伤害再多一成", 24, Pal.RedDeep, new Vector2(0, -266), new Vector2(720, 34));
+            Ui.Label(t, n >= 5 ? "已满阶" : own ? $"再升一阶 → +{next}%" : "未缴获", 26, Pal.InkSoft, new Vector2(180, statY - 28f), new Vector2(340, 42), TextAnchor.MiddleLeft);
+            Ui.Label(t, "凡器+25% 利器+32% 宝器+40% 神兵+50%，每阶+10% · 原主佩戴再+10%", 22, Pal.InkSoft, new Vector2(0, statY - 96f), new Vector2(740, 34));
 
-            if (move != WeaponMove.None)
+            float curY = statY - 150f;
+            if (hasMove)
             {
-                var mv = Ui.Framed(t, new Vector2(740, 104), new Vector2(0, -360), Pal.Hex("FBE3CF"), Pal.Hex("B0451F"), 4f, "move");
-                Ui.Tag(mv.transform, "名兵招式", Pal.Hex("B0451F"), new Vector2(-280, 22), 140, 24);
-                Ui.Stroke(Ui.Label(mv.transform, Weapons.MoveName(move), 38, Pal.Hex("B0451F"), new Vector2(10, 22), new Vector2(400, 50), TextAnchor.MiddleLeft, Fonts.Brush), Pal.Hex("FFF6E2"), 2f);
-                Ui.Label(mv.transform, Weapons.MoveText(move), 28, Pal.Ink, new Vector2(0, -24), new Vector2(700, 44), TextAnchor.MiddleLeft);
+                var mv = Ui.Framed(t, new Vector2(766, 98), new Vector2(0, curY - 49f), Pal.Hex("FBE3CF"), Pal.Hex("B0451F"), 4f, "move");
+                Ui.Tag(mv.transform, "名兵招式", Pal.Hex("B0451F"), new Vector2(-290, 22), 132, 22);
+                Ui.Stroke(Ui.Label(mv.transform, Weapons.MoveName(move), 34, Pal.Hex("B0451F"), new Vector2(12, 22), new Vector2(400, 44), TextAnchor.MiddleLeft, Fonts.Brush), Pal.Hex("FFF6E2"), 2f);
+                Ui.Label(mv.transform, Weapons.MoveText(move), 25, Pal.Ink, new Vector2(0, -24), new Vector2(720, 38), TextAnchor.MiddleLeft);
+                curY -= 112f;
+            }
+
+            if (own)
+            {
+                // v1.3.7 兵器铸魂 · 双词条洗炼（黑漆鎏金尊享槽）
+                int s0 = Save.WeaponSoul(k, 0);
+                int s1 = Save.WeaponSoul(k, 1);
+                if (s0 <= 0) _forgeLock0 = false;
+                if (s1 <= 0) _forgeLock1 = false;
+                bool anyLock = _forgeLock0 || _forgeLock1;
+                int forgeCost = anyLock ? WeaponForgeRules.LockCoinCost : WeaponForgeRules.CoinCost;
+                int adForgeLeft = Save.ForgeAdLeft;
+
+                float forgeY = curY - 168f;
+                var fCard = Ui.PrestigeCard(t, new Vector2(766, 326), new Vector2(0, forgeY), Pal.Hex("2B1E14"), 2, "weaponForgeBox");
+                var ft = fCard.transform;
+                Ui.Label(ft, "兵器铸魂 · 双词条洗炼", 34, Pal.Hex("FFE7A0"), new Vector2(-150, 128), new Vector2(420, 44), TextAnchor.MiddleLeft, Fonts.Brush);
+                Ui.Label(ft, $"再洗 {Save.ForgePityLeft} 次必出绝品/天罡", 22, Pal.Hex("F2B96E"), new Vector2(210, 128), new Vector2(310, 38), TextAnchor.MiddleRight).fontStyle = FontStyle.Bold;
+
+                void SoulRow(int slotIdx, int code, bool locked, float ry)
+                {
+                    int tier = WeaponForgeRules.Tier(code);
+                    var row = Ui.Skin(ft, Ui.SkinSlot, new Vector2(716, 68), new Vector2(0, ry), Color.white, "soulRow_" + slotIdx);
+                    var rt = row.transform;
+                    Ui.Tag(rt, WeaponForgeRules.TierName(tier), Pal.Hex(WeaponForgeRules.TierHex(tier)), new Vector2(-282, 0), 96, 22);
+                    var txtCol = tier >= 4 ? Pal.Hex("FFD878") : tier == 3 ? Pal.Hex("E3B8FF") : tier == 2 ? Pal.Hex("9ED6FF") : tier == 1 ? Pal.Hex("A8E6A3") : Pal.Hex("A89B88");
+                    var sl = Ui.Label(rt, WeaponForgeRules.Format(code), 24, txtCol, new Vector2(-16, 0), new Vector2(436, 48), TextAnchor.MiddleLeft);
+                    sl.fontStyle = tier >= 3 ? FontStyle.Bold : FontStyle.Normal;
+                    sl.resizeTextForBestFit = true; sl.resizeTextMinSize = 18; sl.resizeTextMaxSize = 24;
+
+                    if (code > 0)
+                    {
+                        var lockBg = Ui.Framed(rt, new Vector2(118, 46), new Vector2(284, 0), locked ? Pal.Hex("C8281E") : Pal.Hex("46372B"), locked ? Pal.GoldBright : Pal.Hex("8C7659"), 3f, "lockBtn_" + slotIdx);
+                        Ui.Label(lockBg.transform, locked ? "已锁定" : "锁定", 22, Pal.Hex("FFF4D8"), Vector2.zero, new Vector2(108, 40)).fontStyle = FontStyle.Bold;
+                        Ui.Tap(lockBg, () =>
+                        {
+                            if (slotIdx == 0) _forgeLock0 = !_forgeLock0;
+                            else _forgeLock1 = !_forgeLock1;
+                            if (_forgeLock0 && _forgeLock1)
+                            {
+                                if (slotIdx == 0) _forgeLock1 = false;
+                                else _forgeLock0 = false;
+                            }
+                            Sfx.Play(Snd.Tap);
+                            ShowArmory();
+                        });
+                    }
+                }
+                SoulRow(0, s0, _forgeLock0, 56f);
+                SoulRow(1, s1, _forgeLock1, -22f);
+
+                bool canCoinForge = Save.D.coins >= forgeCost;
+                Ui.CartoonBtn(ft, $"铜钱洗炼 {forgeCost}", new Vector2(340, 82), new Vector2(-180, -108),
+                    canCoinForge ? Ui.BtnYellow : Ui.BtnDark, () =>
+                    {
+                        if (!Save.ForgeWeapon(k, _forgeLock0, _forgeLock1, false, out int r0, out int r1, out var err)) { Nope(err); return; }
+                        int bestT = Mathf.Max(WeaponForgeRules.Tier(r0), WeaponForgeRules.Tier(r1));
+                        Sfx.Play(bestT >= 3 ? Snd.Join : Snd.Merge);
+                        Toast(bestT >= 4 ? "铸出【天罡红金】神魂词条！" : bestT == 3 ? "铸出【绝品紫】词条！" : "铸魂洗炼完成，战中自动生效");
+                        Refresh();
+                        ShowArmory();
+                    }, 30, "coin", canCoinForge ? Edge : Pal.Paper);
+
+                string adForgeLabel = adForgeLeft > 0 ? $"免费精铸 (剩{adForgeLeft})" : "今日精铸已满";
+                var adBtn = Ui.CartoonBtn(ft, adForgeLabel, new Vector2(340, 82), new Vector2(180, -108),
+                    adForgeLeft > 0 ? Ui.BtnRed : Ui.BtnDark, () =>
+                    {
+                        if (Save.ForgeAdLeft <= 0) { Nope("今日免费精铸已用完，可用铜钱洗炼"); return; }
+                        AdStub.Show("兵器精铸", () =>
+                        {
+                            if (!Save.ForgeWeapon(k, _forgeLock0, _forgeLock1, true, out int r0, out int r1, out var err)) { Nope(err); return; }
+                            int bestT = Mathf.Max(WeaponForgeRules.Tier(r0), WeaponForgeRules.Tier(r1));
+                            Sfx.Play(bestT >= 3 ? Snd.Join : Snd.Merge);
+                            Toast(bestT >= 4 ? "精铸大吉！出【天罡红金】神魂词条！" : "精铸必出珍品以上词条！");
+                            Refresh();
+                            ShowArmory();
+                        });
+                    }, 28, "ui_video");
+                if (adForgeLeft > 0) Ui.AddSheen(adBtn.Find("body") as RectTransform, 3.2f, 0.34f);
+                curY -= 344f;
             }
 
             int camIdx = ChapterDef.CampaignForWeapon(d.Id);
@@ -600,50 +693,51 @@ namespace Rescue
                 tip = $"水泊名役「{ChapterDef.Campaigns[camIdx].Name}」首通还能再夺一把直升 {n + 1} 阶！";
             else
                 tip = !own ? "入伙之后，凑出他的名字或在他出场的回目里撑过四波，才有机会缴获"
-                    : move != WeaponMove.None ? "特性和招式都跟兵器走，谁领到谁使。"
-                    : "特性跟兵器走，谁领到谁使。";
-            var tipL = Ui.Label(t, tip, 26, (!own && camOpen) ? Pal.RedDeep : Pal.Willow, new Vector2(0, -330 + dy), new Vector2(760, 52));
+                    : "特性、名兵招式与铸魂双词条全部随兵器生效，挂上兵器架即可进战。";
+            var tipL = Ui.Label(t, tip, 24, (!own && camOpen) ? Pal.RedDeep : Pal.Willow, new Vector2(0, -topY + 146f), new Vector2(760, 44));
             tipL.resizeTextForBestFit = true;
             tipL.resizeTextMinSize = 18;
-            tipL.resizeTextMaxSize = 26;
+            tipL.resizeTextMaxSize = 24;
+
+            float btnY = -topY + 68f;
             if (own)
             {
                 int value = Save.RecycleValue(k);
                 string sell = value > 0 ? "回收+" + value : "回收";
                 if (slot < 0)
                 {
-                    Ui.CartoonBtn(t, "挂上兵器架", new Vector2(300, 100), new Vector2(-150, -420 + dy), Ui.BtnRed, () =>
+                    Ui.CartoonBtn(t, "挂上兵器架", new Vector2(320, 92), new Vector2(-170, btnY), Ui.BtnRed, () =>
                     {
                         if (!Save.PutOnRack(k, out var err)) { Nope(err); return; }
                         Sfx.Play(Snd.Merge);
                         _armSel = -1;
                         ShowArmory();
-                    }, 42);
-                    Ui.CartoonBtn(t, sell, new Vector2(240, 100), new Vector2(160, -420 + dy), Ui.BtnYellow, () => { Recycle(d.Id); ShowArmory(); }, 38, null, Edge);
+                    }, 40);
+                    Ui.CartoonBtn(t, sell, new Vector2(260, 92), new Vector2(180, btnY), Ui.BtnYellow, () => { Recycle(d.Id); ShowArmory(); }, 36, null, Edge);
                 }
                 else
                 {
-                    Ui.CartoonBtn(t, "取下", new Vector2(220, 100), new Vector2(-250, -420 + dy), Ui.BtnDark, () =>
+                    Ui.CartoonBtn(t, "取下", new Vector2(226, 92), new Vector2(-254, btnY), Ui.BtnDark, () =>
                     {
                         Save.TakeOffRack(k);
                         _armSel = -1;
                         ShowArmory();
-                    }, 42);
-                    Ui.CartoonBtn(t, slot == 0 ? "已在第一格" : "放第一格", new Vector2(220, 100), new Vector2(0, -420 + dy), slot == 0 ? Ui.BtnDark : Ui.BtnRed, () =>
+                    }, 38);
+                    Ui.CartoonBtn(t, slot == 0 ? "已在第一格" : "放第一格", new Vector2(236, 92), new Vector2(0, btnY), slot == 0 ? Ui.BtnDark : Ui.BtnRed, () =>
                     {
                         if (slot == 0) return;
                         Save.RackToFront(k);
                         Sfx.Play(Snd.Merge);
                         ShowArmory();
-                    }, slot == 0 ? 32 : 40);
-                    Ui.CartoonBtn(t, sell, new Vector2(220, 100), new Vector2(250, -420 + dy), Ui.BtnYellow, () => { Recycle(d.Id); ShowArmory(); }, 36, null, Edge);
+                    }, slot == 0 ? 30 : 38);
+                    Ui.CartoonBtn(t, sell, new Vector2(226, 92), new Vector2(254, btnY), Ui.BtnYellow, () => { Recycle(d.Id); ShowArmory(); }, 34, null, Edge);
                 }
             }
             else if (camAvail)
             {
                 var camCh = ChapterDef.Campaigns[camIdx];
                 int targetCam = camIdx;
-                Ui.CartoonBtn(t, camOpen ? $"去「{camCh.Name}」夺取" : "查看水泊名役", new Vector2(500, 102), new Vector2(0, -420 + dy),
+                Ui.CartoonBtn(t, camOpen ? $"去「{camCh.Name}」夺取" : "查看水泊名役", new Vector2(500, 96), new Vector2(0, btnY),
                     camOpen ? Ui.BtnRed : Ui.BtnBlue, () =>
                     {
                         _armSel = -1;

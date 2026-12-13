@@ -941,9 +941,35 @@ namespace Rescue
                 var bp = BuildPathDef.Get(domPath);
                 buildBadge = domTier >= 3 ? $" · {bp.ShortName}质变" : $" · {bp.ShortName}{domTier}/3";
             }
-            _waveText.text = (M.Chapter.MaxWaves > 0
-                ? (M.Wave > 0 ? $"第 {M.Wave}/{M.Chapter.MaxWaves} 波" : $"共 {M.Chapter.MaxWaves} 波")
-                : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + (buildBadge.Length > 0 ? buildBadge : " · 宿敌" + M.Chapter.RivalName);
+            if (M.Chapter.IsCoop)
+            {
+                _waveText.text = (M.Wave > 0 ? $"共守第 {M.Wave}/{M.Chapter.MaxWaves} 波" : "双人备战")
+                    + (buildBadge.Length > 0 ? buildBadge : " · " + M.Chapter.RivalName);
+                if (_intelText != null && _intelBg != null)
+                {
+                    if (p.CoopGiftCd > 0.1f)
+                    {
+                        _intelText.text = $"赠饼 {Mathf.CeilToInt(p.CoopGiftCd)}秒";
+                        _intelBg.color = Pal.Hex("3E3228");
+                    }
+                    else if (p.CanSendCoopGift)
+                    {
+                        _intelText.text = $"跨墙赠饼({CoopRules.GiftCostBuns})";
+                        _intelBg.color = Pal.Hex("B83222");
+                    }
+                    else
+                    {
+                        _intelText.text = $"跨墙赠饼({CoopRules.GiftCostBuns})";
+                        _intelBg.color = Pal.Hex("5A3628");
+                    }
+                }
+            }
+            else
+            {
+                _waveText.text = (M.Chapter.MaxWaves > 0
+                    ? (M.Wave > 0 ? $"第 {M.Wave}/{M.Chapter.MaxWaves} 波" : $"共 {M.Chapter.MaxWaves} 波")
+                    : (M.Wave > 0 ? $"第 {M.Wave} 波" : "备战")) + (buildBadge.Length > 0 ? buildBadge : " · 宿敌" + M.Chapter.RivalName);
+            }
             SyncRecipeStrip();
             float next = M.NextWaveIn;
             if (_wallAlertT > 0f) _wallAlertT -= Time.deltaTime;
@@ -1683,6 +1709,37 @@ namespace Rescue
                 case Ev.BuildProc:
                     PlayBuildProcFx(ev);
                     break;
+                case Ev.CoopGift:
+                {
+                    var from = World(ev.Side, ev.P);
+                    var to = World(1 - ev.Side, ev.Q);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float delay = 0.05f * k;
+                        After(delay, () =>
+                        {
+                            var ctrl = (from + to) * 0.5f + new Vector2(UnityEngine.Random.Range(-1.1f, 1.1f), 0f);
+                            NewSpriteFx(Art.Img("bun"), Color.white, from, Vector2.one * 0.42f, 66, 0.52f, (f, t) =>
+                            {
+                                float u = 1f - t;
+                                f.Go.transform.localPosition = u * u * from + 2f * u * t * ctrl + t * t * to;
+                                f.Go.transform.localRotation = Quaternion.Euler(0, 0, t * 360f);
+                            });
+                        });
+                    }
+                    NewDualFx("vfx_blade_seal", Color.white.A(0.9f), Pal.GoldBright, to, Vector2.one * 2.6f, 62, 0.65f, (f, k) =>
+                    {
+                        float s = Mathf.Lerp(0.8f, 2.7f, Tween.OutCubic(k));
+                        f.Go.transform.localScale = new Vector3(s, s * 0.66f, 1f);
+                        f.Go.transform.localRotation = Quaternion.Euler(0, 0, k * 80f);
+                        f.Sr.color = Color.white.A(0.9f * (k < 0.45f ? 1f : 1f - (k - 0.45f) / 0.55f));
+                    }, 1.24f, 0.48f);
+                    Sfx.Play(mine ? Snd.Join : Snd.Rain, 0.85f);
+                    if (mine) _shake = Mathf.Max(_shake, 0.6f);
+                    WallNotice(ev.Text, 3.0f);
+                    FloatText(new Vector2(0f, MyBottom + Board.Rows * 0.5f + 0.5f), ev.Text, Pal.GoldBright, 0.34f, 1.5f);
+                    break;
+                }
             }
         }
 
@@ -2285,8 +2342,31 @@ namespace Rescue
                     CycleSpeed();
                     return;
                 }
-                if ((_intelRoot != null && In(w, _intelRoot.localPosition, new Vector2(1.48f, 0.58f)))
-                    || (_recipeRoot != null && In(w, _recipeRoot.localPosition, new Vector2(2.24f, 1.12f)))
+                if (_intelRoot != null && In(w, _intelRoot.localPosition, new Vector2(1.48f, 0.58f)))
+                {
+                    if (M.Chapter.IsCoop)
+                    {
+                        var pl = M.Player;
+                        if (pl.SendCoopBuns())
+                        {
+                            Tween.Punch(_intelRoot, 0.22f);
+                            _rowRefresh = true;
+                        }
+                        else
+                        {
+                            Sfx.Play(Snd.Deny);
+                            string tip = pl.CoopGiftCd > 0.1f ? $"跨墙赠饼冷却中（剩 {Mathf.CeilToInt(pl.CoopGiftCd)} 秒）"
+                                : pl.EmptyCampSlots <= 0 ? "山寨已满，先挪空 1 格收义兄金字"
+                                : $"需要 {CoopRules.GiftCostBuns} 炊饼才能跨墙传粮助义兄";
+                            WallNotice(tip, 2.2f);
+                        }
+                        return;
+                    }
+                    Sfx.Play(Snd.Tap, 0.7f);
+                    ShowChapterIntel();
+                    return;
+                }
+                if ((_recipeRoot != null && In(w, _recipeRoot.localPosition, new Vector2(2.24f, 1.12f)))
                     || In(w, new Vector2(-0.12f, TopY), new Vector2(2.6f, 0.78f))
                     || In(w, new Vector2(0f, WallY), new Vector2(3.3f, 0.42f)))
                 {

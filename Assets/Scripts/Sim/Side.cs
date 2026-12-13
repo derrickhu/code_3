@@ -77,6 +77,8 @@ namespace Rescue.Sim
         public int AssistHero = -1;
         public int AssistStar = SocialAssistRules.MinAssistStar;
         public string AssistOwner = "";
+        /// <summary>v1.3.7 兵器铸魂双词条（weaponHeroId -> [slot0, slot1]）。</summary>
+        public Dictionary<int, int[]> WeaponSouls;
 
         public int RelicLv(int itemId, bool ownedFlag)
         {
@@ -149,6 +151,9 @@ namespace Rescue.Sim
         /// <summary>v1.3.1 双将合体绝技：当前冷却与累计释放次数（首次双将同场即刻满能量就绪）。</summary>
         public float ComboCd;
         public int CombosCast;
+        /// <summary>v1.3.7 结义共守跨墙传饼冷却与累计赠饼次数。</summary>
+        public float CoopGiftCd;
+        public int CoopGiftsSent;
 
         /// <summary>本局已选中的「梁山军令」。</summary>
         public readonly List<DecreeId> Decrees = new List<DecreeId>();
@@ -468,6 +473,7 @@ namespace Rescue.Sim
         /// <summary>对称跨墙施压：向对面半区投送奇兵，打破单机塔防孤立感，也让中后期宿敌形成持续压迫。</summary>
         public bool TrySendPressure(EnemyKind kind, V2 fromPos, string reason, bool bypassCd = false)
         {
+            if (M.Chapter.IsCoop) return false; // 结义共守模式上下同心，绝不向友军派怪
             var other = M.Sides[1 - Index];
             if (other == null || other.Dead || M.Over) return false;
             if (!bypassCd)
@@ -1351,10 +1357,78 @@ namespace Rescue.Sim
 
         public float GearMul(HeroDef wearer) => WeaponMul(wearer);
 
+        /// <summary>v1.3.7 双人结义共守：花 12 炊饼跨墙传粮助义兄，义兄获 18 饼+双方 5 秒狂速，并立刻回赠我方 1 枚听牌急需金字！</summary>
+        public bool CanSendCoopGift => M.Chapter.IsCoop && !Dead && !M.Over && CoopGiftCd <= 0f && Buns >= CoopRules.GiftCostBuns && EmptyCampSlots > 0;
+
+        public bool SendCoopBuns()
+        {
+            if (!CanSendCoopGift) return false;
+            var ally = M.Sides[1 - Index];
+            if (ally == null || ally.Dead) return false;
+            Buns -= CoopRules.GiftCostBuns;
+            ally.Buns += CoopRules.GiftAllyBuns;
+            HasteAllT = Math.Max(HasteAllT, CoopRules.GiftHasteSec);
+            ally.HasteAllT = Math.Max(ally.HasteAllT, CoopRules.GiftHasteSec);
+            CoopGiftCd = CoopRules.GiftCooldown;
+            CoopGiftsSent++;
+
+            int slot = -1;
+            for (int i = 0; i < Camp.Length; i++) if (Camp[i] == null) { slot = i; break; }
+            int backType = 0;
+            int backFlag = 0;
+            string msg;
+            if (slot >= 0)
+            {
+                if (TryPickNeededHeroChar(out char missChar))
+                {
+                    Camp[slot] = Piece.Hero(missChar, 2);
+                    backType = 1;
+                    backFlag = missChar;
+                    msg = $"跨墙传饼！义兄回赠 2 级金字「{missChar}」+ 全军狂速！";
+                }
+                else
+                {
+                    var pickHero = Pool.Count > 0 ? Pool[_rng.Range(0, Pool.Count)] : HeroDef.Get(HeroId.WuSong);
+                    char ch = pickHero.Name[0];
+                    Camp[slot] = Piece.Hero(ch, 2);
+                    backType = 1;
+                    backFlag = ch;
+                    msg = $"跨墙传饼！义兄回赠 2 级金字「{ch}」+ 全军狂速！";
+                }
+            }
+            else msg = "跨墙传饼成功！双方全军狂速 5 秒！";
+
+            Emit(new SimEvent
+            {
+                Type = Ev.CoopGift,
+                A = CoopRules.GiftAllyBuns,
+                B = backType,
+                Flag = backFlag,
+                P = new V2(Board.Cols * 0.5f, Board.Rows - 0.5f),
+                Q = new V2(Board.Cols * 0.5f, 0.5f),
+                Text = msg,
+            });
+            return true;
+        }
+
         WeaponAffix AffixOf(HeroDef wearer)
         {
             var w = GearOf(wearer);
-            return w == null ? WeaponAffix.Bare : Weapons.Affix(w, wearer);
+            if (w == null) return WeaponAffix.Bare;
+            var aff = Weapons.Affix(w, wearer);
+            if (Items != null && Items.WeaponSouls != null && Items.WeaponSouls.TryGetValue((int)w.Id, out var souls) && souls != null && souls.Length >= 2)
+                WeaponForgeRules.ApplySouls(ref aff, souls[0], souls[1], out _);
+            return aff;
+        }
+
+        float WeaponSoulBossMul(HeroDef wearer)
+        {
+            var w = GearOf(wearer);
+            if (w == null || Items == null || Items.WeaponSouls == null) return 1f;
+            if (!Items.WeaponSouls.TryGetValue((int)w.Id, out var souls) || souls == null || souls.Length < 2) return 1f;
+            var dummy = WeaponAffix.Bare;
+            WeaponForgeRules.ApplySouls(ref dummy, souls[0], souls[1], out float bossMul);
+            return bossMul;
         }
 
         /// <summary>战场词缀/演武军令对这名好汉的伤害倍率。</summary>
@@ -1964,6 +2038,7 @@ namespace Rescue.Sim
             if (Dead) return;
             EnemySlowT = Math.Max(0, EnemySlowT - dt);
             _blazeBurstCd = Math.Max(0, _blazeBurstCd - dt);
+            CoopGiftCd = Math.Max(0, CoopGiftCd - dt);
             HasteAllT = Math.Max(0, HasteAllT - dt);
             ItemHasteT = Math.Max(0, ItemHasteT - dt);
             WarDrumT = Math.Max(0, WarDrumT - dt);
@@ -3018,6 +3093,8 @@ namespace Rescue.Sim
             if (M.HasRivalDecree(RivalDecreeId.IronArmor) && src == null) dmg *= 0.88f;
             if (src != null && (e.Def.Armor > 0 || e.Boss != null) && HasBondTrait(src.Id, BondTrait.PierceCrit))
                 dmg *= 1.10f;
+            if (src != null && (e.Boss != null || e.IsBig))
+                dmg *= WeaponSoulBossMul(src);
             e.Hp -= dmg;
             Emit(new SimEvent { Type = Ev.Hit, A = e.Id, B = src != null ? 1 : 0, Val = dmg, Flag = flag, P = e.Pos });
             if (e.Hp > 0) return;

@@ -155,6 +155,16 @@ namespace Rescue
         public int assistStar = SocialAssistRules.MinAssistStar;
         public string assistOwner = "";
         public string friendHelpDay = "";
+        /// <summary>v1.3.7 兵器铸魂双词条、洗炼保底与每日免费视频精铸。</summary>
+        public List<int> weaponSoul0 = new List<int>();
+        public List<int> weaponSoul1 = new List<int>();
+        public int forgePity;
+        public string forgeAdDay = "";
+        public int forgeAdUsed;
+        /// <summary>v1.3.7 双人结义共守 50 波最高波次与已领里程碑，及聚义厅「炼狱天罡」高难开关。</summary>
+        public int coopBestWave;
+        public List<int> coopMilestones = new List<int>();
+        public bool infernoMode;
 
         public Loadout PeekLoadout()
         {
@@ -174,11 +184,17 @@ namespace Rescue
                 WeeklyTheme = WeeklyThemeDef.Current(LiveConfig.Now).Index,
             };
             if (rack != null)
+            {
+                l.WeaponSouls = new Dictionary<int, int[]>();
                 foreach (var w in rack)
                 {
                     l.Rack.Add(w);
                     l.RackLv.Add(Save.WeaponCount(w));
+                    int s0 = Save.WeaponSoul(w, 0);
+                    int s1 = Save.WeaponSoul(w, 1);
+                    if (s0 > 0 || s1 > 0) l.WeaponSouls[w] = new[] { s0, s1 };
                 }
+            }
             if (bioCleared != null && bioCleared.Count > 0)
             {
                 l.BioTiers = new Dictionary<HeroId, int>();

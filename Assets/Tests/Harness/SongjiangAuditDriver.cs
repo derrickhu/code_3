@@ -479,6 +479,50 @@ namespace Songjiang.TestHarness
                 SettleFrames = 10,
                 ExtraWaitSec = 0.40f,
             },
+            new AuditScenario
+            {
+                Id = "weapon_forge_v137",
+                Label = "战役三 v1.3.7（兵器铸魂 · 双词条洗炼黑漆鎏金槽 + 红金/紫词条锁）",
+                EnterRoutine = () => Enter(() =>
+                {
+                    var h = OpenHomeWith(ChapterDef.StoryCount, false);
+                    int wid = (int)HeroId.LinChong;
+                    Save.GrantCampaignWeapon(HeroId.LinChong);
+                    Save.GrantCampaignWeapon(HeroId.LinChong);
+                    Save.PutOnRack(wid, out _);
+                    Save.D.coins = 1280;
+                    // 预置 1 条天罡红金破军 + 1 条绝品紫疾蓄供视觉检视
+                    while (Save.D.weaponSoul0.Count <= wid) Save.D.weaponSoul0.Add(0);
+                    while (Save.D.weaponSoul1.Count <= wid) Save.D.weaponSoul1.Add(0);
+                    Save.D.weaponSoul0[wid] = WeaponForgeRules.Encode(4, WeaponSoulKind.DmgPct);
+                    Save.D.weaponSoul1[wid] = WeaponForgeRules.Encode(3, WeaponSoulKind.UltHaste);
+                    Save.D.forgePity = 7;
+                    h.SelectWeapon(wid);
+                }),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.45f,
+            },
+            new AuditScenario
+            {
+                Id = "battle_coop50_v137",
+                Label = "战役三 v1.3.7（双人结义共守 50 波 · 6心共享防线 + 跨墙赠饼实机）",
+                IsGameplayStage = true,
+                EnterRoutine = () => Enter(() =>
+                {
+                    SeedState(ChapterDef.StoryCount, false);
+                    var b = GameFlow.AuditInstance.AuditOpenBattle(ChapterDef.CoopSlot);
+                    if (b != null)
+                    {
+                        b.ShotPlay();
+                        b.StopAuto();
+                        b.M.Wave = 10;
+                        b.M.Player.Buns = 72;
+                        b.M.Player.SendCoopBuns();
+                    }
+                }),
+                SettleFrames = 10,
+                ExtraWaitSec = 0.30f,
+            },
         };
 
         static List<AuditIssue> AssertMatchToBattleAndUiFillContract()

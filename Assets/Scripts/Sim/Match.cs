@@ -25,6 +25,7 @@ namespace Rescue.Sim
         float _nextWaveT = Tuning.FirstWaveAt;
         int _nextEnemyId = 1;
         readonly HashSet<int> _eliteBountyWaves = new HashSet<int>();
+        float _coopAllyGiftT = CoopRules.AllyAutoGiftInterval;
 
         /// <summary>局内「梁山军令三选一」当前待选列表（null 表示无待选）。</summary>
         public DecreeId[] PendingDecrees;
@@ -52,7 +53,16 @@ namespace Rescue.Sim
             Sides[0] = new Side(0, this, false, seed * 7 + 1, playerItems);
             Sides[1] = new Side(1, this, true, seed * 13 + 5, WeaponLadder.ForRival(chapter, WeaponLadder.Power(playerItems)));
             Sides[1].IncomeMul = chapter.RivalIncome;
-            if (chapter.MaxWaves > 0) _nextWaveT = 8.5f;
+            if (chapter.IsCoop)
+            {
+                // 结义共守模式：双人共享 6 颗心防线，上方义兄携带王牌名将并自动助阵
+                Sides[0].MaxHp = Math.Max(Sides[0].MaxHp, CoopRules.SharedHearts);
+                Sides[0].Hp = Sides[0].MaxHp;
+                Sides[1].MaxHp = CoopRules.SharedHearts;
+                Sides[1].Hp = CoopRules.SharedHearts;
+                _nextWaveT = 7.5f;
+            }
+            else if (chapter.MaxWaves > 0) _nextWaveT = 8.5f;
         }
 
         public bool FinalWaveSpawned => Chapter.MaxWaves > 0 && Wave >= Chapter.MaxWaves && _qi >= _queue.Count;
@@ -80,6 +90,43 @@ namespace Rescue.Sim
             }
 
             foreach (var s in Sides) s.Tick(dt);
+
+            if (Chapter.IsCoop)
+            {
+                // 结义共守：上下双赛道共享梁山防线血量（取两者较低值同步），且义兄定期自动跨墙助饼
+                int sharedHp = Math.Min(Player.Hp, Rival.Hp);
+                if (sharedHp != Player.Hp) Player.Hp = sharedHp;
+                if (sharedHp != Rival.Hp) Rival.Hp = sharedHp;
+                _coopAllyGiftT -= dt;
+                if (_coopAllyGiftT <= 0f && !Player.Dead)
+                {
+                    _coopAllyGiftT = CoopRules.AllyAutoGiftInterval;
+                    Player.Buns += CoopRules.AllyAutoGiftBuns;
+                    Events.Add(new SimEvent
+                    {
+                        Type = Ev.CoopGift,
+                        Side = 1,
+                        A = CoopRules.AllyAutoGiftBuns,
+                        B = 0,
+                        P = new V2(Board.Cols * 0.5f, Board.Rows * 0.5f),
+                        Q = new V2(Board.Cols * 0.5f, Board.Rows * 0.5f),
+                        Text = $"{Chapter.RivalName}跨墙送来 {CoopRules.AllyAutoGiftBuns} 炊饼！",
+                    });
+                }
+                if (sharedHp <= 0)
+                {
+                    Over = true;
+                    Winner = 1;
+                    Events.Add(new SimEvent { Type = Ev.End, A = 1 });
+                }
+                else if (FinalWaveSpawned && !Player.HasAliveEnemy() && !Rival.HasAliveEnemy())
+                {
+                    Over = true;
+                    Winner = 0;
+                    Events.Add(new SimEvent { Type = Ev.End, A = 0 });
+                }
+                return;
+            }
 
             bool p = Player.Dead, r = Rival.Dead;
             if (p || r)
@@ -117,13 +164,15 @@ namespace Rescue.Sim
                 _queue.Add(k);
             }
 
-            bool elite = Chapter.MaxWaves > 0 ? Wave == Chapter.MaxWaves - 1 : (Wave >= 6 && Wave % 3 == 0);
+            bool elite = Chapter.IsCoop ? (Wave >= 5 && Wave % 5 == 0)
+                : Chapter.MaxWaves > 0 ? Wave == Chapter.MaxWaves - 1 : (Wave >= 6 && Wave % 3 == 0);
             if (elite)
             {
                 int bu = Math.Max(1, Wave / 6);
                 for (int i = 0; i < bu; i++) _queue.Insert(Math.Min(_queue.Count, (i + 1) * _queue.Count / (bu + 1)), EnemyKind.Bu);
             }
-            bool boss = Chapter.MaxWaves > 0 ? Wave == Chapter.MaxWaves : Wave % 8 == 0;
+            bool boss = Chapter.IsCoop ? (Wave > 0 && Wave % 10 == 0)
+                : Chapter.MaxWaves > 0 ? Wave == Chapter.MaxWaves : Wave % 8 == 0;
             if (boss) _queue.Add(EnemyKind.Boss);
 
             Events.Add(new SimEvent { Type = Ev.WaveStart, A = Wave, Side = -1 });
@@ -131,12 +180,18 @@ namespace Rescue.Sim
             if (boss) Events.Add(new SimEvent { Type = Ev.BossSpawn, A = Wave, Side = -1, Text = Chapter.Boss.Name });
             if (HasRivalDecree(RivalDecreeId.CrossPressure) && !Player.Dead)
                 SpawnOn(Player, EnemyKind.Jia, 0f);
-            // 聚义厅升压保鲜：第5/10/15阵或「天罡试炼」第1波即亮出朝廷反制敕令，天罡试炼第6波再叠一道
-            if (Chapter.IsEndless && Wave == 1 && EndlessEscalationRules.OpeningRivalDecree(Chapter.Round, Chapter.TiangangTrial))
+            // 聚义厅升压保鲜：第5/10/15阵或「天罡试炼/炼狱天罡」第1波即亮出朝廷反制敕令，炼狱模式首波直接双敕令
+            if (Chapter.IsEndless && Wave == 1 && (Chapter.Inferno || EndlessEscalationRules.OpeningRivalDecree(Chapter.Round, Chapter.TiangangTrial)))
+            {
                 TriggerEscalationRivalDecree();
+                if (Chapter.Inferno) TriggerEscalationRivalDecree();
+            }
             else if (Chapter.IsEndless && Chapter.TiangangTrial && Wave == 6)
                 TriggerEscalationRivalDecree();
-            if (Chapter.MaxWaves == 0 && !HasPendingDecree && (Wave == 4 || Wave == 6 || Wave == 8 || (Chapter.IsEndless && Wave == 12)))
+            bool offerWave = Chapter.IsCoop
+                ? (Wave == 4 || Wave == 8 || Wave == 12 || Wave == 18 || Wave == 25 || Wave == 35)
+                : (Chapter.MaxWaves == 0 && (Wave == 4 || Wave == 6 || Wave == 8 || (Chapter.IsEndless && Wave == 12)));
+            if (!HasPendingDecree && offerWave)
                 OpenDecreeOffer();
         }
 

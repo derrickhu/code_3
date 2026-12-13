@@ -155,6 +155,13 @@ namespace Rescue.Sim
         public int Round;
         /// <summary>聚义厅高难「天罡试炼」模式：敌军显著强化且首波叠加朝廷反制，铜钱/战令/冲阵分大幅提升。</summary>
         public bool TiangangTrial;
+        /// <summary>v1.3.7 聚义厅「炼狱天罡」极限高难：敌血 ×1.45 + 双反制，胜场铜钱/残卷双倍。</summary>
+        public bool Inferno;
+        /// <summary>v1.3.7 「双人结义共守 50 波」协作模式：上下双赛道共担 6 心防线，支持跨墙传炊饼与义兄回赠金字。</summary>
+        public bool IsCoop;
+        /// <summary>结义共守模式上方义兄的招牌名将与星阶。</summary>
+        public HeroId CoopAllyHero = HeroId.LuZhiShen;
+        public int CoopAllyStar = 4;
         /// <summary>限波速战回（前两回新手节奏）：撑满并肃清第 MaxWaves 波头目即胜；0 表示常规对弈直到一方宋江倒下。</summary>
         public int MaxWaves;
         /// <summary>战场词缀/军令规则。</summary>
@@ -742,7 +749,7 @@ namespace Rescue.Sim
         /// 剧情打完后的车轮战：阵容由玩家自选（或随机）五员，名字里的字只从这五人里出，
         /// 同屏金字不至于太杂；对手和头目每阵变强。
         /// </summary>
-        public static ChapterDef Endless(int round, IList<HeroId> team, uint seed, bool tiangang = false)
+        public static ChapterDef Endless(int round, IList<HeroId> team, uint seed, bool tiangang = false, bool inferno = false)
         {
             var rng = new Rng(seed * 7919u + (uint)round * 104729u + 1u);
             var pool = new List<HeroId>();
@@ -760,22 +767,24 @@ namespace Rescue.Sim
             var skills = new[] { s1, s2 };
             var rivalPick = HeroDef.All[rng.Range(16, HeroDef.All.Length)];
 
+            bool hard = tiangang || inferno;
             float k = Math.Min(1f, (round - 1) / 20f);
             float midClimb = Math.Max(0, round - 4) * 0.04f;
             float over20 = Math.Max(0, round - 20) * 0.03f;
-            float foeHp = (1.15f + 0.22f * k + midClimb + over20) * (tiangang ? 1.38f : 1f);
-            float rivalInc = 1.15f + 0.16f * k + Math.Min(0.28f, (midClimb + over20) * 0.45f) + (tiangang ? 0.14f : 0f);
+            float foeHp = (1.15f + 0.22f * k + midClimb + over20) * (inferno ? CoopRules.InfernoHpMul : tiangang ? 1.38f : 1f);
+            float rivalInc = 1.15f + 0.16f * k + Math.Min(0.28f, (midClimb + over20) * 0.45f) + (inferno ? 0.22f : tiangang ? 0.14f : 0f);
             var endlessRules = new[] { BattleRule.ScorchingSun, BattleRule.IronCavalry, BattleRule.FloodedMarsh, BattleRule.Blizzard, BattleRule.Labyrinth };
-            var rule = round >= 2 ? endlessRules[(round - 2) % endlessRules.Length] : (tiangang ? BattleRule.IronCavalry : BattleRule.None);
+            var rule = round >= 2 ? endlessRules[(round - 2) % endlessRules.Length] : (hard ? BattleRule.IronCavalry : BattleRule.None);
             return new ChapterDef
             {
                 Index = All.Length,
                 Round = round,
-                TiangangTrial = tiangang,
+                TiangangTrial = hard,
+                Inferno = inferno,
                 Rule = rule,
-                Name = (tiangang ? "天罡试炼·第" : "聚义厅·第") + round + "阵",
-                Hui = tiangang ? "天罡升压试炼" : "替天行道",
-                Act = tiangang ? "天罡试炼" : "聚义厅",
+                Name = (inferno ? "炼狱天罡·第" : tiangang ? "天罡试炼·第" : "聚义厅·第") + round + "阵",
+                Hui = inferno ? "炼狱双倍重赏" : tiangang ? "天罡升压试炼" : "替天行道",
+                Act = inferno ? "炼狱天罡" : tiangang ? "天罡试炼" : "聚义厅",
                 Story = tiangang
                     ? $"天罡试炼开启！朝廷精锐叠加强化与双道反制敕令，破阵可得 1.5 倍铜钱战令与双倍冲阵积分！"
                     : $"聚义厅开阵演武，各路强敌轮番讨教。这一阵来的是{src.Title}{src.Name}，看你点的五员大将能撑几阵！",
@@ -787,6 +796,47 @@ namespace Rescue.Sim
                 RivalSkill = 1f,
                 RivalIncome = rivalInc,
                 FoeHp = foeHp,
+            };
+        }
+
+        /// <summary>v1.3.7 双人结义共守 50 波模式槽位。</summary>
+        public const int CoopSlot = 4000;
+
+        /// <summary>构造「双人结义共守 50 波」协作关卡：上下双赛道共守梁山，每 10 波关底大将压阵，支持跨墙传炊饼与义兄回赠金字。</summary>
+        public static ChapterDef Coop(IList<HeroId> team, string allyName, HeroId allyHero, int allyStar, uint seed)
+        {
+            var rng = new Rng(seed * 2654435761u + 50u);
+            var pool = new List<HeroId>();
+            if (team != null)
+                foreach (var id in team) if (!pool.Contains(id) && !HeroDef.Get(id).Hidden) pool.Add(id);
+            HeroId[] defaults = { HeroId.WuSong, HeroId.LinChong, HeroId.LuZhiShen, HeroId.HuaRong, HeroId.SongJiang };
+            for (int i = 0; i < defaults.Length && pool.Count < TeamSize; i++)
+                if (!pool.Contains(defaults[i])) pool.Add(defaults[i]);
+            if (string.IsNullOrEmpty(allyName)) allyName = "义兄·" + HeroDef.Get(allyHero).Name;
+            var nem = pool[0];
+            foreach (var id in pool) if (!HeroDef.Get(id).NoAttack) { nem = id; break; }
+            var bossSrc = All[All.Length - 1].Boss;
+            var skills = new[] { BossSkill.Summon, BossSkill.Resist };
+            return new ChapterDef
+            {
+                Index = CoopSlot,
+                IsCoop = true,
+                MaxWaves = CoopRules.MaxWaves,
+                CoopAllyHero = allyHero,
+                CoopAllyStar = Math.Max(3, Math.Min(5, allyStar)),
+                Rule = BattleRule.None,
+                Name = "结义共守 · 50波",
+                Hui = "双人同心共守梁山",
+                Act = "结义共守",
+                Story = $"与【{allyName}】并肩镇守上下双赛道！共担 6 心防线，每 10 波斩首大将领里程碑重赏，点城墙「跨墙赠饼」可催义兄回赠金字！",
+                Lore = "结义共守支持微信分享邀好友接力助战：第 10/20/30/50 波首次达成即领海量铜钱与十连聚义券。",
+                Map = Maps[EndlessMaps[rng.Range(0, EndlessMaps.Length)]],
+                Pool = pool.ToArray(),
+                Boss = new BossDef { Name = bossSrc.Name, Title = "御林统帅", Skills = skills, Nemesis = nem, SkillText = BossDef.Describe(skills, nem) },
+                RivalName = allyName,
+                RivalSkill = 0.96f,
+                RivalIncome = 1.18f,
+                FoeHp = 1.05f,
             };
         }
 

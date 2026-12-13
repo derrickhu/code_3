@@ -26,10 +26,16 @@ namespace Rescue
             bool dailyFirst = false;
             bool bioFirst = false;
             bool camFirst = false;
-            bool specialMode = r.Daily || r.BioIndex >= 0 || r.CampaignIndex >= 0;
+            int coopBonusCoins = 0, coopBonusTickets = 0, coopMilestone = 0;
+            bool specialMode = r.Daily || r.Coop || r.BioIndex >= 0 || r.CampaignIndex >= 0;
             int prevUnlocked = Save.D.unlocked;
             int coins;
-            if (r.Daily)
+            if (r.Coop)
+            {
+                coins = r.Quit ? 0 : Mathf.Max(20, r.Wave * 12);
+                if (!r.Quit) Save.RecordCoopResult(r.Wave, out coopBonusCoins, out coopBonusTickets, out coopMilestone);
+            }
+            else if (r.Daily)
             {
                 coins = r.Quit ? 0 : r.Win ? (Save.DailyWonToday ? 15 : 0) : Economy.LoseCoins(r.Wave);
                 if (r.Win) dailyFirst = Save.WinDaily();
@@ -48,7 +54,9 @@ namespace Rescue
                 if (r.Win) camFirst = Save.WinCampaign(r.CampaignIndex);
             }
             else coins = r.Quit ? 0 : (r.Win ? WinCoins(r.Chapter, r.Round) : Economy.LoseCoins(r.Wave));
-            if (r.Win && r.Round > 0 && r.TiangangTrial)
+            if (r.Win && r.Round > 0 && r.Inferno)
+                coins = Mathf.RoundToInt(coins * CoopRules.InfernoRewardMul);
+            else if (r.Win && r.Round > 0 && r.TiangangTrial)
                 coins = Mathf.RoundToInt(coins * EndlessEscalationRules.CoinMultiplier(true));
             // 结算自动累计 14 天替天行道战令经验与周末 20 人冲阵榜积分
             if (!r.Quit)
@@ -165,7 +173,14 @@ namespace Rescue
 
             var tags = new List<(string, Color)>();
             if (firstClearL1Welcome) tags.Add(("首通赠 · 十连聚义券×1", Pal.Hex("B8291E")));
-            if (r.TiangangTrial && r.Win) tags.Add(("天罡试炼 · 1.5×重赏", Pal.Hex("B83227")));
+            if (r.Inferno && r.Win) tags.Add(("炼狱天罡 · 2×双倍重赏", Pal.Hex("B8291E")));
+            else if (r.TiangangTrial && r.Win) tags.Add(("天罡试炼 · 1.5×重赏", Pal.Hex("B83227")));
+            if (r.Coop)
+            {
+                tags.Add(($"结义共守 · 第 {r.Wave} 波", Pal.Hex("294C74")));
+                if (coopMilestone > 0)
+                    tags.Add(($"首达 {coopMilestone} 波 · +{coopBonusCoins}钱" + (coopBonusTickets > 0 ? $" +{coopBonusTickets}十连券" : ""), Pal.Hex("B8291E")));
+            }
             if (dailyFirst) tags.Add(("每日一战 首胜", Pal.Hex("C0392B")));
             else if (r.Daily) tags.Add(("每日一战 不动座次", Pal.Hex("6E5D45")));
             if (bioFirst)

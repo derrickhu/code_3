@@ -13,6 +13,9 @@ namespace Rescue
         public int Round;
         /// <summary>是否为聚义厅高难「天罡试炼」模式。</summary>
         public bool TiangangTrial;
+        /// <summary>v1.3.7 炼狱天罡双倍重赏与双人结义共守模式标记。</summary>
+        public bool Inferno;
+        public bool Coop;
         public HeroId[] Pool;
         public bool Win;
         public bool Quit;
@@ -1636,7 +1639,7 @@ namespace Rescue
             else Sfx.PlayDefeat();
             var r = new BattleResult
             {
-                Chapter = M.Chapter.Index, Round = M.Chapter.Round, TiangangTrial = M.Chapter.TiangangTrial, Pool = M.Chapter.Pool, Win = win, Quit = quit, Wave = M.Wave, Kills = M.Player.Kills, Rains = M.Player.Rains,
+                Chapter = M.Chapter.Index, Round = M.Chapter.Round, TiangangTrial = M.Chapter.TiangangTrial, Inferno = M.Chapter.Inferno, Coop = M.Chapter.IsCoop, Pool = M.Chapter.Pool, Win = win, Quit = quit, Wave = M.Wave, Kills = M.Player.Kills, Rains = M.Player.Rains,
                 GmDrop = _gmDrop, Daily = M.Chapter.IsDaily, BioIndex = M.Chapter.BioIndex, CampaignIndex = M.Chapter.CampaignIndex,
             };
             foreach (var id in M.Player.FormedEver)
@@ -1647,7 +1650,9 @@ namespace Rescue
             if (quit) Analytics.LevelFail("quit", M.Wave, M.Player.Kills);
             else if (win) Analytics.LevelClear(M.Wave, M.Player.Kills);
             else Analytics.LevelFail("lose", M.Wave, M.Player.Kills);
-            Banner(win ? "对手的宋江倒了！" : "宋江被押走了", win ? "这一阵，赢了" : "再来！", win ? Pal.Gold : Pal.Ink, 1.2f);
+            string bTitle = M.Chapter.IsCoop ? (win ? "五十波共守大捷！" : $"梁山共守至第 {M.Wave} 波") : (win ? "对手的宋江倒了！" : "宋江被押走了");
+            string bSub = M.Chapter.IsCoop ? (win ? "双人齐心，威震水泊！" : "里程碑重赏即刻结算！") : (win ? "这一阵，赢了" : "再来！");
+            Banner(bTitle, bSub, win ? Pal.Gold : Pal.Ink, 1.2f);
             Tween.Run(this, 1.6f, k => { }, () => _done?.Invoke(r));
         }
     }
