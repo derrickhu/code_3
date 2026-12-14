@@ -55,6 +55,8 @@ namespace Rescue
         float _calm;
         Tut? _tut;
         float _tutT;
+        float _tutStallT;
+        bool _tutNudged;
         float _bossSay;
         bool _tutorialRun;
         enum Aim { None, Recruit, Place, Merge, Gold, GoldSecond, Rescue, Dismiss }
@@ -110,7 +112,7 @@ namespace Rescue
             _bannerLayer = Ui.Rect(_overlay, "banners");
             BuildHint();
 
-            _tutorialRun = ch.Index == 0 && !ch.IsDaily && !ch.IsEndless && !ch.IsBio && !ch.IsCampaign && !Save.Tut((int)Tut.Hero) && !Autoplay;
+            _tutorialRun = ch.Index == 0 && !ch.IsDaily && !ch.IsEndless && !ch.IsBio && !ch.IsCampaign && !Autoplay && (Save.D.unlocked == 0 || !Save.Tut((int)Tut.Hero));
             if (_tutorialRun) M.Player.TutorialScript = true;
             // 前两回新手爽感护航：未自带代笔时赠 1 支体验版「萧让代笔」，首回额外赠 10 炊饼，消除新人前期卡字挫败
             if (!Autoplay && !ch.IsDaily && !ch.IsEndless && !ch.IsBio && !ch.IsCampaign && ch.Index <= 1)
@@ -243,10 +245,23 @@ namespace Rescue
             M.Hold = false;
             Analytics.LevelStart(M.Chapter.Index + 1, M.Chapter.Name);
             if (!Autoplay) LogLoadout(M.Player.Items);
-            if (_tutorialRun && !Save.Tut((int)Tut.Recruit))
+            if (_tutorialRun)
             {
-                M.Hold = true;
-                StartTut(Tut.Recruit);
+                if (!Save.Tut((int)Tut.Recruit) || (!Save.Tut((int)Tut.Hero) && !HasGoldPairInCamp(M.Player) && !TryFindHeroSecondStep(out _, out _)))
+                {
+                    M.Hold = true;
+                    StartTut(Tut.Recruit);
+                }
+                else if (!Save.Tut((int)Tut.Hero))
+                {
+                    M.Hold = true;
+                    StartTut(TryFindHeroSecondStep(out _, out _) ? Tut.GoldSecond : Tut.Gold);
+                }
+                else if (!Save.Tut((int)Tut.Place))
+                {
+                    M.Hold = true;
+                    StartTut(Tut.Place);
+                }
             }
             if (!Autoplay && M.Player.Items != null && SocialAssistRules.IsValidBorrowHero(M.Player.Items.AssistHero))
             {
@@ -695,7 +710,7 @@ namespace Rescue
             Tween.Pop(card, 0.24f);
         }
 
-        /// <summary>第一回新手防劝退软保护：宋江危急（≤2心）时鲁提辖自动震退一次并赠炊饼与代笔，稳住首关通过率。</summary>
+        /// <summary>第一回新手防劝退软保护：宋江危急（≤2心）时鲁提辖自动震退一次并赠炊饼与代笔；若棋盘空无一人，直接帮新人把备战区好汉/兵丁摆上阵。</summary>
         void UpdateL1SafetyNet()
         {
             if (_l1SafetyUsed || Autoplay || M.Over || M.Hold || View.Paused) return;
@@ -705,21 +720,58 @@ namespace Rescue
             if (p.Hp > 2 || p.Hp <= 0 || p.Enemies.Count == 0) return;
 
             _l1SafetyUsed = true;
+            bool boardEmpty = p.Heroes.Count == 0;
+            if (boardEmpty)
+            {
+                for (int c = 0; c < Board.Cols && boardEmpty; c++)
+                    for (int r = 0; r < Board.Rows; r++)
+                        if (p.Board.Pieces[c, r] != null && p.Board.Pieces[c, r].Type == PieceType.Unit)
+                        {
+                            boardEmpty = false;
+                            break;
+                        }
+            }
+            if (boardEmpty)
+            {
+                int deployed = View.AutoDeployCampForSafety(2);
+                if (deployed == 0)
+                {
+                    // 备战区也空时直接召两员 2 级义军落位迎敌，绝不让新号 0 击杀直接暴毙
+                    int added = 0;
+                    for (int r = Board.Rows - 1; r >= 0 && added < 2; r--)
+                        for (int c = 1; c < Board.Cols - 1 && added < 2; c++)
+                        {
+                            if (!p.Board.Placeable(c, r) || p.Board.Pieces[c, r] != null) continue;
+                            p.Board.Pieces[c, r] = Piece.Unit(added == 0 ? UnitKind.Dao : UnitKind.Gong, 2);
+                            added++;
+                        }
+                    if (added > 0) p.RecomputeHeroes();
+                }
+            }
             foreach (var e in p.Enemies)
             {
                 if (e.Dead) continue;
-                e.Progress = Mathf.Max(Tuning.SpawnCover + 0.1f, e.Progress - 2.6f);
+                if (boardEmpty && e.Progress >= p.Board.Path.Count - 2.2f && e.Boss == null)
+                {
+                    e.Hp = 0f;
+                    e.Dead = true;
+                    p.Kills++;
+                    continue;
+                }
+                e.Progress = Mathf.Max(Tuning.SpawnCover + 0.1f, e.Progress - 2.8f);
                 e.Pos = p.Board.PosAt(e.Progress);
-                e.StunT = Mathf.Max(e.StunT, 2.0f);
-                e.Hp = Mathf.Max(1f, e.Hp * 0.55f);
+                e.StunT = Mathf.Max(e.StunT, 2.4f);
+                e.Hp = Mathf.Max(1f, e.Hp * 0.50f);
             }
-            p.ShieldT = Mathf.Max(p.ShieldT, 4.5f);
+            p.ShieldT = Mathf.Max(p.ShieldT, 5.0f);
             p.Buns += 16;
             if (p.Items.Pen <= 0) p.Items.Pen = 1;
             p.PenCd = 0f;
             Sfx.Play(Snd.Hero, 0.9f, 1.05f);
             View.Shake(0.45f);
-            Banner("鲁提辖路见不平！", "禅杖震退官兵！赠炊饼+16与萧让代笔，快聚义凑将反击！", Pal.GoldBright, 1.45f);
+            Banner("鲁提辖路见不平！", boardEmpty
+                ? "禅杖击退官兵并调兵入阵！拖或点底部兵丁即可继续增援！"
+                : "禅杖震退官兵！赠炊饼+16与萧让代笔，快聚义凑将反击！", Pal.GoldBright, 1.45f);
         }
 
         /// <summary>卡字救急·精准提示「缺『X』? 补出YY」：孤字等待满 6 秒或已聚义≥5 次时侧边轻浮提示看视频请萧让代笔（每局最多 2 次，冷却 35s）。</summary>
@@ -1014,8 +1066,9 @@ namespace Rescue
             if (_hintWant && Input.GetMouseButtonDown(0)
                 && RectTransformUtility.RectangleContainsScreenPoint(_hint, Input.mousePosition, null))
                 _hintWant = false;
-            // 中央回目/合体横幅播报期间自动退让军师贴士，彻底杜绝首波双浮层叠压
-            bool bannerBusy = _bannerLayer != null && _bannerLayer.childCount > 0;
+            // 中央回目/合体横幅播报期间自动退让普通贴士；强制操作引导步保持常显不遮断新手认知
+            bool mandatoryTut = _tut != null && IsMandatoryTut(_tut.Value);
+            bool bannerBusy = !mandatoryTut && _bannerLayer != null && _bannerLayer.childCount > 0;
             float target = (_hintWant && !bannerBusy) ? 1f : 0f;
             _hintGroup.alpha = Mathf.MoveTowards(_hintGroup.alpha, target, Time.unscaledDeltaTime * 6f);
             if (!_hintWant && _hintGroup.alpha <= 0f) _hint.gameObject.SetActive(false);
@@ -1043,41 +1096,46 @@ namespace Rescue
             }
         }
 
+        static bool IsMandatoryTut(Tut t) =>
+            t == Tut.Recruit || t == Tut.Gold || t == Tut.GoldSecond || t == Tut.Place;
+
         void StartTut(Tut t)
         {
             _tut = t;
+            _tutStallT = 0f;
+            _tutNudged = false;
             switch (t)
             {
                 case Tut.Recruit:
-                    ShowHint("军师吴用：哥哥被押在路尽头了！\n点下面的「聚义」，招来好汉与义军。", 999);
+                    ShowHint("军师吴用：哥哥被押在路尽头了！\n点下方发光的「聚义」，招来好汉与义军。", 999f);
                     SetAim(Aim.Recruit);
                     break;
                 case Tut.Place:
-                    ShowHint("把山寨里的兵丁拖到路边的石板上，\n他们会自动迎击路上的官兵。", _tutorialRun && Save.Tut((int)Tut.Hero) ? 10f : 999f);
+                    ShowHint("把发光小兵拖到金色石板（轻点也能快速上阵），\n他们会自动迎击路上的官兵！", 999f);
                     SetAim(Aim.Place);
                     break;
                 case Tut.Merge:
-                    ShowHint("两个同兵种、同级的兵拖到一起，\n就能合成升阶，攻速伤害暴涨！", 8f);
+                    ShowHint("把两个相同小兵拖到一起，\n立刻合成升阶，攻速伤害暴涨！", 10f);
                     SetAim(Aim.Merge);
                     break;
                 case Tut.Gold:
                 {
                     if (_tutorialRun && HasCharAvailable('史'))
                     {
-                        ShowHint("黄牌是好汉名讳！先把「史」字\n拖到路边的石板上（右边留出空位）。", 24f);
+                        ShowHint("黄牌是好汉名讳！把发光「史」字拖到金色石板\n（也可直接轻点「史」字快速落位）！", 999f);
                         SetAim(Aim.Gold);
                     }
                     else
                     {
                         var names = new List<string>();
                         foreach (var h in M.Player.Pool) if (!h.Hidden) names.Add(h.Name);
-                        ShowHint("黄牌是好汉名讳！按顺序紧挨摆好\n（左→右或上→下）就能召唤：" + string.Join("、", names), 9f);
+                        ShowHint("黄牌是好汉名讳！按顺序紧挨摆好\n（左→右或上→下）就能召唤：" + string.Join("、", names), 12f);
                         SetAim(Aim.Gold);
                     }
                     break;
                 }
                 case Tut.GoldSecond:
-                    ShowHint("再把「进」字紧挨着摆到「史」的右边（左→右），\n立刻召唤天微星·九纹龙史进（克制县尉 5 倍伤害）！", 24f);
+                    ShowHint("再把「进」字拖到右侧金色石板（或轻点「进」字），\n立刻拼出天微星·九纹龙史进横扫官兵！", 999f);
                     SetAim(Aim.GoldSecond);
                     break;
             }
@@ -1090,7 +1148,10 @@ namespace Rescue
             Save.SetTut((int)done);
             if (done == Tut.Place || done == Tut.Gold || done == Tut.GoldSecond) M.Hold = false;
             _tut = null;
+            _tutStallT = 0f;
+            _tutNudged = false;
             SetAim(Aim.None);
+            View.ClearTutorialGuide();
             HideHint();
         }
 
@@ -1098,8 +1159,29 @@ namespace Rescue
         {
             if (_tut != null)
             {
-                _tutT -= Time.deltaTime;
-                if (_tutT <= 0) CompleteTut();
+                if (IsMandatoryTut(_tut.Value))
+                {
+                    // 核心操作步绝不因超时误标完成或强放怪冲脸（根治 tut_mask=301 死锁）；停顿超 7 秒强化拖/点双操作提示
+                    _tutStallT += Time.unscaledDeltaTime;
+                    if (!_tutNudged && _tutStallT >= 7f && _tut.Value != Tut.Recruit)
+                    {
+                        _tutNudged = true;
+                        string who = _tut.Value == Tut.Gold ? "「史」字" : _tut.Value == Tut.GoldSecond ? "「进」字" : "发光兵丁";
+                        ShowHint($"按住底部发光的{who}拖到金色石板，\n或者直接轻点一下{who}也能立刻上阵！", 999f);
+                    }
+                }
+                else
+                {
+                    _tutT -= Time.deltaTime;
+                    if (_tutT <= 0)
+                    {
+                        // 非强制提示超时仅收起提示，不把未完成的步骤误写进存档
+                        _tut = null;
+                        SetAim(Aim.None);
+                        View.ClearTutorialGuide();
+                        HideHint();
+                    }
+                }
             }
             else if (_hint.gameObject.activeSelf)
             {
@@ -1126,7 +1208,12 @@ namespace Rescue
                 return;
             }
             if (!_tutorialRun) return;
-            if (!Save.Tut((int)Tut.Place) && Save.Tut((int)Tut.Hero)) StartTut(Tut.Place);
+            if (!Save.Tut((int)Tut.Hero))
+            {
+                if (TryFindHeroSecondStep(out _, out _)) { M.Hold = true; StartTut(Tut.GoldSecond); return; }
+                if (HasGoldPairInCamp(p)) { M.Hold = true; StartTut(Tut.Gold); return; }
+            }
+            if (!Save.Tut((int)Tut.Place) && (Save.Tut((int)Tut.Hero) || p.Heroes.Count > 0)) StartTut(Tut.Place);
             else if (!Save.Tut((int)Tut.Merge) && HasMergePair(p)) StartTut(Tut.Merge);
             else if (!Save.Tut((int)Tut.Gold) && HasGoldInCamp(p)) StartTut(Tut.Gold);
         }
@@ -1237,49 +1324,78 @@ namespace Rescue
         void HideHand()
         {
             if (_handRoot) _handRoot.gameObject.SetActive(false);
+            if (View != null) View.ClearTutorialGuide();
         }
 
-        /// <summary>指尖对准目标。点按：按下、缩一下、松开时冒白圈。拖拽：沿两点来回，玩家自己在拖时先躲开。</summary>
+        void HideHandSpriteOnly()
+        {
+            if (_handRoot) _handRoot.gameObject.SetActive(false);
+        }
+
+        /// <summary>指尖对准目标并同步驱动世界空间「棋子 ↔ 目标石板」流光绑定；拖起棋子时隐藏白手套但保持落点石板高亮与流光轨迹！</summary>
         void TickHand()
         {
-            if (_aim == Aim.None || View.Dragging || View.Paused)
+            if (_aim == Aim.None || View.Paused)
             {
                 HideHand();
                 return;
             }
             bool drag = false;
             Vector2 from = default, to = default;
+            string guideLbl = "";
+            bool allowSingleTap = false;
             switch (_aim)
             {
-                case Aim.Recruit: from = View.RecruitButtonPos; break;
-                case Aim.Rescue: from = View.RescueWorld; break;
+                case Aim.Recruit:
+                    from = View.RecruitButtonPos;
+                    break;
+                case Aim.Rescue:
+                    from = View.RescueWorld;
+                    break;
                 case Aim.Place:
                     drag = true;
+                    guideLbl = "放这出战";
+                    allowSingleTap = true;
                     if (!CampAt(PieceType.Unit, true, out from) && !CampAt(null, true, out from)) { HideHand(); return; }
                     if (!View.TryFindEmptyCell(from, out to)) { HideHand(); return; }
                     break;
                 case Aim.Gold:
                     drag = true;
+                    guideLbl = _tutorialRun ? "拖「史」到这" : "放这拼将";
+                    allowSingleTap = _tutorialRun;
                     if (_tutorialRun && TryFindCharSource('史', out from) && View.TryFindEmptyPair(out to, out _)) break;
                     if (!CampAt(PieceType.HeroChar, false, out from) || !View.TryFindEmptyCell(from, out to)) { HideHand(); return; }
                     break;
                 case Aim.GoldSecond:
                     drag = true;
+                    guideLbl = "拼出史进！";
+                    allowSingleTap = _tutorialRun;
                     if (!TryFindHeroSecondStep(out from, out to)) { HideHand(); return; }
                     break;
                 case Aim.Merge:
                     drag = true;
+                    guideLbl = "拖来升阶";
                     if (!MergeEnds(out from, out to)) { HideHand(); return; }
                     break;
                 case Aim.Dismiss:
                     drag = true;
+                    guideLbl = "拖此遣散";
                     if (!CampAt(null, false, out from)) { HideHand(); return; }
                     to = View.RecruitButtonPos;
                     break;
             }
-            if (!View.OverlayOf(_overlay, from, out var a)) { HideHand(); return; }
+
+            // 关键：同步点亮世界空间的源棋子金环 + 目标石板高亮框 + 流动金光轨迹（拖拽进行中落点继续常亮！）
+            View.SetTutorialGuide(true, from, to, drag, guideLbl, allowSingleTap);
+
+            if (View.Dragging)
+            {
+                HideHandSpriteOnly();
+                return;
+            }
+            if (!View.OverlayOf(_overlay, from, out var a)) { HideHandSpriteOnly(); return; }
             var b = a;
-            if (drag && !View.OverlayOf(_overlay, to, out b)) { HideHand(); return; }
+            if (drag && !View.OverlayOf(_overlay, to, out b)) { HideHandSpriteOnly(); return; }
 
             if (_handRoot == null)
             {
@@ -1320,15 +1436,43 @@ namespace Rescue
 
         void PlayDrag(Vector2 a, Vector2 b)
         {
-            float k = Mathf.Repeat(_handT, 1.8f);
-            float move = Mathf.Clamp01((k - 0.35f) / 0.9f);
-            float alpha = k < 0.25f ? k / 0.25f : k > 1.45f ? 1f - (k - 1.45f) / 0.35f : 1f;
-            var p = Vector2.Lerp(a, b, Tween.OutCubic(move));
+            // 完整三拍拖拽演武：0~0.38s 在源棋子按下捏起（金圈收缩）→ 0.38~1.22s 沿微弧滑到目标石板 → 1.22~1.75s 松手落地确认光环
+            float k = Mathf.Repeat(_handT, 1.85f);
+            float alpha = k < 0.16f ? k / 0.16f : k > 1.55f ? 1f - (k - 1.55f) / 0.30f : 1f;
+            float move = Mathf.Clamp01((k - 0.38f) / 0.84f);
+            float ease = Tween.OutCubic(move);
+            var delta = b - a;
+            var perp = delta.sqrMagnitude > 1f ? new Vector2(-delta.y, delta.x).normalized : Vector2.up;
+            float arc = Mathf.Sin(ease * Mathf.PI) * Mathf.Clamp(delta.magnitude * 0.12f, 22f, 64f) * (a.x <= b.x ? 1f : -1f);
+            var pos = Vector2.Lerp(a, b, ease) + perp * arc;
+
+            float scale = k < 0.22f ? Mathf.Lerp(1.06f, 0.86f, k / 0.22f)
+                : k < 1.22f ? 0.86f
+                : Mathf.Lerp(0.86f, 1.02f, Mathf.Clamp01((k - 1.22f) / 0.18f));
             var rt = _handImg.rectTransform;
-            rt.anchoredPosition = p + new Vector2(8, -8);
-            rt.localScale = Vector3.one * 0.92f;
+            rt.anchoredPosition = pos + new Vector2(8, -8);
+            rt.localScale = Vector3.one * scale;
             _handImg.color = Color.white.A(Mathf.Clamp01(alpha));
-            _handRing.color = Color.white.A(0);
+
+            var rp = _handRing.rectTransform;
+            if (k >= 0.14f && k < 0.48f)
+            {
+                float u = (k - 0.14f) / 0.34f;
+                rp.anchoredPosition = a;
+                rp.localScale = Vector3.one * Mathf.Lerp(0.42f, 1.12f, u);
+                _handRing.color = Pal.GoldBright.A((1f - u) * 0.92f);
+            }
+            else if (k >= 1.18f && k < 1.62f)
+            {
+                float u = (k - 1.18f) / 0.44f;
+                rp.anchoredPosition = b;
+                rp.localScale = Vector3.one * Mathf.Lerp(0.35f, 1.28f, u);
+                _handRing.color = Pal.GoldBright.A((1f - u) * 0.95f);
+            }
+            else
+            {
+                _handRing.color = Color.white.A(0);
+            }
         }
 
         bool CampAt(PieceType? only, bool skipShovel, out Vector2 pos)

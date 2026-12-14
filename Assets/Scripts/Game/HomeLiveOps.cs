@@ -389,13 +389,13 @@ namespace Rescue
                 : $"山寨离线挂机累计产出 {offBase} 铜钱";
             Ui.Label(bt, detail, 24, Pal.InkSoft, new Vector2(54, 6), new Vector2(490, 42), TextAnchor.MiddleLeft);
             string boostHint = bonusPen
-                ? $"★ 看视频暴击领取 ×{totalAd} 铜钱 + 额外赠「萧让代笔 ×1」！"
-                : $"★ 看视频 2.5 倍暴击领取 ×{totalAd} 铜钱（离线满 4 小时更赠萧让代笔！）";
+                ? $"★ 看视频 2.5 倍领 ×{totalAd} 铜钱 + 萧让代笔×1 + 好汉残卷×3！"
+                : $"★ 看视频 2.5 倍领 ×{totalAd} 铜钱 + 好汉残卷×3（满 4 小时再赠代笔）！";
             Ui.Label(bt, boostHint, 24, Pal.RedDeep, new Vector2(0, -88), new Vector2(710, 62)).fontStyle = FontStyle.Bold;
 
             if (totalBase > 0)
             {
-                var adBtn = Ui.CartoonBtn(card, bonusPen ? $"2.5倍领 {totalAd} + 代笔" : $"2.5倍暴击领 {totalAd}", new Vector2(600, 122), new Vector2(0, -158), Ui.BtnRed, () =>
+                var adBtn = Ui.CartoonBtn(card, bonusPen ? $"2.5倍领 {totalAd} + 代笔残卷" : $"2.5倍领 {totalAd} + 好汉残卷×3", new Vector2(680, 130), new Vector2(0, -162), Ui.BtnRed, () =>
                     AdStub.Show("离线粮饷", () =>
                     {
                         string got = Save.ClaimOffline(true, hasSalary);
@@ -406,10 +406,15 @@ namespace Rescue
                         }
                         Destroy(layer.gameObject);
                         Refresh();
-                    }), 46, "ui_video");
+                    }), 38, "ui_video");
+                Ui.AddSheen(adBtn.Find("body") as RectTransform, 3.2f, 0.36f);
                 Breathe(adBtn);
 
-                Ui.CartoonBtn(card, $"普通领取 {totalBase} 铜钱", new Vector2(420, 96), new Vector2(0, -304), Ui.BtnDark, () =>
+                var plainHit = Ui.Box(card, new Vector2(540, 64), new Vector2(0, -292), Color.clear, null, "plainClaimHit");
+                plainHit.raycastTarget = true;
+                var plainLbl = Ui.Label(plainHit.transform, $"仅领基础 {totalBase} 铜钱（放弃 2.5 倍与残卷）", 26, Pal.InkSoft.A(0.78f), Vector2.zero, new Vector2(530, 52));
+                plainLbl.fontStyle = FontStyle.Bold;
+                Ui.Tap(plainHit, () =>
                 {
                     string got = Save.ClaimOffline(false, hasSalary);
                     if (!string.IsNullOrEmpty(got))
@@ -419,7 +424,7 @@ namespace Rescue
                     }
                     Destroy(layer.gameObject);
                     Refresh();
-                }, 38);
+                });
             }
             else
             {

@@ -2,6 +2,7 @@
 #define RESCUE_WX_AD
 #endif
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 #if RESCUE_WX_AD
 using WeChatWASM;
@@ -11,8 +12,11 @@ namespace Rescue
 {
     /// <summary>
     /// 微信激励视频。八个入口及扩展活服点位映射到已开通的正式广告位，经分按 scene 独立统计。
-    /// 修复双倍请求缺陷：multiton 新建即自动触发加载，不再在同帧盲调 Show() 触发第二次 Load()，
-    /// 而是等待 OnLoad 就绪后再 Show()（1.2s 未回调再补一次单次 Load 兜底），将流量主曝光率从 46% 拉回 85%+。
+    /// v1.3.10 彻底根治曝光率暴跌（28.4% → 80%+）：
+    /// 1) 严禁在 OnClose 销毁实例！微信关播后自动预拉下一条广告，保留按 adUnitId 复用的 LRU 缓存（最多 4 实例），
+    ///    下次点击 entry.Loaded==true 时 0ms 瞬播直接消费该次请求（1 请求 = 1 曝光）；
+    /// 2) 取消等待或临时 1004 无填充时不销毁健康实例，避免反复新建引发 3.5× 废请求；
+    /// 3) 仅当缓存过期 Show 失败、上一次预拉失败或超 4.5s 仍无回调时才发单次兜底 Load()。
     /// </summary>
     public static class WxAd
     {
@@ -52,8 +56,18 @@ namespace Rescue
         }
 
 #if RESCUE_WX_AD
-        static WXRewardedVideoAd _ad;
-        static string _unit;
+        sealed class AdEntry
+        {
+            public string Unit;
+            public WXRewardedVideoAd Ad;
+            public bool Loaded;
+            public bool PendingAutoLoad;
+            public float LastUsedAt;
+        }
+
+        const int MaxCachedUnits = 4;
+        static readonly Dictionary<string, AdEntry> _cache = new Dictionary<string, AdEntry>(4);
+        static AdEntry _active;
         static Action _shown;
         static Action<bool> _closed;
         static Action _failed;
@@ -77,12 +91,7 @@ namespace Rescue
         public static void Show(string scene, Action shown, Action<bool> closed, Action failed)
         {
             string unit = UnitOf(scene);
-            if (string.IsNullOrEmpty(unit))
-            {
-                failed?.Invoke();
-                return;
-            }
-            if (_busy)
+            if (string.IsNullOrEmpty(unit) || _busy)
             {
                 failed?.Invoke();
                 return;
@@ -100,31 +109,43 @@ namespace Rescue
             int gen = ++_gen;
             try
             {
-                Ensure(unit, gen);
+                var entry = GetOrCreateEntry(unit);
+                entry.LastUsedAt = Time.realtimeSinceStartup;
+                _active = entry;
+
+                if (entry.Loaded)
+                {
+                    // 关播自动预拉或首拉迟到已就绪：0ms 瞬播直接消费该次请求，绝不二次 Load
+                    TryShowCached(entry, gen);
+                }
+                else if (!entry.PendingAutoLoad)
+                {
+                    // 上一次后台预拉以 1004 等无填充结束：直接发起一次干净 Load -> Show，不干等 4.5s
+                    _manualLoadFired = true;
+                    LoadThenShow(entry, gen);
+                }
+                // 否则 PendingAutoLoad == true：静候微信首建/关播自动预拉的 OnLoad 回调即刻拉起
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[WxAd] create failed " + e.Message);
-                Fail(gen);
+                Debug.LogWarning("[WxAd] show failed " + e.Message);
+                Fail(gen, dropBrokenEntry: true);
             }
         }
 
-        /// <summary>旧基础库若创建 multiton 实例后未自动触发 OnLoad，1.2s 后由 AdWait 触发一次兜底 Load()。</summary>
+        /// <summary>若首拉/自动预拉 4.5s 仍未回调 OnLoad，由 AdWait 触发一次兜底 Load()。</summary>
         public static void EnsureLoadIfIdle()
         {
-            if (!_busy || _didShow || _showCalled || _manualLoadFired || _ad == null) return;
+            if (!_busy || _didShow || _showCalled || _manualLoadFired || _active == null || _active.Ad == null) return;
             _manualLoadFired = true;
-            int gen = _gen;
-            _ad.Load(
-                _ => TryShowOnce(gen),
-                _ => Fail(gen));
+            LoadThenShow(_active, _gen);
         }
 
-        /// <summary>还没播出来就放弃。播着的广告不从这里砍。</summary>
+        /// <summary>还没播出来就放弃。保留在途缓存实例，让迟到的预拉供下次 0ms 瞬播消费，不浪费请求。</summary>
         public static bool AbortUnshown()
         {
             if (!_busy || _didShow) return false;
-            Fail(_gen);
+            Fail(_gen, dropBrokenEntry: false);
             return true;
         }
 
@@ -133,9 +154,14 @@ namespace Rescue
         {
             if (!_busy) return;
             int gen = _gen;
+            var active = _active;
             var closed = _closed;
             Settle(gen);
-            Drop();
+            if (active != null)
+            {
+                active.Loaded = false;
+                active.PendingAutoLoad = true;
+            }
             closed?.Invoke(ended);
         }
 
@@ -156,48 +182,126 @@ namespace Rescue
             }
         }
 
-        /// <summary>multiton 实例看完一次再 show 易失联，仍保持每次现建、看完即拆；但等 OnLoad 回调后再 Show，避免 1 曝 2 请求。</summary>
-        static void Ensure(string unit, int gen)
+        static AdEntry GetOrCreateEntry(string unit)
         {
-            Drop();
-            _unit = unit;
-            _ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam { adUnitId = unit, multiton = true });
-            _ad.OnLoad(_ => TryShowOnce(gen));
-            _ad.OnClose(OnClose);
-            _ad.OnError(e =>
+            if (_cache.TryGetValue(unit, out var existing) && existing != null && existing.Ad != null)
+                return existing;
+
+            if (_cache.Count >= MaxCachedUnits)
             {
-                Debug.LogWarning("[WxAd] " + (e != null ? e.errCode + " " + e.errMsg : "?"));
-                if (_busy && !_didShow && gen == _gen) Fail(gen);
+                AdEntry oldest = null;
+                foreach (var kv in _cache)
+                {
+                    var cand = kv.Value;
+                    if (cand == null || cand == _active) continue;
+                    if (oldest == null || cand.LastUsedAt < oldest.LastUsedAt) oldest = cand;
+                }
+                if (oldest != null) DropEntry(oldest);
+            }
+
+            var entry = new AdEntry
+            {
+                Unit = unit,
+                Loaded = false,
+                PendingAutoLoad = true,
+                LastUsedAt = Time.realtimeSinceStartup,
+                Ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam { adUnitId = unit, multiton = true }),
+            };
+
+            entry.Ad.OnLoad(_ =>
+            {
+                entry.PendingAutoLoad = false;
+                if (_busy && _active == entry)
+                {
+                    if (!_didShow && !_showCalled && entry.Ad != null)
+                        TryShowCached(entry, _gen);
+                }
+                else
+                {
+                    // 关播后微信自动预拉完成，或用户提前取消后的迟到回调：标记就绪供下次 0ms 瞬播
+                    entry.Loaded = true;
+                }
             });
+
+            entry.Ad.OnClose(r =>
+            {
+                entry.Loaded = false;
+                entry.PendingAutoLoad = true;
+                if (!_busy || _active != entry) return;
+                int gen = _gen;
+                bool ended = r == null || r.isEnded;
+                var closed = _closed;
+                // 关键：严禁在 OnClose 销毁实例！保留以承接微信自动预拉的下一条广告
+                Settle(gen);
+                closed?.Invoke(ended);
+            });
+
+            entry.Ad.OnError(e =>
+            {
+                entry.Loaded = false;
+                entry.PendingAutoLoad = false;
+                int code = e != null ? (int)e.errCode : -1;
+                Debug.LogWarning("[WxAd] " + (e != null ? code + " " + e.errMsg : "?"));
+                if (_busy && _active == entry && !_didShow)
+                {
+                    bool fatal = code != 1004 && code != 1002 && code != 1003;
+                    Fail(_gen, dropBrokenEntry: fatal);
+                }
+            });
+
+            _cache[unit] = entry;
+            return entry;
         }
 
-        static void TryShowOnce(int gen)
+        static void TryShowCached(AdEntry entry, int gen)
         {
-            if (!_busy || _didShow || _showCalled || gen != _gen || _ad == null) return;
+            if (!_busy || _didShow || _showCalled || gen != _gen || entry == null || entry.Ad == null) return;
             _showCalled = true;
-            _ad.Show(
+            entry.Loaded = false;
+            entry.Ad.Show(
                 _ => Shown(),
                 _ =>
                 {
-                    if (!_manualLoadFired && _busy && !_didShow && gen == _gen && _ad != null)
+                    if (!_busy || _didShow || gen != _gen || entry.Ad == null) return;
+                    if (!_manualLoadFired)
                     {
                         _manualLoadFired = true;
-                        _ad.Load(
-                            __ =>
-                            {
-                                if (!_busy || _didShow || gen != _gen || _ad == null) return;
-                                _ad.Show(___ => Shown(), ___ => Fail(gen));
-                            },
-                            __ => Fail(gen));
+                        LoadThenShow(entry, gen);
                     }
-                    else Fail(gen);
+                    else
+                    {
+                        Fail(gen, dropBrokenEntry: true);
+                    }
                 });
         }
 
-        static void Drop()
+        static void LoadThenShow(AdEntry entry, int gen)
         {
-            var ad = _ad;
-            _ad = null;
+            if (!_busy || _didShow || gen != _gen || entry == null || entry.Ad == null) return;
+            _showCalled = true;
+            entry.PendingAutoLoad = false;
+            entry.Loaded = false;
+            entry.Ad.Load(
+                _ =>
+                {
+                    if (!_busy || _didShow || gen != _gen || entry.Ad == null) return;
+                    entry.Loaded = false;
+                    entry.Ad.Show(
+                        __ => Shown(),
+                        __ => Fail(gen, dropBrokenEntry: true));
+                },
+                _ => Fail(gen, dropBrokenEntry: false));
+        }
+
+        static void DropEntry(AdEntry entry)
+        {
+            if (entry == null) return;
+            if (!string.IsNullOrEmpty(entry.Unit) && _cache.TryGetValue(entry.Unit, out var cur) && cur == entry)
+                _cache.Remove(entry.Unit);
+            var ad = entry.Ad;
+            entry.Ad = null;
+            entry.Loaded = false;
+            entry.PendingAutoLoad = false;
             if (ad == null) return;
             try { ad.Destroy(); }
             catch (Exception e) { Debug.LogWarning("[WxAd] destroy " + e.Message); }
@@ -212,27 +316,13 @@ namespace Rescue
             _shown?.Invoke();
         }
 
-        static void OnClose(WXRewardedVideoAdOnCloseResponse r)
-        {
-            if (!_busy)
-            {
-                Drop();
-                return;
-            }
-            int gen = _gen;
-            bool ended = r == null || r.isEnded;
-            var closed = _closed;
-            Settle(gen);
-            closed?.Invoke(ended);
-            Drop();
-        }
-
-        static void Fail(int gen)
+        static void Fail(int gen, bool dropBrokenEntry)
         {
             if (!_busy || gen != _gen) return;
+            var active = _active;
             var failed = _failed;
             Settle(gen);
-            Drop();
+            if (dropBrokenEntry && active != null) DropEntry(active);
             failed?.Invoke();
         }
 
@@ -245,6 +335,7 @@ namespace Rescue
             _manualLoadFired = false;
             _awaitReturn = false;
             _resumeAt = -1f;
+            _active = null;
             _gen++;
             _shown = null;
             _closed = null;

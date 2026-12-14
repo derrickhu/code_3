@@ -46,7 +46,9 @@ namespace Rescue
         {
             if (_crossPromoEntry == null) return;
             var slot = LiveConfig.CrossPromo;
-            bool visible = showBasic && CrossPromoRules.ShouldShowEntry(slot, Save.D.unlocked, Save.D.battles);
+            // 保护前 10 回核心留存成长期，仅在玩家推过第 10 回或累计 15 场后才自然展露跨游互推入口
+            bool maturePlayer = Save.D.unlocked >= 10 || Save.D.battles >= 15;
+            bool visible = showBasic && maturePlayer && CrossPromoRules.ShouldShowEntry(slot, Save.D.unlocked, Save.D.battles);
             _crossPromoEntry.gameObject.SetActive(visible);
             if (!visible) return;
 

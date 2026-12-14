@@ -458,7 +458,7 @@ namespace Rescue
 
             // 3. 主推纯 IAA 按钮：看视频免费高爆十连（y = -94，宽 780 高 126）
             string adLabel = adLeft > 0
-                ? $"免费十连 · 必出绝品（剩 {adLeft} 次）"
+                ? $"免费十连 · 绝品+5残卷（剩 {adLeft} 次）"
                 : "今日视频十连已用完";
             var adBtn = Ui.CartoonBtn(content, adLabel, new Vector2(780, 126), new Vector2(0, -94),
                 adLeft > 0 ? Ui.BtnRed : Ui.BtnDark, () =>

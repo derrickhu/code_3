@@ -97,7 +97,7 @@ namespace Rescue
                 });
         }
 
-        /// <summary>等广告拉起来。1.5s 允许用户取消，3.5s 仍无回调再兜底单次 Load()（避免 4G 弱网 1.2s 误触双加载拉低曝光率）。</summary>
+        /// <summary>等广告拉起来。3.5s 允许用户取消（避免正常 2-3s 加载被 1.5s 提示吓跑），4.5s 仍无回调再兜底单次 Load()。</summary>
         sealed class AdWait : MonoBehaviour
         {
             public Action OnGiveUp;
@@ -106,7 +106,7 @@ namespace Rescue
             bool _hinted;
             bool _fallbackLoaded;
 
-            public bool CanCancel => _t >= 1.5f && !WxAd.DidShow;
+            public bool CanCancel => _t >= 3.5f && !WxAd.DidShow;
 
             void Update()
             {
@@ -115,14 +115,14 @@ namespace Rescue
                 if (!_hinted && CanCancel)
                 {
                     _hinted = true;
-                    Ui.Label(transform, "广告还没出来，点这里取消", 34, Color.white, new Vector2(0, -50), new Vector2(800, 60));
+                    Ui.Label(transform, "广告加载稍慢，点这里可取消", 34, Color.white, new Vector2(0, -50), new Vector2(800, 60));
                 }
-                if (!_fallbackLoaded && !WxAd.DidShow && _t >= 3.5f)
+                if (!_fallbackLoaded && !WxAd.DidShow && _t >= 4.5f)
                 {
                     _fallbackLoaded = true;
                     WxAd.EnsureLoadIfIdle();
                 }
-                if (!WxAd.DidShow && _t >= 9f)
+                if (!WxAd.DidShow && _t >= 10.5f)
                 {
                     enabled = false;
                     OnGiveUp?.Invoke();

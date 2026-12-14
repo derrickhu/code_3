@@ -23,6 +23,7 @@ namespace Rescue
             JoinPanel.WantChronicleTab = -1;
             JoinPanel.WantChronicleFocus = -1;
             JoinPanel.WantTavern = false;
+            JoinPanel.WantShop = false;
             bool dailyFirst = false;
             bool bioFirst = false;
             bool camFirst = false;
@@ -108,6 +109,12 @@ namespace Rescue
             if (bioFirst) coins += Save.BioFirstRewardCoins;
             if (camFirst) coins += Save.CampaignFirstRewardCoins;
             bool firstClearL1Welcome = newlyClearedStory && r.Chapter == 0;
+            int starterCoinBonus = newlyClearedStory && r.Chapter <= 2 ? 80 + r.Chapter * 20 : 0;
+            if (starterCoinBonus > 0)
+            {
+                Save.D.coins += starterCoinBonus;
+                coins += starterCoinBonus;
+            }
             if (firstClearL1Welcome)
             {
                 r.SureDrop = true;
@@ -173,6 +180,11 @@ namespace Rescue
 
             var tags = new List<(string, Color)>();
             if (firstClearL1Welcome) tags.Add(("首通赠 · 十连聚义券×1", Pal.Hex("B8291E")));
+            if (starterCoinBonus > 0) tags.Add(($"新寨军资赏 · +{starterCoinBonus}铜钱", Pal.Hex("8A530B")));
+            bool suggestBuyRelic = !r.Win && !r.Quit && !specialMode && r.Chapter >= 3 && Save.OwnedRelicCount == 0 && Save.D.coins >= 100;
+            if (suggestBuyRelic) tags.Add(("未配镇寨宝物 · 去商店购永久增益", Pal.Hex("B8291E")));
+            else if (newlyClearedStory && r.Chapter == 1 && Save.OwnedRelicCount == 0 && Save.D.coins >= 100)
+                tags.Add(("铜钱充足 · 可购首件永久宝物", Pal.Hex("2E6F40")));
             if (r.Inferno && r.Win) tags.Add(("炼狱天罡 · 2×双倍重赏", Pal.Hex("B8291E")));
             else if (r.TiangangTrial && r.Win) tags.Add(("天罡试炼 · 1.5×重赏", Pal.Hex("B83227")));
             if (r.Coop)
@@ -408,6 +420,36 @@ namespace Rescue
                     Close();
                 }, nextLabel.Length > 7 ? 38 : 44);
                 Breathe(goNext);
+            }
+            else if (suggestBuyRelic)
+            {
+                if (canRetry)
+                {
+                    Ui.CartoonBtn(c, "回山寨", new Vector2(226, 108), new Vector2(-296, y), Ui.BtnDark, Close, 36);
+                    Ui.CartoonBtn(c, "再战一局", new Vector2(256, 112), new Vector2(-36, y), Ui.BtnOrange, () =>
+                    {
+                        JoinPanel.WantNextChapter = retrySlot;
+                        Close();
+                    }, 38);
+                    var goShop = Ui.CartoonBtn(c, "去购镇寨宝物", new Vector2(310, 116), new Vector2(262, y), Ui.BtnRed, () =>
+                    {
+                        JoinPanel.WantShop = true;
+                        Close();
+                    }, 36);
+                    Ui.AddSheen(goShop.Find("body") as RectTransform, 3.2f, 0.34f);
+                    Breathe(goShop);
+                }
+                else
+                {
+                    Ui.CartoonBtn(c, "回山寨", new Vector2(290, 112), new Vector2(-265, y), Ui.BtnDark, Close, 42);
+                    var goShop = Ui.CartoonBtn(c, "去购镇寨宝物", new Vector2(500, 116), new Vector2(160, y), Ui.BtnRed, () =>
+                    {
+                        JoinPanel.WantShop = true;
+                        Close();
+                    }, 42);
+                    Ui.AddSheen(goShop.Find("body") as RectTransform, 3.2f, 0.34f);
+                    Breathe(goShop);
+                }
             }
             else if (canRetry)
             {

@@ -687,9 +687,10 @@ namespace Rescue.Sim
                 list[i].FoeHp = (float)Math.Round(baseHp * sawMul, 3);
                 list[i].Rule = StoryRuleOf(list[i].Name);
             }
-            // 前两回做成紧凑速战（第1回5波约80秒、第2回6波约95秒），击退头目即胜，避免新手首局被拖进三四分钟拉锯。
+            // 前三回做成紧凑速战（第1回5波约75秒、第2回6波约95秒、第3回7波约120秒），避免新手第3回骤涨到4分钟拉锯劝退。
             list[0].MaxWaves = 5;
             list[1].MaxWaves = 6;
+            list[2].MaxWaves = 7;
             return list;
         }
 

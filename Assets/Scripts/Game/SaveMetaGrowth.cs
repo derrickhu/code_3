@@ -401,6 +401,16 @@ namespace Rescue
             if (count == 10)
             {
                 drops = MetaGrowth.RollTen(rng, pref, ref pity);
+                // 视频十连专属加成：最高品阶主将额外加赠 +5 残卷，让铜钱充裕的老客也有强劲动机优先看视频十连
+                if (mode == TavernPullMode.AdTen && drops.Count > 0)
+                {
+                    int bestIdx = 0;
+                    for (int i = 1; i < drops.Count; i++)
+                        if (drops[i].Tier > drops[bestIdx].Tier) bestIdx = i;
+                    var top = drops[bestIdx];
+                    top.Shards += 5;
+                    drops[bestIdx] = top;
+                }
             }
             else
             {

@@ -258,10 +258,18 @@ namespace Rescue
             D.coins += totalCoins;
             bool bonusPen = adBoost && OfflineRules.AdGrantsPen(elapsed);
             if (bonusPen) ShopItem.All[14].Give();
+            string shardBonusText = "";
+            if (adBoost)
+            {
+                var pool = TavernPreferredPool();
+                var pickHero = pool.Count > 0 ? pool[(int)(Math.Abs(elapsed) % pool.Count)] : HeroId.ShiJin;
+                AddHeroShards(pickHero, 3, false);
+                shardBonusText = $"、{HeroDef.Get(pickHero).Name}残卷×3";
+            }
             D.lastSeenAt = LiveConfig.Now.ToUnixTimeSeconds();
             Write();
             Analytics.LiveOpsClaim("offline_earnings", adBoost ? "ad_25x" : "free_1x", adBoost);
-            return bonusPen ? $"铜钱×{totalCoins}、萧让代笔×1" : $"铜钱×{totalCoins}";
+            return bonusPen ? $"铜钱×{totalCoins}、萧让代笔×1{shardBonusText}" : $"铜钱×{totalCoins}{shardBonusText}";
         }
 
         // ───────────── 4. 14 天纯 IAA「替天行道战令」 ─────────────

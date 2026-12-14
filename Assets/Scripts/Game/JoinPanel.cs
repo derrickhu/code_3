@@ -17,6 +17,8 @@ namespace Rescue
         public static bool WantCodex;
         /// <summary>首通迎新点了「去酒馆免费十连」：回到主页后直接打开忠义酒馆。</summary>
         public static bool WantTavern;
+        /// <summary>结算/战败点了「去购镇寨宝物」：回到主页后直接打开神秘商人宝物页。</summary>
+        public static bool WantShop;
         /// <summary>小课堂里点了「直奔下一回」：回到主页后直接开下一回。</summary>
         public static int WantNextChapter = -1;
         /// <summary>入伙/小课堂/战败页点了「去看列传/去夺神兵」：回到主页后直接打开列传名役对应页签与条目。</summary>

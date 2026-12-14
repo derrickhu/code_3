@@ -516,6 +516,25 @@ namespace Songjiang.TestHarness
                 SettleFrames = 10,
                 ExtraWaitSec = 0.30f,
             },
+            new AuditScenario
+            {
+                Id = "battle_tut_drag_guide",
+                Label = "新手拖拽强联动引导 v1.3.10（源人物金环 + 弧形流光引线 + 落点牌位）",
+                IsGameplayStage = true,
+                EnterRoutine = () => Enter(() =>
+                {
+                    SeedState(0, false);
+                    Save.D.tutorial = 0;
+                    var b = GameFlow.AuditInstance.AuditOpenBattle(0);
+                    if (b != null)
+                    {
+                        b.StopAuto();
+                        b.M.Player.Recruit();
+                    }
+                }),
+                SettleFrames = 14,
+                ExtraWaitSec = 1.65f,
+            },
         };
 
         static List<AuditIssue> AssertMatchToBattleAndUiFillContract()

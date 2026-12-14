@@ -826,6 +826,7 @@ namespace Rescue
             UpdateCard(Time.deltaTime);
             UpdateBubble(Time.deltaTime);
             TickRange(Time.deltaTime);
+            TickTutorialGuide(Time.unscaledDeltaTime);
             UpdateIdleHint(Time.deltaTime);
 
             _shake = Mathf.Max(0, _shake - Time.deltaTime * 2.5f);
@@ -2194,7 +2195,7 @@ namespace Rescue
         int CampAt(Vector2 w)
         {
             for (int i = 0; i < Tuning.CampSlots; i++)
-                if (In(w, CampWorld(i), new Vector2(1.1f, 1.15f))) return i;
+                if (In(w, CampWorld(i), new Vector2(1.26f, 1.42f))) return i;
             return -1;
         }
 
@@ -2398,8 +2399,17 @@ namespace Rescue
 
             if (_drag != null)
             {
-                if ((w - _downPos).magnitude > 0.18f) _dragMoved = true;
-                if (_dragMoved) { _drag.Target = DragAim(w); HideCard(); }
+                _dragTime += Time.unscaledDeltaTime;
+                if ((w - _downPos).magnitude > 0.09f) _dragMoved = true;
+                if (_dragMoved)
+                {
+                    var aim = SmoothDragAim(w);
+                    if (ResolveDropCell(_drag.Piece, aim, out int sc, out int sr, out _))
+                        _drag.Target = Vector2.Lerp(aim, CellWorld(0, sc, sr), 0.22f);
+                    else
+                        _drag.Target = aim;
+                    HideCard();
+                }
                 ShowHighlights(_drag.Piece, w);
 
                 if (Input.GetMouseButtonUp(0)) EndDrag(w);
@@ -2836,6 +2846,7 @@ namespace Rescue
             _drag = v;
             _dragCamp = campSlot;
             _dragCell = cell;
+            _dragTime = 0f;
             v.SetDragging(true);
             Sfx.Play(Snd.Tap, 0.55f);
             OnDragStart?.Invoke(v.Piece);
@@ -2851,13 +2862,31 @@ namespace Rescue
 
             if (!_dragMoved)
             {
+                if (_dragCamp >= 0)
+                {
+                    bool doubleTap = _lastTapPieceId == v.Piece.Id && (Time.unscaledTime - _lastTapAt) <= 0.9f;
+                    if (_guideAllowSingleTap || doubleTap)
+                    {
+                        _lastTapPieceId = -1;
+                        if (TryTapDeployCamp(_dragCamp, v)) return;
+                    }
+                    _lastTapPieceId = v.Piece.Id;
+                    _lastTapAt = Time.unscaledTime;
+                }
                 ShowInfo(v);
                 return;
             }
+            _lastTapPieceId = -1;
 
-            var aim = DragAim(w);
-            bool onCell = TryMyCell(aim, out var c, out var r);
+            var aim = SmoothDragAim(w);
+            bool onCell = ResolveDropCell(v.Piece, aim, out var c, out var r, out _);
             int slot = onCell ? -1 : CampAt(aim);
+            if (!onCell && slot < 0 && TryMyCell(aim, out var rawC, out var rawR))
+            {
+                onCell = true;
+                c = rawC;
+                r = rawR;
+            }
             if (v.Piece.Type == PieceType.Stove && (slot >= 0 || OverRecruit(aim)))
             {
                 Sfx.Play(Snd.Deny);
@@ -2871,7 +2900,13 @@ namespace Rescue
                 if (_dragCamp >= 0) ok = p.CampToCell(_dragCamp, c, r);
                 else if (v.Hero != null && p.TryMoveHero(v.Hero, c - _dragCell.c, r - _dragCell.r)) ok = true;
                 else ok = p.CellToCell(_dragCell.c, _dragCell.r, c, r);
-                if (ok) { Sfx.Play(Snd.Place, 0.8f); OnPlaced?.Invoke(); }
+                if (ok)
+                {
+                    Sfx.Play(Snd.Place, 0.8f);
+                    Ring(CellWorld(0, c, r), 0.96f, Pal.GoldBright, 0.30f, 48);
+                    v.Punch(0.20f);
+                    OnPlaced?.Invoke();
+                }
                 else if (v.Piece.Type == PieceType.Shovel) Tip(CellWorld(0, c, r) + Vector2.up * 0.9f, "铲子只能挖草地");
                 else if (p.Board.Diggable(c, r)) Tip(CellWorld(0, c, r) + Vector2.up * 0.9f, "这块是草地，先用铲子开荒");
             }
@@ -2892,7 +2927,9 @@ namespace Rescue
         {
             var p = M.Player;
             var b = p.Board;
-            bool hasHover = TryMyCell(DragAim(w), out var hc, out var hr);
+            var aim = SmoothDragAim(w);
+            bool hasHover = ResolveDropCell(piece, aim, out var hc, out var hr, out _);
+            if (!hasHover) hasHover = TryMyCell(aim, out hc, out hr);
             var nameTargets = piece.Type == PieceType.HeroChar ? NameTargets(piece.Char) : null;
             float blink = 0.5f + 0.5f * Mathf.Sin(Time.time * 8);
 
@@ -2958,27 +2995,32 @@ namespace Rescue
 
         void DrawDragLine(Vector2 w)
         {
-            if (!_dragMoved)
+            if (!_dragMoved || _drag == null)
             {
                 HideDragLine();
                 return;
             }
             var from = _dragCamp >= 0 ? CampWorld(_dragCamp) : CellWorld(0, _dragCell.c, _dragCell.r);
-            var to = DragAim(w);
+            var rawAim = SmoothDragAim(w);
+            bool snapped = ResolveDropCell(_drag.Piece, rawAim, out int sc, out int sr, out _);
+            var to = snapped ? CellWorld(0, sc, sr) : rawAim;
             var d = to - from;
             float len = d.magnitude;
-            if (len < 0.25f) { HideDragLine(); return; }
-            const float gap = 0.28f;
-            int n = Mathf.Min(24, Mathf.FloorToInt(len / gap));
+            if (len < 0.22f) { HideDragLine(); return; }
+            const float gap = 0.26f;
+            int n = Mathf.Min(26, Mathf.FloorToInt(len / gap));
             while (_dragDots.Count < n)
-                _dragDots.Add(Gfx.Sprite(_root, Art.Circle, Pal.InkSoft, Vector2.zero, Vector2.one * 0.12f, 60, "dragDot"));
+                _dragDots.Add(Gfx.Sprite(_root, Art.Circle, Pal.GoldBright, Vector2.zero, Vector2.one * 0.13f, 62, "dragDot"));
+            var dotCol = snapped ? Pal.GoldBright.A(0.92f) : Pal.InkSoft.A(0.85f);
             for (int i = 0; i < _dragDots.Count; i++)
             {
                 var dot = _dragDots[i];
                 dot.enabled = i < n;
                 if (i >= n) continue;
-                dot.transform.localPosition = Vector2.Lerp(from, to, (i + 1f) / (n + 1f));
-                dot.color = Pal.InkSoft.A(0.9f);
+                float u = (i + 1f) / (n + 1f);
+                dot.transform.localPosition = Vector2.Lerp(from, to, u);
+                dot.transform.localScale = Vector3.one * (snapped ? Mathf.Lerp(0.10f, 0.15f, u) : 0.12f);
+                dot.color = dotCol;
             }
         }
 
@@ -3463,7 +3505,7 @@ namespace Rescue
         /// <summary>原作玩家发呆时会画一条虚线：山寨里哪个字该放哪。</summary>
         void UpdateIdleHint(float dt)
         {
-            if (!InputEnabled || _drag != null || M.Over || M.Hold || Paused) { _idleT = 0; SetHint(false); return; }
+            if (_guideActive || !InputEnabled || _drag != null || M.Over || M.Hold || Paused) { _idleT = 0; SetHint(false); return; }
             _idleT += dt;
             if (_idleT < 5f) { SetHint(false); return; }
             _hintRecalc -= dt;
@@ -4053,7 +4095,7 @@ namespace Rescue
                     return;
                 }
                 var cur = (Vector2)Root.localPosition - _lungeOff;
-                cur = Vector2.Lerp(cur, Target, 1f - Mathf.Exp(-dt * (dragging ? 30f : 16f)));
+                cur = Vector2.Lerp(cur, Target, 1f - Mathf.Exp(-dt * (dragging ? 52f : 18f)));
                 _lungeOff = Vector2.zero;
                 float sx = 1, sy = 1, rot = 0;
                 int frame = 0;
