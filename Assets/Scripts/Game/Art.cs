@@ -160,6 +160,16 @@ namespace Rescue
                 new Vector4(border, border, border, border));
         });
 
+        /// <summary>世界空间（BattleView）非对称四边九宫格皮肤（左/下/右/上像素边界），用于 3D 漆器按钮、珐琅胶囊与雕金战案。</summary>
+        public static Sprite WorldSkin4(string name, float bl, float bb, float br, float bt, float ppu = 260f) =>
+            Get($"wskin4_{name}_{Mathf.RoundToInt(bl)}_{Mathf.RoundToInt(bb)}_{Mathf.RoundToInt(br)}_{Mathf.RoundToInt(bt)}_{Mathf.RoundToInt(ppu)}", () =>
+            {
+                var src = Resources.Load<Sprite>("Art/" + name);
+                if (src == null) return Rounded;
+                return Sprite.Create(src.texture, src.rect, new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect,
+                    new Vector4(bl, bb, br, bt));
+            });
+
         static readonly Dictionary<string, Sprite> OptCache = new Dictionary<string, Sprite>();
 
         /// <summary>没画到的图返回 null，调用方照旧写字。</summary>

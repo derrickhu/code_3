@@ -8,14 +8,14 @@ namespace Rescue.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         void OnPreprocessTexture()
         {
             bool cdn = assetPath.StartsWith(ArtPacks.Src + "/");
             if (!assetPath.Contains("/Resources/Art/") && !cdn) return;
             var file = System.IO.Path.GetFileName(assetPath);
-            bool isSkin = file.StartsWith("skin_");
+            bool isSkin = file.StartsWith("skin_") || file.StartsWith("ui_battle_") || file.StartsWith("ui_btn_") || file.StartsWith("pill_");
             bool isTex = file.StartsWith("tex_");
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Sprite;

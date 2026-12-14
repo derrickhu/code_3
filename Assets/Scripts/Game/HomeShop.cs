@@ -51,9 +51,9 @@ namespace Rescue
             var body = Ui.Rect(Ui.Fit(_shop, 1740), "body");
             body.sizeDelta = new Vector2(960, 1500);
             body.anchoredPosition = new Vector2(0, -40);
-            var bust = Ui.Icon(body, "merchant_bust", 230, new Vector2(30, 700));
+            var bust = Ui.Icon(body, "merchant_bust", 172, new Vector2(-16, 752));
             Bob(bust.transform, 0f);
-            var bubble = Ui.Framed(body, new Vector2(246, 84), new Vector2(298, 760), Pal.Paper, Edge, 3f, "bubble");
+            var bubble = Ui.Framed(body, new Vector2(246, 84), new Vector2(256, 766), Pal.Paper, Edge, 3f, "bubble");
             _bubble = (RectTransform)bubble.transform.parent;
             _say = Ui.Label(bubble.transform, MerchantLines[UnityEngine.Random.Range(0, MerchantLines.Length)], 30, Pal.Ink, Vector2.zero, new Vector2(236, 78));
             _say.resizeTextForBestFit = true;

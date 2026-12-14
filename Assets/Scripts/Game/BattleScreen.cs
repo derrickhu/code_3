@@ -963,9 +963,9 @@ namespace Rescue
         {
             Enqueue(() =>
             {
-                // 精简高级的大漆金边卷轴横幅（176px 瘦身高度，不再像旧版巨型宣纸块盖住半个战场）
+                // 精简高级的大漆金边卷轴横幅（落于敌方半区中上，彻底避开城墙军情/波次/倍速栏）
                 var layer = Ui.Rect(_bannerLayer, "banner");
-                layer.anchoredPosition = new Vector2(0, 260);
+                layer.anchoredPosition = new Vector2(0, 470);
                 var g = layer.gameObject.AddComponent<CanvasGroup>();
                 g.blocksRaycasts = false;
                 Ui.Box(layer, new Vector2(900, 190), new Vector2(0, -10), Pal.Shadow.A(0.62f), null, "shadow");
